@@ -14,7 +14,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 |---|---|
 | Barcode scanning | Camera scan, Open Food Facts lookup, log by weight |
 | Food search | Open Food Facts and USDA FoodData Central |
-| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the OCR library is downloaded from a public CDN the first time) |
+| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the OCR library is downloaded from a public CDN when you scan; the photo is not uploaded) |
 | Custom foods and quick add | Save your own foods, or log raw macros |
 | Recipes | Build from ingredients, log by weight or portion |
 | Today dashboard | Calories ring, protein, carbs, fat and fibre against your targets, plus a sugar limit |

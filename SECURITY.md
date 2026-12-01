@@ -6,30 +6,44 @@
 water, targets and settings) is stored in your browser's localStorage. There is no
 account and no analytics. Export JSON writes that data to a file you choose.
 
-**Sent when you use the feature.**
+**Sent to other services.**
 
 - Text you type into food search is sent to Open Food Facts and USDA FoodData
   Central. A scanned barcode is sent to Open Food Facts.
-- The barcode scanner library (ZXing) is downloaded from unpkg.com, and the
-  nutrition-label reader (Tesseract) from cdn.jsdelivr.net. Those hosts can see
-  your IP address when the files are fetched.
+- The barcode scanner library (ZXing) is downloaded from unpkg.com when the app
+  loads, whether or not you scan anything; the service worker then keeps a copy
+  until the next app update. The nutrition-label reader (Tesseract) is downloaded
+  from cdn.jsdelivr.net when you scan a label; the label photo itself is read on
+  your device and is not uploaded. Those hosts can see your IP address when the
+  files are fetched.
 - The docs pages and the beta site load fonts from Google Fonts, so Google can see
   the visitor's IP address.
 
 **Optional, off by default (set up under Developer Mode).**
 
-- AI features send the day's or week's food list to the provider you chose
-  (Anthropic, Google or OpenAI), using your own API key.
-- Sync sends your food log, recipes, custom foods and settings to the server address
-  you entered.
+- AI features send data to the provider you chose (Anthropic, Google or OpenAI),
+  using your own API key: describing a meal sends the text you typed; a daily
+  summary sends that day's foods with their calories and macros, the day's totals
+  and your targets; a weekly summary sends each day's calorie and macro totals and
+  your targets.
+- Sync sends your food log, recipes, custom foods and settings (which include your
+  calorie and macro targets) to the server address you entered, when you press a
+  Sync button. The sync server saves what it receives as a plain JSON file on the
+  computer it runs on.
+- Once a server address is saved, the app also contacts that server every time it
+  opens, sending your sync key if you set one, to fetch targets and fibre, sugar
+  and sodium values. The server's reply can replace today's targets and fill in
+  missing fibre, sugar and sodium values in your log. This keeps happening even if you later turn
+  Developer Mode off; to stop it, turn Developer Mode on, clear the server address
+  and save.
 
 **Keys.** The AI key and the sync key are stored in your browser's localStorage in
 plain text. They are not included in Export JSON. Any script running on the page can
 read them, so use keys you can revoke. Generated AI summaries are also saved in
 localStorage.
 
-**Service worker.** To work offline, the app keeps copies of food-search responses in
-the browser's cache until the next app update.
+**Service worker.** To work offline, the app keeps copies of food-search and barcode-lookup
+responses in the browser's cache until the next app update.
 
 ## Scope
 
