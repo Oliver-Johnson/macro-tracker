@@ -34,13 +34,13 @@ pip install -r requirements.txt
 
 The server listens on port 5001 and on all network interfaces (`0.0.0.0`) by default, so other devices on your network can reach it. Change that with `--host` / `--port` or the `SYNC_HOST` / `SYNC_PORT` environment variables, for example `--host 127.0.0.1` if you only use a tunnel running on the same machine.
 
-If you only ever use the server from the computer it runs on, you can skip the key with `python server.py --no-auth`. This listens on `127.0.0.1` only (other devices cannot reach it, and `--host` cannot change that), so it cannot be combined with a tunnel or phone access.
+If you only ever use the server from the computer it runs on, you can skip the key with `python server.py --no-auth`. This listens on `127.0.0.1` only (other devices cannot reach it, and `--host` cannot change that) and answers only requests addressed to `127.0.0.1`, `localhost` or `[::1]`, so it cannot be combined with a tunnel or phone access. A key made of only spaces counts as no key.
 
 The server never prints your key. Requests without the right `Authorization: Bearer <key>` header get a 401.
 
 ## Which sites can call it
 
-Browsers only let a web page call the server if the server says that page's site is allowed. By default these are `https://macroslog.co.uk`, `https://beta.macroslog.co.uk`, and `localhost` / `127.0.0.1` on any port. To change the list, set `SYNC_ALLOWED_ORIGINS` to a comma-separated list of origins (this replaces the default list, it does not add to it). An entry ending in `:*` means any port:
+Browsers only let a web page call the server if the server says that page's site is allowed. By default these are `https://macroslog.co.uk`, `https://beta.macroslog.co.uk`, and `localhost` / `127.0.0.1` on any port. To change the list, set `SYNC_ALLOWED_ORIGINS` to a comma-separated list of origins (this replaces the default list, it does not add to it). An entry ending in `:*` means any port. `*` on its own is not accepted and matches no site:
 
 ```bash
 SYNC_ALLOWED_ORIGINS="https://macroslog.co.uk,http://localhost:*" SYNC_API_KEY=<the key> python server.py

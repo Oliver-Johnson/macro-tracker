@@ -43,7 +43,8 @@ CORS(app, origins=origin_patterns(os.environ.get("SYNC_ALLOWED_ORIGINS") or DEFA
 MAX_BODY_BYTES = 5 * 1024 * 1024
 app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
 
-SYNC_API_KEY = os.environ.get("SYNC_API_KEY", "")
+# Stripped because the app trims the key it sends; a key of only spaces counts as no key.
+SYNC_API_KEY = os.environ.get("SYNC_API_KEY", "").strip()
 
 GARMIN_DIR = os.path.expanduser("~/.claude/garmin-tools")
 FOOD_LOG_PATH = os.path.join(GARMIN_DIR, "food_log_export.json")
@@ -77,6 +78,26 @@ def write_private_json(path, data):
         except OSError:
             pass
         raise
+
+
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
+
+
+@app.before_request
+def only_this_computer_without_key():
+    """Without a key (--no-auth), answer only requests addressed to this computer.
+
+    Binding to 127.0.0.1 alone does not stop a web page whose domain is made to
+    resolve to 127.0.0.1 (DNS rebinding) or a tunnel running on this machine; both
+    arrive with a different Host header, so they are refused here.
+    """
+    if SYNC_API_KEY:
+        return None
+    host = request.host.lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+    if name not in LOOPBACK_NAMES:
+        return jsonify({"error": "Forbidden"}), 403
+    return None
 
 
 def require_auth(f):

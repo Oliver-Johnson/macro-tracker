@@ -44,6 +44,11 @@ class StartupTests(unittest.TestCase):
         self.assertIn("--no-auth", r.stderr)
         self.assertIn("SYNC_API_KEY", r.stderr)
 
+    def test_key_of_only_spaces_counts_as_no_key(self):
+        r = self.run_server(key="   ")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("--no-auth", r.stderr)
+
     def test_no_auth_refuses_other_hosts(self):
         r = self.run_server("--no-auth", "--host", "0.0.0.0")
         self.assertEqual(r.returncode, 2)
@@ -78,6 +83,28 @@ class AuthTests(ServerTestCase):
     def test_bad_json_still_400(self):
         r = self.client.post("/sync/targets", data="not json", content_type="application/json", headers=GOOD)
         self.assertEqual(r.status_code, 400)
+
+
+class NoAuthTests(ServerTestCase):
+    def setUp(self):
+        super().setUp()
+        server.SYNC_API_KEY = ""
+
+    def test_loopback_names_work_without_key(self):
+        for host in ("127.0.0.1:5001", "localhost:5001", "[::1]:5001", "LOCALHOST"):
+            self.assertEqual(self.client.get("/health", headers={"Host": host}).status_code, 200, host)
+
+    def test_other_host_names_refused_without_key(self):
+        # A DNS-rebinding page or a tunnel reaches 127.0.0.1 with its own name in Host.
+        for host in ("evil.example:5001", "abc.trycloudflare.com", "127.0.0.1.evil.example", "localhost.evil.example:5001"):
+            self.assertEqual(self.client.get("/sync/food-log", headers={"Host": host}).status_code, 403, host)
+            r = self.client.post("/sync/targets", json={"kcal": 1}, headers={"Host": host})
+            self.assertEqual(r.status_code, 403, host)
+        self.assertFalse(os.path.exists(server.TARGETS_PATH))
+
+    def test_any_host_name_works_with_key(self):
+        server.SYNC_API_KEY = KEY
+        self.assertEqual(self.client.get("/health", headers=dict(GOOD, Host="abc.trycloudflare.com")).status_code, 200)
 
 
 class CorsTests(ServerTestCase):
