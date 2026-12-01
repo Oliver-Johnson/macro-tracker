@@ -546,3 +546,240 @@ test.describe('dates in Europe/London', () => {
     await expect(page.locator('#if-history-chips .if-day-dot.completed')).toHaveCount(1);
   });
 });
+
+// ─── Backups and damaged saved data ──────────────────────────────────────────
+// Not about screen size either, so these also run on one phone project only.
+
+function allStorage(page) {
+  return page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
+}
+
+// Picks a file through the real Import JSON code path. `answer` handles the confirm.
+async function importFile(page, testInfo, name, content) {
+  const file = testInfo.outputPath(name);
+  fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.evaluate(() => importData())]);
+  await chooser.setFiles(file);
+}
+
+test.describe('backups and damaged data', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  test('a wrong or damaged backup file never replaces good data', async ({ page }, testInfo) => {
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-12-01', 500)],
+      mt_weight_log: [{ date: '2026-12-01', weight: 80 }],
+      mt_display_prefs: { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} },
+    });
+    await page.goto('/');
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const before = await allStorage(page);
+    const dialogs = [];
+    let answer = 'dismiss';
+    page.on('dialog', d => { dialogs.push(d.message()); d[answer](); });
+
+    // Refused before any question is asked, with nothing written.
+    for (const [name, content, said] of [
+      ['unrelated.json', { hello: 'world' }, 'Nothing Macrolog can use'],
+      ['array.json', [1, 2, 3], 'not a Macrolog backup'],
+      ['logs-null.json', { logs: null }, 'could not be read (food log)'],
+      ['logs-object.json', { logs: { '2026-12-01': [] } }, 'could not be read (food log)'],
+      ['settings-null.json', { settings: null }, 'could not be read (targets and settings)'],
+      ['other-app.json', { app: 'something-else', logs: [] }, 'different app'],
+      ['not-json.json', 'this is not json', 'not a JSON file'],
+    ]) {
+      await importFile(page, testInfo, name, content);
+      await expect(page.locator('#toast'), name).toContainText(said);
+      expect(await allStorage(page), name).toEqual(before);
+    }
+    expect(dialogs).toEqual([]);
+
+    // A day without entries is usable: the question says what is in the file, and saying no changes nothing.
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await expect.poll(() => dialogs.length).toBe(1);
+    expect(dialogs[0]).toContain('1 day of food logs');
+    expect(await allStorage(page)).toEqual(before);
+
+    // An empty displayPrefs object is merged over the defaults and keeps this device's Developer Mode.
+    answer = 'accept';
+    let reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'display-prefs-empty.json', { displayPrefs: {} });
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const after = await allStorage(page);
+    const prefs = JSON.parse(after.mt_display_prefs);
+    expect(prefs.adminMode).toBe(true);
+    expect(prefs.tabs).toMatchObject({ today: true, log: true, recipes: true, trends: true, fasting: true });
+    expect(prefs.sections).toMatchObject({ 'today-food-log': true });
+    delete after.mt_display_prefs;
+    const { mt_display_prefs, ...rest } = before;
+    expect(after).toEqual(rest);
+
+    // Accepting the day without entries: Today still works after the reload.
+    reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await reloaded;
+    await expect(page.locator('#food-log-list')).toContainText('No foods logged yet');
+    expect(await stored(page, 'mt_logs')).toEqual([{ date: '2026-12-01', notes: 'hi', entries: [] }]);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('export then import gives back every saved item exactly', async ({ page }, testInfo) => {
+    const day = (date, extra) => ({ date, notes: 'Felt good', entries: [
+      { id: 'e1' + date, name: 'Porridge', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, satFat: 1.2, sodium: 0.1, potassium: 0, cholesterol: 0, weight: 300, barcode: null, per100kcal: 106.7, per100protein: 3.7, per100carbs: 17.3, per100fat: 2.3, ...extra },
+      { id: 'e2' + date, name: 'Quick snack', meal: 'Snacks', kcal: 150, protein: 3, carbs: 20, fat: 6, fibre: 0, sugar: 0, weight: null, barcode: null },
+    ] });
+    await seedWith(page, {
+      mt_settings: { kcal: 2100, protein: 150, carbs: 220, fat: 70, fibre: 32, sugarLimit: 50, waterTarget: 2500 },
+      // A field this version does not know (as a newer or beta version might write) must survive.
+      mt_logs: [day('2026-11-30', { betaField: { keep: 'me' } }), day('2026-12-01')],
+      mt_recipes: [{ id: 'r1', name: 'Chilli', totalWeight: 1200, totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 },
+        ingredients: [{ name: 'Beef mince', weight: 500, kcal: 250, protein: 26, carbs: 0, fat: 15 }] }],
+      mt_custom_foods: [{ id: 'c1', name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' }],
+      mt_barcode_cache: { '5011': { name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' } },
+      mt_daily_targets: { '2026-11-30': { kcal: 2900, protein: 160, carbs: 400, fat: 80, fibre: 32 } },
+      mt_weight_log: [{ date: '2026-11-30', weight: 80.4 }, { date: '2026-12-01', weight: 80.1 }],
+      mt_water_log: { '2026-11-30': 2000, '2026-12-01': 750 },
+      mt_exercise_log: [{ id: 'x1', date: '2026-11-30', name: 'Run', duration_min: 45, kcal_burned: 520 }],
+      mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 },
+      mt_if_log: [{ date: '2026-11-30', fastStart: '2026-11-30T20:00:00.000Z', fastEnd: '2026-12-01T12:00:00.000Z', completed: true }],
+      mt_recipe_draft: { name: 'Soup', totalWeight: '900', ingredients: [{ name: 'Leek', weight: 300, kcal: 31, protein: 1.5, carbs: 7, fat: 0.3 }], panEmpty: '', panPlusFood: '' },
+      mt_ai_daily_summary: { '2026-11-30': { headline: 'Good day', wins: ['Protein'], improvements: [], focus_tomorrow: 'Fibre' } },
+      mt_ai_weekly_summary: { '2026-11-30': { headline: 'Solid week' } },
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret-ai-key', model: '' },
+    });
+    await page.goto('/');
+    await quickAdd(page, SNACK); // one entry made by the live code path
+    await page.evaluate(() => {
+      localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
+      localStorage.setItem('syncApiKey', 'secret-sync-key');
+      setTheme('light');
+      populateDisplayPrefToggles();
+      document.getElementById('pref-admin-mode').checked = true;
+      document.getElementById('pref-sec-today-notes').checked = false;
+      saveDisplayPrefs();
+    });
+    const before = await allStorage(page);
+
+    await openDataSection(page);
+    await expect(page.locator('#data-body')).toContainText('API keys and sync settings are not included');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('full-backup.json');
+    await download.saveAs(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const backup = JSON.parse(text);
+    expect(backup).toMatchObject({ app: 'macrolog', formatVersion: 2, theme: 'light', recipeDraft: { name: 'Soup' } });
+    expect(backup.appVersion).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
+    expect(Number.isNaN(Date.parse(backup.exportedAt))).toBe(false);
+    expect(Object.keys(backup.barcodeCache)).toEqual(['5011']);
+    expect(backup.aiDailySummary).toHaveProperty('2026-11-30');
+    for (const secret of ['sk-secret-ai-key', 'secret-sync-key', '127.0.0.1:9']) expect(text).not.toContain(secret);
+
+    // Change things, then restore the file over them.
+    await page.evaluate(() => {
+      setTheme('dark');
+      localStorage.removeItem('mt_recipe_draft');
+      addWater(250);
+      deleteCustomFood(0);
+    });
+    let confirmText = '';
+    page.once('dialog', d => { confirmText = d.message(); d.accept(); });
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'full-backup.json', text);
+    await reloaded;
+    expect(confirmText).toContain('2 days of food logs');
+    expect(confirmText).toContain('1 recipe');
+    expect(confirmText).toContain('1 saved food');
+    expect(confirmText).not.toContain('left out');
+    expect(await allStorage(page)).toEqual(before);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('an older backup without the newer parts still imports', async ({ page }, testInfo) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const old = { logs: [dayWith('2026-12-01', 640)], recipes: [], customFoods: [], settings: TARGETS,
+      dailyTargets: {}, weightLog: [], waterLog: {}, exerciseLog: [], ifSettings: { enabled: false, windowHours: 8, startHour: 12 }, ifLog: [],
+      displayPrefs: { adminMode: false, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} } };
+    page.once('dialog', d => d.accept());
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'old-format.json', old);
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('640');
+  });
+
+  test('damaged saved data: the app still starts, says so, and keeps the original', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const notice = page.locator('#data-problem-notice');
+    await expect(notice).toBeHidden();
+    for (const [key, raw] of [
+      ['mt_logs', 'null'],
+      ['mt_logs', JSON.stringify([{ date: '2026-12-01', notes: 'x' }])],
+      ['mt_weight_log', '{}'],
+      ['mt_display_prefs', '{"tabs":null}'],
+      ['mt_settings', '{not json'],
+    ]) {
+      await page.evaluate(([key, raw, targets]) => {
+        localStorage.clear();
+        localStorage.setItem('mt_tour_complete', '1');
+        localStorage.setItem('mt_settings', JSON.stringify(targets));
+        localStorage.setItem(key, raw);
+      }, [key, raw, TARGETS]);
+      await page.reload();
+      await expect(notice, raw).toBeVisible();
+      await expect(page.locator('#food-log-list'), raw).toContainText('No foods logged yet');
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+      await notice.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(notice).toBeHidden();
+      await quickAdd(page, SNACK);
+      await openView(page, 'Today');
+      await expect(page.locator('#food-log-list .log-entry').filter({ hasText: SNACK.name })).toBeVisible();
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+    }
+    // Trends and Fasting still open after starting with damaged data.
+    await openView(page, 'Trends');
+    await openView(page, 'Fasting');
+
+    // If the original cannot be kept (storage full), ordinary saves leave it alone.
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (String(k).startsWith('mt_corrupt_')) throw new DOMException('full', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+    });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_logs', 'null'); });
+    await page.reload();
+    await expect(notice).toBeVisible();
+    await page.evaluate(() => saveDayLog(todayKey(), { date: todayKey(), entries: [] }));
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe('null');
+  });
+
+  test('numbers from the sync server are checked, and its targets apply to today only', async ({ page }) => {
+    const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', kcal: 100, protein: 5, carbs: 10, fat: 2, fibre: 0, sugar: 0, ...extra });
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const body = req.url().endsWith('/sync/targets')
+        ? { date: '2026-12-01', kcal: '2900', protein: 200, carbs: 'lots', fat: -5 }
+        : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', fibre: '5' }, { id: 'b', fibre: '7', sugar: '99999' }, null] }, null] };
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    });
+    await page.goto('/');
+    await expect.poll(async () => (await stored(page, 'mt_daily_targets'))['2026-12-01'])
+      .toEqual({ kcal: 2900, protein: 200, carbs: TARGETS.carbs, fat: TARGETS.fat, fibre: TARGETS.fibre });
+    expect(await stored(page, 'mt_settings')).toEqual(TARGETS);
+    await expect.poll(async () => (await stored(page, 'mt_logs'))[0].entries.map(e => [e.fibre, e.sugar]))
+      .toEqual([[5, 0], [7, 0]]);
+    await expect(page.locator('#kcal-remaining')).toHaveText('2700');
+    await expect(page.locator('#macro-bars .bar-text').last()).toHaveText('12/30g');
+  });
+});
