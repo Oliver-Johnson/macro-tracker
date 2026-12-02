@@ -91,6 +91,14 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual(self.client.put("/sync/state", json={"baseRev": "x"}).status_code, 400)
         self.assertEqual(self.client.put("/sync/state", data="nope").status_code, 400)
 
+    def test_data_of_the_wrong_shape_is_rejected(self):
+        rev = self.get_state()["rev"]
+        res = self.put_state(rev, {"logs": "not a list"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("logs", res.get_json()["error"])
+        self.assertEqual(self.put_state(rev, {"settings": []}).status_code, 400)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+
     def test_corrupt_file_is_not_overwritten(self):
         with open(server.FOOD_LOG_PATH, "w") as f:
             f.write("{not json")
