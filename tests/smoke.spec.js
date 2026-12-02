@@ -1171,3 +1171,173 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     expect(syncCalls).toEqual([]);
   });
 });
+
+// ─── Nutrition maths: edits, re-logs, sodium, scans, recipes, targets ───────
+
+test.describe('nutrition maths', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
+  });
+  const OATS = { id: 'oats1', name: 'Oats', meal: 'Breakfast', weight: 250, kcal: 972.5, protein: 42.3, carbs: 165.8, fat: 17.3,
+    fibre: 26.5, sugar: 2.5, sodium: 0.025, per100kcal: 389, per100protein: 16.9, per100carbs: 66.3, per100fat: 6.9 };
+  const offProduct = product => route => route.fulfill({ status: 200, contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ status: 1, product }) });
+
+  test('changing an entry\'s weight rescales its calories, macros and extras', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [OATS] }] });
+    await page.goto('/');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Oats' }).getByTitle('Edit').click();
+    await page.fill('#edit-weight', '500');
+    await expect(page.locator('#edit-kcal')).toHaveValue('1945');
+    await expect(page.locator('#edit-protein')).toHaveValue('84.5');
+    await page.fill('#edit-fat', '30'); // a figure typed after the weight is kept
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.weight, e.kcal, e.fat, e.fibre, e.sugar, e.sodium]).toEqual([500, 1945, 30, 53, 5, 0.05]);
+  });
+
+  test('re-logging from Frequent keeps fibre, sugar and sodium right', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-11-19', notes: '', entries: [OATS] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.locator('#frequent-foods .result-item').filter({ hasText: 'Oats' }).click();
+    await expect(page.locator('#weight-modal-macros')).toContainText('Fibre 10.6g · Sugar 1g · Na 10mg');
+    await expect(page.locator('#weight-input')).toHaveValue('250');
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs')).find(d => d.date === '2026-11-20').entries[0];
+    expect([e.kcal, e.fibre, e.sugar, e.sodium]).toEqual([972.5, 26.5, 2.5, 0.025]);
+  });
+
+  test('sodium typed in mg is shown as the same mg, and old mg records read right', async ({ page }) => {
+    // Logged by the old Manual form: 480 mg per 100 g typed, 30 g eaten, stored as 144 "grams"
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [
+      { id: 'old', name: 'Old crisps', meal: 'Lunch', weight: 30, kcal: 156, protein: 2, carbs: 15, fat: 10, sodium: 144 }] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.fill('#manual-name', 'Crisps');
+    await page.fill('#manual-kcal', '520');
+    await page.fill('#manual-sodium', '480');
+    await page.getByRole('button', { name: 'Log Only' }).click();
+    await expect(page.locator('#weight-modal-macros')).toContainText('Na 480mg');
+    await page.fill('#weight-input', '30');
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const entries = (await stored(page, 'mt_logs'))[0].entries;
+    expect(entries.map(e => e.sodium)).toEqual([144, 0.144]); // the old record is not rewritten
+    await page.evaluate(() => showMacroBreakdown('sodium', 'Sodium', 'mg'));
+    await expect(page.locator('#macro-breakdown-modal')).toContainText('Old crisps');
+    await expect(page.locator('#macro-breakdown-modal')).not.toContainText('144000');
+    expect(await page.locator('#macro-breakdown-modal').getByText('144mg', { exact: true }).count()).toBe(2);
+    // Quick Add stores grams too; a negative figure is refused
+    await page.evaluate(() => {
+      document.getElementById('qa-kcal').value = '-500';
+      confirmQuickAdd();
+    });
+    await expect(page.locator('#toast')).toHaveText('Numbers can\'t be negative');
+    await page.evaluate(() => {
+      document.getElementById('qa-kcal').value = '100';
+      document.getElementById('qa-sodium').value = '480';
+      confirmQuickAdd();
+    });
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.sodium)).toEqual([144, 0.144, 0.48]);
+    // A label scan: salt in g becomes sodium in mg
+    expect(await page.evaluate(() => [parseNutritionTable('Salt 1.2g').sodium, parseNutritionTable('Sodium 480mg').sodium,
+      parseNutritionTable('Sodium 0.4g').sodium])).toEqual([480, 480, 400]);
+  });
+
+  test('a second product with the same name keeps its own numbers and the first keeps its barcode', async ({ page }) => {
+    await seedWith(page, { mt_custom_foods: [
+      { id: 'y1', name: 'Greek Style Yogurt', kcal: 121, protein: 4.1, carbs: 4.8, fat: 9.4, defaultWeight: 150, barcode: '22222222' },
+      { id: 'b1', name: 'Baked Beans', kcal: 80, protein: 5, carbs: 13, fat: 0.5, defaultWeight: 200 }] });
+    await page.route('https://world.openfoodfacts.org/**', route => offProduct(route.request().url().includes('33333333')
+      ? { product_name: 'Greek Style Yogurt', nutriments: { 'energy-kcal_100g': 57, proteins_100g: 9.9 } }
+      : { product_name: 'Baked Beans', nutriments: { 'energy-kcal_100g': 78 } })(route));
+    await page.goto('/');
+    const yog = await page.evaluate(() => lookupBarcode('33333333'));
+    expect([yog.kcal, yog.protein, yog.defaultWeight, yog.barcode]).toEqual([57, 9.9, 100, '33333333']);
+    const beans = await page.evaluate(() => lookupBarcode('44444444'));
+    expect([beans.name, beans.kcal]).toEqual(['Baked Beans', 80]); // a hand-made food with no barcode is linked
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.barcode)).toEqual(['22222222', '44444444']);
+  });
+
+  test('a product with energy only in kJ has calories and a serving-sized portion', async ({ page }) => {
+    await seedWith(page, {});
+    await page.route('https://world.openfoodfacts.org/**', offProduct({ product_name: 'Soup', product_quantity: '400',
+      nutriments: { energy_100g: 180, 'energy-kj_100g': 180, proteins_100g: 0.9, carbohydrates_100g: '6.5', fat_100g: 1.5 } }));
+    await page.goto('/');
+    const food = await page.evaluate(() => lookupBarcode('55555555'));
+    expect([food.kcal, food.defaultWeight]).toEqual([43, 100]);
+    await page.evaluate(() => showWeightModal({ name: 'No energy', kcal: 0, protein: 3, carbs: 10, fat: 1 }));
+    await expect(page.locator('#weight-modal-warning')).toBeVisible();
+  });
+
+  test('a recipe logs to the chosen meal with a servings-based portion, and can be deleted', async ({ page }) => {
+    const total = { kcal: 1200, protein: 80, carbs: 100, fat: 40, fibre: 20, sugar: 12, sodium: 2 };
+    await seedWith(page, { mt_recipes: [
+      { id: 'r1', name: 'Chilli', totalWeight: 800, servings: 4, totalNutrition: total, ingredients: [] },
+      { id: 'r2', name: 'Soup pot', totalWeight: 1000, totalNutrition: { kcal: 500, protein: 20, carbs: 60, fat: 10 }, ingredients: [] }] });
+    await page.goto('/');
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: 'Soup pot' }).click();
+    await expect(page.locator('#recipe-log-modal .portion-btn')).toHaveText(['Whole recipe', 'Half', 'Quarter']);
+    await page.locator('#recipe-log-modal .modal-close').click();
+    await page.locator('.recipe-card').filter({ hasText: 'Chilli' }).click();
+    await expect(page.locator('#recipe-meal-pills .meal-pill.active')).toHaveText('Dinner');
+    await page.locator('#recipe-log-modal').getByRole('button', { name: '½ serving' }).click();
+    await expect(page.locator('#recipe-weight-input')).toHaveValue('100');
+    await page.locator('#recipe-meal-pills').getByRole('button', { name: 'Snacks' }).click();
+    await page.locator('#recipe-log-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.meal, e.weight, e.kcal, e.fibre, e.sugar, e.sodium]).toEqual(['Snacks', 100, 150, 2.5, 1.5, 0.25]);
+    page.once('dialog', d => d.accept());
+    await page.locator('.recipe-card').filter({ hasText: 'Chilli' }).getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('#recipe-clear-draft-btn')).toBeHidden();
+    await expect(page.locator('#recipe-servings')).toHaveValue('4');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Delete recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['Soup pot']);
+    expect((await stored(page, 'mt_logs'))[0].entries.map(x => x.name)).toEqual(['Chilli']);
+  });
+
+  test('the targets wizard keeps water and sugar settings and never saves a negative target', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('mt_test_wiz')) {
+        sessionStorage.setItem('mt_test_wiz', '1');
+        localStorage.setItem('mt_settings', JSON.stringify({ kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30, sugarLimit: 40, waterTarget: 3000 }));
+      }
+    });
+    await page.goto('/');
+    await openView(page, 'Settings');
+    await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+    await page.locator('#ob-sex-female').click();
+    await page.fill('#ob-weight', '45');
+    await page.fill('#ob-height', '150');
+    await page.fill('#ob-age', '60');
+    await page.locator('#ob-step-1').getByRole('button', { name: 'Next' }).click();
+    await page.locator('#ob-step-2').getByRole('button', { name: 'Next' }).click();
+    await page.locator('#ob-step-3 [data-adj="custom"]').click();
+    await page.fill('#ob-custom-adj-input', '-1500');
+    await expect(page.locator('#ob-preview')).toContainText('limited to 1000 kcal');
+    await expect(page.locator('#ob-preview')).toContainText('Target raised to');
+    await page.locator('#ob-step-3').getByRole('button', { name: 'Next' }).click();
+    await expect(page.locator('#ob-step-4 [data-diet].selected')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Set Targets' }).click();
+    const s = await stored(page, 'mt_settings');
+    expect([s.waterTarget, s.sugarLimit]).toEqual([3000, 40]);
+    expect(s.kcal).toBe(1112); // her own maintenance, as that is under 1200
+    for (const k of ['kcal', 'protein', 'carbs', 'fat']) expect(s[k]).toBeGreaterThan(0);
+    // In Settings, a blank field keeps its value and a negative one is refused
+    await page.fill('#set-protein', '');
+    await page.fill('#set-fat', '-5');
+    await page.getByRole('button', { name: 'Save Targets' }).click();
+    await expect(page.locator('#toast')).toHaveText('Targets must be more than 0');
+    expect((await stored(page, 'mt_settings')).fat).toBe(s.fat);
+    await page.fill('#set-fat', '50');
+    await page.getByRole('button', { name: 'Save Targets' }).click();
+    const s2 = await stored(page, 'mt_settings');
+    expect([s2.protein, s2.fat, s2.waterTarget]).toEqual([s.protein, 50, 3000]);
+  });
+});
