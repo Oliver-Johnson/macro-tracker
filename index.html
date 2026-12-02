@@ -4005,7 +4005,8 @@ function importData() {
       if (!confirm(msg)) return;
       // Imported data replaces the tour's demo records, so they must not be removed from it later.
       if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
-      if (!writeBackupParts(result.parts)) {
+      // If the demo could not be taken out, its list would later be applied to the imported data.
+      if (localStorage.getItem(TOUR_DEMO_KEY) || !writeBackupParts(result.parts)) {
         toast('Import failed: not enough storage space. Your data has not been changed.');
         return;
       }
@@ -6751,6 +6752,16 @@ function restoreTourBackup() {
   const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
   const resultEl = document.getElementById('restore-result');
   resultEl.style.display = 'block';
+  // A tour that keeps a list of what it added (this version) is undone from that list, so only
+  // the demo records go; putting back the backups would also drop anything logged since.
+  if (isPlainObj(readTourDemoRecord())) {
+    clearTourDemoData();
+    const ok = !localStorage.getItem(TOUR_DEMO_KEY);
+    resultEl.style.color = ok ? 'var(--accent)' : 'var(--danger)';
+    resultEl.textContent = ok ? '✓ Tour examples removed — reloading…' : 'Not done: storage is full. Export a backup, free some space and try again.';
+    if (ok) setTimeout(() => location.reload(), 1200);
+    return;
+  }
   let restored = 0;
   keys.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
@@ -6849,14 +6860,21 @@ function injectTourDemoData() {
     entryIds: demoEntries.map(e => e.id), newDay: newDay ? today : null, weights, water: { [today]: waterMl },
     absent: TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k) === null)
   };
-  // The list goes first, so demo records never exist without it; then all three or none.
-  if (!LS.setText(TOUR_DEMO_KEY, JSON.stringify(record), true)) return;
+  // A tab still running an older version (open during an update) clears the tour its own way:
+  // it puts back mt_tour_backup_<key> or, when there is none, deletes the key. So keep writing
+  // those backups of what was there before, as older versions did, or it would delete real water.
+  const backups = TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k))
+    .map(k => ({ store: 'mt_tour_backup_' + k, text: localStorage.getItem(k) }));
+  const dropBackups = () => TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+  // Backups and the list go first, so demo records never exist without them; then all or none.
+  if (!writeBackupParts(backups)) { dropBackups(); return; }
+  if (!LS.setText(TOUR_DEMO_KEY, JSON.stringify(record), true)) { dropBackups(); return; }
   const written = writeBackupParts([
     { store: 'mt_logs', text: JSON.stringify(logs) },
     { store: 'mt_weight_log', text: JSON.stringify(wLog) },
     { store: 'mt_water_log', text: JSON.stringify(waterLog) }
   ]);
-  if (!written) { localStorage.removeItem(TOUR_DEMO_KEY); return; }
+  if (!written) { localStorage.removeItem(TOUR_DEMO_KEY); dropBackups(); return; }
 
   // Re-render so demo data shows
   renderToday();
@@ -6890,7 +6908,8 @@ function withoutTourDemo(key, value, record) {
   if (key === 'mt_water_log') {
     const out = { ...value };
     for (const [date, ml] of Object.entries(record.water || {})) {
-      const left = (Number(out[date]) || 0) - ml;
+      // Rounded so that, say, 333.3 + 1500 - 1500 comes back as 333.3 exactly.
+      const left = Math.round(((Number(out[date]) || 0) - ml) * 1e6) / 1e6;
       if (left > 0) out[date] = left; else delete out[date];
     }
     return out;
@@ -6913,15 +6932,25 @@ function clearTourDemoData() {
       }
     });
   } else if (record) {
+    // All three keys are cleaned in one go or not at all: water is cleaned by subtracting, so a
+    // half-done clean-up that is tried again would take the demo water off twice.
+    const writes = [], removes = [];
     TOUR_DEMO_DATA_KEYS.forEach(k => {
       const raw = localStorage.getItem(k);
       if (raw === null) return;
       const value = LS.get(k, k === 'mt_water_log' ? {} : []);
       const left = withoutTourDemo(k, value, record);
       const empty = Array.isArray(left) ? !left.length : !Object.keys(left).length;
-      if (empty && (record.absent || []).includes(k)) localStorage.removeItem(k);
-      else if (JSON.stringify(left) !== JSON.stringify(value)) done = LS.set(k, left, true) && done;
+      if (empty && (record.absent || []).includes(k)) removes.push(k);
+      else if (JSON.stringify(left) !== JSON.stringify(value)) writes.push({ store: k, text: JSON.stringify(left) });
     });
+    done = writes.every(p => storeWritable(p.store)) && writeBackupParts(writes);
+    if (done) {
+      removes.forEach(k => localStorage.removeItem(k));
+      // The older-version backups go before the list, never after: a backup left without the
+      // list would be put back over newer data at the next start.
+      TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+    }
   }
   // If a write failed, keep the list so the next start-up tries again.
   if (done) localStorage.removeItem(TOUR_DEMO_KEY);

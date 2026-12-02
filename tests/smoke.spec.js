@@ -1170,4 +1170,65 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     await expect(page.locator('#kcal-val')).toHaveText('0');
     expect(syncCalls).toEqual([]);
   });
+
+  // Water logged before the tour is the user's own, and the tour adds 1,500 ml to today's.
+  async function tourWithRealWater(page) {
+    await seedWith(page, { mt_logs: [] });
+    await page.goto('/');
+    const water = await page.evaluate(() => {
+      const w = JSON.stringify({ '2026-11-30': 750, [todayKey()]: 500 });
+      localStorage.setItem('mt_water_log', w);
+      tourStart();
+      return w;
+    });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    return water;
+  }
+
+  test('a tab still running an older version puts the real water back, not deletes it', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    // What versions up to 2026-12-01.3 do when their tab is hidden or closed during a tour.
+    await page.evaluate(() => {
+      ['mt_logs', 'mt_weight_log', 'mt_water_log'].forEach(k => {
+        const backup = localStorage.getItem('mt_tour_backup_' + k);
+        if (backup) { localStorage.setItem(k, backup); localStorage.removeItem('mt_tour_backup_' + k); }
+        else localStorage.removeItem(k);
+      });
+      localStorage.removeItem('mt_tour_demo_active');
+    });
+    const s = await allStorage(page);
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+  });
+
+  test('a tour clean-up that could not be saved is retried later without taking the water off twice', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, k, v);
+      };
+      tourFinish();
+    });
+    expect(await page.evaluate(() => localStorage.getItem('mt_tour_demo_active'))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+  });
+
+  test('Restore pre-tour backup during the tour removes only the tour examples', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => restoreTourBackup());
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+  });
 });
