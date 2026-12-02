@@ -1,0 +1,501 @@
+// Two-way sync tests: several devices (separate browser contexts) syncing through the
+// real sync server in sync-server/server.py, started once per test with its own empty
+// data folder. They need Python 3 with flask and flask-cors (pip install flask flask-cors);
+// without them they are skipped. MT_PYTHON picks the Python, MT_SYNC_PORT the port.
+// They only run in the desktop-chrome project: nothing here depends on the screen size.
+const fs = require('fs');
+const path = require('path');
+const { spawn, spawnSync } = require('child_process');
+const { test: base, expect } = require('playwright/test');
+
+const PYTHON = process.env.MT_PYTHON || 'python3';
+const SYNC_PORT = Number(process.env.MT_SYNC_PORT || 4391);
+const SERVER_PY = path.join(__dirname, '..', 'sync-server', 'server.py');
+const HAS_FLASK = spawnSync(PYTHON, ['-c', 'import flask, flask_cors']).status === 0;
+
+// Runs server.py bound to loopback on SYNC_PORT without editing it
+const RUN_SERVER = [
+  'import importlib.util, sys',
+  'spec = importlib.util.spec_from_file_location("server", sys.argv[1])',
+  'm = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+  'm.app.run(host="127.0.0.1", port=int(sys.argv[2]))',
+].join('\n');
+
+const test = base.extend({
+  sync: async ({}, use, testInfo) => {
+    const home = testInfo.outputPath('home');
+    fs.mkdirSync(home, { recursive: true });
+    const proc = spawn(PYTHON, ['-c', RUN_SERVER, SERVER_PY, String(SYNC_PORT)], {
+      env: { ...process.env, HOME: home, SYNC_API_KEY: '', PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore',
+    });
+    const url = `http://127.0.0.1:${SYNC_PORT}`;
+    const file = path.join(home, '.claude', 'garmin-tools', 'food_log_export.json');
+    for (let i = 0; ; i++) {
+      try { if ((await fetch(url + '/health')).ok) break; } catch {}
+      if (i > 100) throw new Error('the sync server did not start');
+      await new Promise(r => setTimeout(r, 100));
+    }
+    const server = {
+      url, file,
+      read: () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
+      write: data => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); },
+      remove: () => fs.rmSync(file, { force: true }),
+      entries: () => { const d = server.read(); return d && Array.isArray(d.logs) ? d.logs.flatMap(x => x.entries || []) : []; },
+    };
+    await use(server);
+    proc.kill();
+  },
+});
+
+test.describe.configure({ mode: 'default' }); // one at a time: they share the server port
+test.skip(!HAS_FLASK, 'needs Python with flask and flask-cors for the sync server');
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'sync does not depend on the screen size');
+});
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+const day = i => { const d = new Date(); d.setDate(d.getDate() - i); return d.toISOString().slice(0, 10); };
+
+// A returning user with 45 days of food, weights and water (244 entries)
+function seedUser() {
+  if (sessionStorage.getItem('seeded')) return;
+  sessionStorage.setItem('seeded', '1');
+  const day = i => { const d = new Date(); d.setDate(d.getDate() - i); return d.toISOString().slice(0, 10); };
+  const foods = [
+    ['Porridge with Berries', 'Breakfast', 320, 11, 52, 7], ['Banana', 'Breakfast', 89, 1.1, 22.8, 0.3],
+    ['Chicken & Rice Bowl', 'Lunch', 480, 38, 55, 10], ['Greek Salad', 'Lunch', 130, 5, 8, 9],
+    ['Salmon, potatoes and greens', 'Dinner', 620, 42, 48, 26], ['Protein Bar', 'Snacks', 210, 20, 22, 6],
+    ['Greek yoghurt', 'Snacks', 150, 15, 6, 7]];
+  const logs = [], weights = [], water = {};
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let i = 44; i >= 0; i--) {
+    if (i % 9 === 4) continue;
+    const entries = foods.filter((_, k) => k < 5 || rnd() > 0.4).map(([name, meal, kcal, p, c, f], k) => {
+      const m = 0.8 + rnd() * 0.5;
+      return { id: 'e' + i + '-' + k, name, meal, weight: 100, kcal: Math.round(kcal * m), protein: +(p * m).toFixed(1), carbs: +(c * m).toFixed(1), fat: +(f * m).toFixed(1), fibre: 3, sugar: 6 };
+    });
+    logs.push({ date: day(i), notes: '', entries });
+    if (i % 2 === 0) weights.push({ date: day(i), weight: +(76.5 - (44 - i) * 0.04 + rnd() * 0.4).toFixed(1) });
+    water[day(i)] = 1500 + Math.round(rnd() * 1000);
+  }
+  localStorage.setItem('mt_logs', JSON.stringify(logs));
+  localStorage.setItem('mt_weight_log', JSON.stringify(weights));
+  localStorage.setItem('mt_water_log', JSON.stringify(water));
+  localStorage.setItem('mt_settings', JSON.stringify({ kcal: 2400, protein: 150, carbs: 280, fat: 75, fibre: 30, sugarLimit: 60 }));
+}
+
+// A device: its own browser context, pointed at the sync server. It syncs as the app opens.
+async function device(browser, baseURL, server, { seeded = false, init = null, width = 390, height = 844 } = {}) {
+  const ctx = await browser.newContext({ baseURL, viewport: { width, height }, serviceWorkers: 'block' });
+  await ctx.route(u => u.protocol.startsWith('http') && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', r => r.abort());
+  const page = await ctx.newPage();
+  page.errors = []; page.dialogs = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  page.on('dialog', d => { page.dialogs.push(d.message()); d.accept(); });
+  await page.addInitScript(({ url, init }) => {
+    if (sessionStorage.getItem('dev-init')) return;
+    sessionStorage.setItem('dev-init', '1');
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('syncServerUrl', url);
+    if (init) new Function(init)();
+  }, { url: server.url, init });
+  if (seeded) await page.addInitScript(seedUser);
+  await page.addInitScript(() => {
+    window.__toasts = [];
+    window.addEventListener('DOMContentLoaded', () => {
+      const t = window.toast;
+      window.toast = function (m) { window.__toasts.push(String(m)); return t.apply(this, arguments); };
+    });
+  });
+  await page.goto('/');
+  await settle(page);
+  return page;
+}
+
+const settle = page => page.waitForFunction(() => !syncInFlight && !syncTimer, null, { timeout: 30000 });
+async function sync(page, quiet = false) {
+  await settle(page);
+  await page.evaluate(q => syncNow({ quiet: q }), quiet);
+  await settle(page);
+  return page.evaluate(() => syncStatusMsg);
+}
+const entries = page => page.evaluate(() => getLogs().flatMap(d => (d.entries || []).map(e => ({ ...e, date: d.date }))));
+const ids = async page => (await entries(page)).map(e => e.id).sort();
+const has = async (page, id) => (await entries(page)).some(e => e.id === id);
+const toasts = page => page.evaluate(() => window.__toasts.splice(0));
+const fps = page => page.evaluate(() => syncStable(syncFingerprints(syncToRecords(getSyncableData()))));
+const addEntry = (page, id, date) => page.evaluate(({ id, date }) => {
+  const logs = getLogs(); let d = logs.find(x => x.date === date);
+  if (!d) { d = { date, notes: '', entries: [] }; logs.push(d); logs.sort((a, b) => a.date < b.date ? -1 : 1); }
+  d.entries.push({ id, name: 'Added ' + id, meal: 'Snacks', weight: 100, kcal: 100, protein: 5, carbs: 10, fat: 3 });
+  LS.set('mt_logs', logs);
+}, { id, date });
+// Entries that disappear from storage without a delete button (a damaged or wiped device)
+const loseEntries = (page, gone) => page.evaluate(gone => {
+  const logs = getLogs(); for (const d of logs) d.entries = d.entries.filter(e => !gone.includes(e.id)); LS.set('mt_logs', logs);
+}, gone);
+const editEntry = (page, id, patch) => page.evaluate(({ id, patch }) => {
+  const logs = getLogs(); for (const d of logs) for (const e of d.entries) if (e.id === id) Object.assign(e, patch); LS.set('mt_logs', logs);
+}, { id, patch });
+// Tap Sync now and answer the "Sync paused" sheet
+async function review(page, button) {
+  await settle(page);
+  await page.evaluate(() => { syncNow(); });
+  await expect(page.locator('#sync-review-modal')).toHaveClass(/\bopen\b/);
+  const text = await page.locator('#sync-review-text').textContent();
+  await page.locator('#sync-review-modal').getByRole('button', { name: button }).click();
+  await settle(page);
+  return text;
+}
+function noErrors(...pages) {
+  for (const p of pages) expect(p.errors, 'uncaught errors on the page').toEqual([]);
+}
+
+// ─── The three ways two-way sync used to delete data everywhere ──────────────
+
+test('a server file restored from an older copy deletes nothing (SYNC-1)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  const before = server.read();
+  const backup = fs.readFileSync(server.file, 'utf8');
+
+  // After the backup: 12 entries on the phone, an edit and a recipe on the desktop
+  for (let i = 0; i < 12; i++) await addEntry(phone, 'new' + i, day(i % 3));
+  await editEntry(desk, 'e10-0', { kcal: 777, name: 'Edited after backup' });
+  await desk.evaluate(() => LS.set('mt_recipes', [...getRecipes(), { id: 'r-new', name: 'New recipe', totalWeight: 500, totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] }]));
+  await sync(desk); await sync(phone); await sync(desk);
+  expect(server.entries()).toHaveLength(n + 12);
+
+  server.write(backup); // the server's file goes back to last week's copy
+  await toasts(desk);
+  await sync(desk, true);
+  expect(await toasts(desk)).toContainEqual(expect.stringContaining('went back to an older copy'));
+  await sync(phone, true);
+  await sync(desk, true);
+  for (const p of [phone, desk]) {
+    expect(await entries(p)).toHaveLength(n + 12);
+    expect(await has(p, 'new0')).toBe(true);
+    expect((await entries(p)).find(e => e.id === 'e10-0').kcal).toBe(777);
+    expect(await p.evaluate(() => getRecipes().some(r => r.id === 'r-new'))).toBe(true);
+    expect(p.dialogs).toEqual([]);
+  }
+  expect(server.entries()).toHaveLength(n + 12);
+  // The merged data got a new id, so every other device merges once too
+  expect(server.read()._sync.id).not.toBe(before._sync.id);
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a lost server file with a new empty device syncing first deletes nothing (SYNC-2)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+
+  server.remove();
+  const laptop = await device(browser, baseURL, server); // a new device opens the app first
+  expect(server.entries()).toHaveLength(0);
+  await toasts(phone);
+  expect(await sync(phone, true)).not.toContain('paused');
+  expect(await toasts(phone)).toContainEqual(expect.stringContaining('was replaced'));
+  await sync(desk, true);
+  await sync(laptop, true);
+  for (const p of [phone, desk, laptop]) expect(await entries(p)).toHaveLength(n);
+  expect(server.entries()).toHaveLength(n);
+  noErrors(phone, desk, laptop);
+});
+
+test('a small log survives a lost server file and a new device (SYNC-2, SYNC-7)', async ({ browser, baseURL, sync: server }) => {
+  const init = `localStorage.setItem('mt_logs', JSON.stringify([{date:'${day(1)}',notes:'',entries:[1,2,3,4].map(i=>({id:'s'+i,name:'Food '+i,meal:'Lunch',weight:100,kcal:100,protein:1,carbs:1,fat:1}))},{date:'${day(0)}',notes:'',entries:[5,6,7,8].map(i=>({id:'s'+i,name:'Food '+i,meal:'Lunch',weight:100,kcal:100,protein:1,carbs:1,fat:1}))}]));`;
+  const phone = await device(browser, baseURL, server, { init });
+  expect(server.entries()).toHaveLength(8);
+  server.remove();
+  await device(browser, baseURL, server);
+  await sync(phone, true);
+  expect(await entries(phone)).toHaveLength(8);
+  expect(server.entries()).toHaveLength(8);
+  noErrors(phone);
+});
+
+test('importing an older backup on a synced device deletes nothing elsewhere (SYNC-3)', async ({ browser, baseURL, sync: server }, testInfo) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  const backupPath = testInfo.outputPath('backup.json');
+  fs.writeFileSync(backupPath, await desk.evaluate(() => JSON.stringify({
+    logs: getLogs(), recipes: getRecipes(), customFoods: getCustomFoods(), settings: getSettings(), dailyTargets: getDailyTargets(),
+    weightLog: getWeightLog(), waterLog: getWaterLog(), exerciseLog: getExerciseLog(), ifSettings: getIFSettings(), ifLog: getIFLog() })));
+
+  for (let i = 0; i < 9; i++) await addEntry(phone, 'ph' + i, day(i % 3));
+  await sync(phone); await sync(desk);
+  expect(await entries(desk)).toHaveLength(n + 9);
+
+  // The desktop imports last week's export through Import JSON; the app reloads and syncs
+  const [chooser] = await Promise.all([desk.waitForEvent('filechooser'), desk.evaluate(() => importData())]);
+  const reloaded = desk.waitForEvent('load');
+  await chooser.setFiles(backupPath);
+  await reloaded;
+  await settle(desk);
+  expect(desk.dialogs.at(-1)).toContain('Nothing on the server or your other devices is deleted');
+  await sync(phone, true);
+  for (const p of [phone, desk]) {
+    expect(await entries(p)).toHaveLength(n + 9);
+    expect(await has(p, 'ph0')).toBe(true);
+  }
+  expect(server.entries()).toHaveLength(n + 9);
+  noErrors(phone, desk);
+});
+
+// ─── The delete guard and the "Sync paused" sheet ────────────────────────────
+
+test('a server that keeps losing entries never deletes them from a device (SYNC-7)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const n = (await entries(phone)).length;
+  for (let round = 0; round < 3; round++) {
+    // Something takes 10 entries out of the server's file between syncs
+    const data = server.read();
+    let left = 10;
+    for (const d of data.logs) d.entries = d.entries.filter(() => left-- <= 0);
+    server.write(data);
+    expect(await sync(phone, true)).not.toContain('paused');
+    expect(await entries(phone)).toHaveLength(n);
+    expect(server.entries()).toHaveLength(n);
+  }
+  noErrors(phone);
+});
+
+test('entries that vanish without a delete button add up to a pause; the sheet keeps or deletes them (SYNC-4, SYNC-7)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  const all = await ids(phone);
+
+  // A few at a time get through and reach the other devices...
+  await loseEntries(phone, all.slice(0, 3));
+  expect(await sync(phone, true)).not.toContain('paused');
+  await sync(desk, true);
+  expect(await entries(desk)).toHaveLength(n - 3);
+  // ...but they add up: three more within two weeks pause the sync
+  await loseEntries(phone, all.slice(3, 6));
+  expect(await sync(phone, true)).toMatch(/^Sync paused — This sync would delete nothing from this device and 3 food entries from the server/);
+  expect(server.entries()).toHaveLength(n - 3);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync paused');
+
+  // Decide later: nothing changes anywhere
+  expect(await review(phone, 'Decide later')).toContain('3 food entries from the server');
+  expect(server.entries()).toHaveLength(n - 3);
+  expect(await entries(phone)).toHaveLength(n - 6);
+  // Keep this device's data: the missing entries come back from the server
+  await review(phone, "Keep this device's data and upload it");
+  expect(await entries(phone)).toHaveLength(n - 3);
+  expect(server.entries()).toHaveLength(n - 3);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync');
+
+  // Deleting with the delete button never pauses, however many
+  for (let i = 0; i < 8; i++) {
+    await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); deleteEntry(d.date, 0); });
+  }
+  expect(await sync(phone, true)).not.toContain('paused');
+  expect(await sync(desk, true)).not.toContain('paused');
+  expect(await entries(desk)).toHaveLength(n - 11);
+
+  // Delete them: a confirmed deletion reaches the other devices without asking again
+  await loseEntries(phone, (await ids(phone)).slice(0, 7));
+  expect(await review(phone, 'Delete them')).toContain('7 food entries from the server');
+  expect(server.entries()).toHaveLength(n - 18);
+  expect(await sync(desk, true)).not.toContain('paused');
+  expect(await entries(desk)).toHaveLength(n - 18);
+  noErrors(phone, desk);
+});
+
+// ─── Upgrading from the earlier two-way sync and from one-way sync ───────────
+
+test('the first sync after this update merges without deleting (upgrade)', async ({ browser, baseURL, sync: server }) => {
+  const entry = (id, date) => ({ id, name: 'Food ' + id, meal: 'Lunch', weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 });
+  // A server file written by the earlier two-way sync: F was deleted there by a device
+  // (or lost) without leaving any marker
+  server.write({ logs: [{ date: day(1), entries: ['A', 'B', 'C', 'D', 'E'].map(i => entry(i)) }],
+    _sync: { version: 1, updatedAt: new Date().toISOString() } });
+  const local = [{ date: day(1), notes: '', entries: ['A', 'B', 'C', 'D', 'E', 'F'].map(i => entry(i)) },
+    { date: day(0), notes: '', entries: [entry('G')] }];
+  // Opened with sync off, so the record of the last sync can be written first
+  const phone = await device(browser, baseURL, { ...server, url: '' },
+    { init: `localStorage.setItem('mt_logs', ${JSON.stringify(JSON.stringify(local))});` });
+  // This device last synced (in the earlier format: no id or counter) when F was still there
+  await phone.evaluate(({ url, logs }) => {
+    const d = Object.assign(getSyncableData(), { logs });
+    localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ url, rev: 'earlier', fp: syncFingerprints(syncToRecords(d)), at: Date.now() }));
+    localStorage.setItem('syncServerUrl', url);
+  }, { url: server.url, logs: [local[0]] });
+  await toasts(phone);
+  expect(await sync(phone, true)).not.toContain('paused');
+  expect(await ids(phone)).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  expect(server.entries().map(e => e.id).sort()).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  expect(server.read()._sync.id).toBeTruthy();
+  expect((await toasts(phone)).filter(t => /replaced|older copy/.test(t))).toEqual([]);
+  expect(phone.dialogs).toEqual([]);
+  noErrors(phone);
+});
+
+test('entries without ids are not duplicated when the server holds a one-way copy (SYNC-15)', async ({ browser, baseURL, sync: server }) => {
+  const noId = [{ name: 'Toast', meal: 'Breakfast', weight: 50, kcal: 130, protein: 4, carbs: 24, fat: 2 },
+    { name: 'Toast', meal: 'Breakfast', weight: 50, kcal: 130, protein: 4, carbs: 24, fat: 2 },
+    { name: 'Soup', meal: 'Lunch', weight: 300, kcal: 180, protein: 6, carbs: 20, fat: 7 }];
+  const logs = [{ date: day(1), notes: '', entries: noId }];
+  server.write({ logs }); // pushed by the one-way app, no _sync
+  const phone = await device(browser, baseURL, server, { init: `localStorage.setItem('mt_logs', ${JSON.stringify(JSON.stringify(logs))});` });
+  await sync(phone, true);
+  expect(await entries(phone)).toHaveLength(3);
+  expect(server.entries()).toHaveLength(3);
+  noErrors(phone);
+});
+
+// ─── Two devices, end to end ─────────────────────────────────────────────────
+
+test('a phone and a desktop stay in step through the sync server', async ({ browser, baseURL, sync: server }) => {
+  test.setTimeout(180_000);
+  const count = () => server.entries().length;
+  const diff = async (a, b) => {
+    const A = JSON.parse(await fps(a)), B = JSON.parse(await fps(b)); const out = [];
+    for (const c of Object.keys(A)) for (const k of new Set([...Object.keys(A[c]), ...Object.keys(B[c])])) if (A[c][k] !== B[c][k]) out.push(c + ':' + k);
+    return out.slice(0, 8);
+  };
+
+  // 1. A phone with 45 days of data uploads everything; an empty desktop downloads it all
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const n = (await entries(phone)).length;
+  expect(count()).toBe(n);
+  const desk = await device(browser, baseURL, server, { width: 1440, height: 900 });
+  expect(await entries(desk)).toHaveLength(n);
+  expect(await desk.evaluate(() => getTargetsForDate(todayKey()).kcal)).toBe(2400);
+  expect(await diff(phone, desk)).toEqual([]);
+
+  // 2. An entry added on the desktop syncs by itself and shows on the phone
+  await desk.evaluate(() => { viewingDate = todayKey(); addEntryToLog({ id: 'desk-1', name: 'Desk apple', meal: 'Snacks', kcal: 52, protein: 0.3, carbs: 14, fat: 0.2, weight: 100 }); });
+  await desk.waitForFunction(() => !!syncTimer, null, { timeout: 2000 });
+  await settle(desk);
+  await sync(phone);
+  expect(await has(phone, 'desk-1')).toBe(true);
+  await expect(phone.locator('#food-log-list')).toContainText('Desk apple');
+
+  // 3. An entry deleted on the phone is deleted on the desktop
+  const victim = (await entries(phone)).find(e => e.date === day(1));
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, victim.id);
+  await sync(phone); await sync(desk);
+  expect(await has(desk, victim.id)).toBe(false);
+  expect(server.read()._deleted.entries[victim.id]).toBeTruthy();
+
+  // 4. Both edit the same entry: the device that syncs last wins, and both converge
+  const target = (await entries(phone)).find(e => e.id !== 'desk-1');
+  await editEntry(phone, target.id, { kcal: 111 });
+  await editEntry(desk, target.id, { kcal: 222 });
+  await sync(phone); await sync(desk); await sync(phone);
+  expect((await entries(phone)).find(e => e.id === target.id).kcal).toBe(222);
+  expect((await entries(desk)).find(e => e.id === target.id).kcal).toBe(222);
+
+  // 5. Deleted on one device, edited on the other: the edit survives
+  const t2 = (await entries(phone)).find(e => e.id !== target.id && e.id !== 'desk-1');
+  await loseEntries(phone, [t2.id]);
+  await editEntry(desk, t2.id, { name: 'Edited on desktop' });
+  await sync(phone); await sync(desk); await sync(phone);
+  expect((await entries(phone)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
+  expect((await entries(desk)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
+
+  // 6. Water added on both devices the same day adds up
+  const w0 = await phone.evaluate(() => getTodayWater());
+  await phone.evaluate(() => addWater(250));
+  await desk.evaluate(() => addWater(500));
+  await sync(phone); await sync(desk); await sync(phone);
+  const wp = await phone.evaluate(() => getTodayWater());
+  expect(wp).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+
+  // 7. Weight, notes, recipes, saved foods, exercise and settings all sync
+  await desk.evaluate(() => {
+    viewingDate = todayKey();
+    logWeightToday('71.3');
+    saveDiaryNotes('Felt good');
+    LS.set('mt_recipes', [...getRecipes(), { id: 'r-desk', name: 'Desk chili', totalWeight: 1000, totalNutrition: { kcal: 900, protein: 60, carbs: 80, fat: 30 }, ingredients: [] }]);
+    LS.set('mt_custom_foods', [...getCustomFoods(), { id: 'f-desk', name: 'Desk oats', kcal: 380, protein: 13, carbs: 60, fat: 7, defaultWeight: 40 }]);
+    LS.set('mt_exercise_log', [...getExerciseLog(), { id: 'x-desk', date: todayKey(), name: 'Run', duration_min: 30, kcal_burned: 300 }]);
+    const s = getSettings(); s.protein = 165; LS.set('mt_settings', s);
+  });
+  await sync(desk); await sync(phone);
+  expect(await phone.evaluate(() => ({
+    w: getWeightLog().find(w => w.date === todayKey()).weight, n: getDayLog(todayKey()).notes,
+    r: getRecipes().some(r => r.id === 'r-desk'), f: getCustomFoods().some(f => f.id === 'f-desk'),
+    x: getExerciseLog().some(x => x.id === 'x-desk'), p: getSettings().protein }))).toEqual({ w: 71.3, n: 'Felt good', r: true, f: true, x: true, p: 165 });
+  expect(await diff(phone, desk)).toEqual([]);
+
+  // 8. Nothing to do: the server is left alone
+  const rev = (await (await fetch(server.url + '/sync/state')).json()).rev;
+  await sync(phone);
+  expect((await (await fetch(server.url + '/sync/state')).json()).rev).toBe(rev);
+
+  // 9. A wiped device doesn't wipe the server: the sync pauses and the sheet can restore it
+  const left = count();
+  await desk.evaluate(() => localStorage.setItem('mt_logs', '[]'));
+  expect(await sync(desk, true)).toMatch(/^Sync paused/);
+  expect(count()).toBe(left);
+  await review(desk, 'Decide later');
+  expect(count()).toBe(left);
+  await review(desk, "Keep this device's data and upload it");
+  expect(await entries(desk)).toHaveLength(left);
+
+  // 10. Clear All Data on a synced device: the next sync brings it all back
+  await desk.evaluate(() => clearData());
+  await sync(desk);
+  expect(await entries(desk)).toHaveLength(left);
+  expect(count()).toBe(left);
+
+  // 11. Nothing syncs while the tour's demo data is showing
+  const revTour = (await (await fetch(server.url + '/sync/state')).json()).rev;
+  await desk.evaluate(() => {
+    localStorage.setItem(TOUR_DEMO_KEY, '1');
+    const logs = getLogs(); logs.push({ date: '2000-01-01', entries: [{ id: 'demo', name: 'Demo', kcal: 1 }] }); LS.set('mt_logs', logs);
+  });
+  await sync(desk); await sync(desk, true);
+  expect((await (await fetch(server.url + '/sync/state')).json()).rev).toBe(revTour);
+  await desk.evaluate(() => { localStorage.removeItem(TOUR_DEMO_KEY); LS.set('mt_logs', getLogs().filter(d => d.date !== '2000-01-01')); });
+  await sync(desk);
+
+  // 12. Another device syncs while this one is uploading: the upload is refused and merged again
+  const hold = (page, flag) => page.evaluate(flag => {
+    const orig = window.fetch;
+    window.fetch = async (u, o) => {
+      if (o && o.method === 'PUT' && !window[flag]) { window[flag] = true; await new Promise(r => window[flag + 'Release'] = r); window.fetch = orig; }
+      return orig(u, o);
+    };
+  }, flag);
+  const noTimer = page => page.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
+  await settle(phone); await settle(desk);
+  await hold(phone, 'h12');
+  await phone.evaluate(() => addWater(100)); await noTimer(phone);
+  const phoneSync = phone.evaluate(() => syncNow());
+  await phone.waitForFunction(() => !!window.h12Release, null, { timeout: 10000 });
+  await desk.evaluate(() => addWater(150)); await noTimer(desk);
+  await sync(desk);
+  await phone.evaluate(() => window.h12Release());
+  await phoneSync; await settle(phone);
+  await sync(desk);
+  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 250);
+  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 250);
+
+  // 13. An entry added on this device while its upload is in flight is kept and sent
+  await hold(phone, 'h13');
+  await desk.evaluate(() => addWater(50)); await noTimer(desk); await sync(desk);
+  await phone.evaluate(() => addWater(10)); await noTimer(phone);
+  const ps = phone.evaluate(() => syncNow());
+  await phone.waitForFunction(() => !!window.h13Release, null, { timeout: 10000 });
+  await phone.evaluate(() => { viewingDate = todayKey(); addEntryToLog({ id: 'mid-sync', name: 'Mid-sync snack', meal: 'Snacks', kcal: 99, protein: 1, carbs: 1, fat: 1, weight: 10 }); });
+  await phone.evaluate(() => window.h13Release());
+  await ps; await settle(phone); await sync(phone); await sync(desk);
+  expect(await has(phone, 'mid-sync')).toBe(true);
+  expect(await has(desk, 'mid-sync')).toBe(true);
+  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 310);
+  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 310);
+  expect(await diff(phone, desk)).toEqual([]);
+  noErrors(phone, desk);
+});
