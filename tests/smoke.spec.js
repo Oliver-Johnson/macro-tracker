@@ -461,6 +461,21 @@ test.describe('dates in Europe/London', () => {
     expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-03');
   });
 
+  test('midnight does not wipe a weight being typed, and it saves to the day shown', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:58:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.locator('#weight-today-input').focus();
+    await page.keyboard.type('72.5');
+    await page.clock.runFor(180000); // past midnight while still typing
+    await expect(page.locator('#weight-today-input')).toHaveValue('72.5');
+    await page.keyboard.press('Tab');
+    expect(await stored(page, 'mt_weight_log')).toEqual([{ date: '2026-12-01', weight: 72.5 }]);
+    await page.clock.runFor(60000); // the next check, now nothing is being typed
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expect(page.locator('#weight-today-input')).toHaveValue('');
+  });
+
   test('7-day average includes today in July, and the streak survives an empty morning', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-07-15T12:00:00+01:00') });
     await seedWith(page, { mt_logs: [dayWith('2026-07-08', 3000), dayWith('2026-07-15', 1000)] });
@@ -544,6 +559,23 @@ test.describe('dates in Europe/London', () => {
     expect(log[0]).toMatchObject({ date: '2026-12-01', completed: true });
     expect(log[0].fastEnd).toBeTruthy();
     await expect(page.locator('#if-history-chips .if-day-dot.completed')).toHaveCount(1);
+  });
+
+  test('an "End fast" button left on screen past the 48-hour limit does not start a new fast', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await btn.click();
+    await page.clock.fastForward('47:00:00');
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast/);
+    await page.clock.fastForward('02:00:00'); // now 49 hours, button not redrawn
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    expect(await stored(page, 'mt_if_log')).toHaveLength(1);
   });
 });
 
