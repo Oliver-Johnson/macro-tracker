@@ -1889,6 +1889,27 @@ test.describe('two tabs, undo and the back button', () => {
     await expect(page).toHaveURL(/manifest\.json$/);
   });
 
+  test('a sync result that arrives during an Undo waits for it instead of taking it away', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
+    });
+    await page.goto('/');
+    await row(page, 'Apple').getByTitle('Delete').click();
+    await expect(undo(page)).toHaveCount(1);
+    await page.evaluate(() => syncFoodLog());
+    await page.waitForTimeout(500); // the reply has arrived
+    await expect(undo(page)).toHaveCount(1);
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Apple', 'Bread']);
+    await expect(page.locator('#toast')).toHaveText('Synced to server', { timeout: 6000 });
+  });
+
   test('the Sync button reports success only when the server kept the upload', async ({ page }) => {
     await seedWith(page, {});
     await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
@@ -2029,6 +2050,24 @@ test.describe('camera', () => {
     await page.waitForTimeout(700);
     expect(await page.evaluate(() => window.__streams.length)).toBe(4); // the late one arrived
     expect(await live(page)).toBe(0);
+  });
+
+  test('a barcode not found after the user moved to another Log tab does not restart the camera', async () => {
+    await page.route('https://world.openfoodfacts.org/**', async route => {
+      await new Promise(r => setTimeout(r, 600));
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":0}' });
+    });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#scan-status')).toHaveText('Looking up barcode…');
+    await page.evaluate(() => { window.__code = null; });
+    await page.getByRole('button', { name: '🔍 Search' }).click();
+    await page.waitForTimeout(1200);
+    expect(await live(page)).toBe(0);
+    expect(await page.evaluate(() => scanActive)).toBe(false);
   });
 
   test('scanning keeps going after the weight sheet closes, and the recipe scanner always lets go', async () => {

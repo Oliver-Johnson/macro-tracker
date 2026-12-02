@@ -236,14 +236,14 @@
         <div class="change-group">
           <div class="change-group-label">Added</div>
           <ul class="changes">
-            <li><strong>Undo after a delete</strong> — deleting a logged food, a weigh-in, an exercise or a saved food shows "Deleted" with an Undo button for about 5 seconds. Undo puts it back where it was, or back on the same day if the list has changed since, and never adds a second copy</li>
+            <li><strong>Undo after a delete</strong> — deleting a logged food, a weigh-in, an exercise or a saved food shows "Deleted" with an Undo button for about 5 seconds. Undo puts it back where it was, or back on the same day if the list has changed since, and never adds a second copy. A sync message that arrives meanwhile waits until the Undo has gone</li>
             <li><strong>Back closes what is open</strong> — on Android the Back button closes the open sheet, calendar, Macro History, nutrient breakdown, targets wizard or tour (the top one first, if two are open) instead of leaving the app. Escape does the same on a computer. With nothing open, Back works as before</li>
           </ul>
         </div>
         <div class="change-group">
           <div class="change-group-label">Fixed</div>
           <ul class="changes">
-            <li><strong>The camera switches off when you leave the scanner</strong> — leaving Log Food, closing the recipe ingredient scanner (any way), picking an item, or switching to another app now turns the camera off, even if it was still starting. The scanner button now says "Start Camera" when the camera is off, and scanning uses less battery</li>
+            <li><strong>The camera switches off when you leave the scanner</strong> — leaving Log Food, closing the recipe ingredient scanner (any way), picking an item, or switching to another app now turns the camera off, even if it was still starting. It is also off while a scanned barcode is looked up, and does not come back on if you moved to another tab meanwhile. The scanner button now says "Start Camera" when the camera is off, and scanning uses less battery</li>
             <li><strong>Two windows open at once</strong> — Edit and Delete on a food, a saved food or a recipe only ever change the one you tapped. If it was changed in the other window, nothing is changed and you are told the list was out of date. Lists now update when the other window changes something, without closing what you are typing in</li>
             <li><strong>✎ Targets no longer opens Macro History underneath</strong></li>
             <li><strong>Sync to Server tells the truth</strong> — it only says "Synced to server" when the server kept your data; otherwise it shows the server's own message or a plain failure</li>
