@@ -1230,14 +1230,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-12-01.1 &middot; 1 Dec 2026</div>
+            <div class="version-badge">v2026-12-01.2 &middot; 1 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one makes sure everything you log lands on the right day: your own calendar day, the new day after midnight, the day you are looking at, and overnight fasts that finish the next morning. Earlier updates dropped the wearable sync promise and gave laptops and desktops a layout of their own.
+              Every release is driven by real use. This one makes backups safer: Import checks a file before it replaces anything, and the app keeps working if some saved data is damaged. The update before made sure everything you log lands on the right day, and earlier ones dropped the wearable sync promise and gave laptops and desktops a layout of their own.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1246,27 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fix: Safer backups">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Safer backups</h3>
+
+              <p class="t-body">
+                Import JSON now checks the file first. The wrong file, or a damaged one, gives a clear message and changes nothing, and a good one shows what it holds before anything is replaced.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  If an import cannot finish, everything is put back as it was, and Developer Mode no longer switches off. Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries (API keys and sync settings are still left out). If some saved data cannot be read, the app still opens, tells you and offers an export; the original is kept, never deleted. A sync server's targets now apply to today only.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Fix: Logging to the right day">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
