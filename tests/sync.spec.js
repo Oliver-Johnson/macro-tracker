@@ -172,7 +172,7 @@ test('a server file restored from an older copy deletes nothing (SYNC-1)', async
   server.write(backup); // the server's file goes back to last week's copy
   await toasts(desk);
   await sync(desk, true);
-  expect(await toasts(desk)).toContainEqual(expect.stringContaining('went back to an older copy'));
+  const told = await toasts(desk);
   await sync(phone, true);
   await sync(desk, true);
   for (const p of [phone, desk]) {
@@ -183,6 +183,7 @@ test('a server file restored from an older copy deletes nothing (SYNC-1)', async
     expect(p.dialogs).toEqual([]);
   }
   expect(server.entries()).toHaveLength(n + 12);
+  expect(told).toContainEqual(expect.stringContaining('went back to an older copy'));
   // The merged data got a new id, so every other device merges once too
   expect(server.read()._sync.id).not.toBe(before._sync.id);
   expect(await fps(phone)).toBe(await fps(desk));
@@ -238,13 +239,13 @@ test('importing an older backup on a synced device deletes nothing elsewhere (SY
   await chooser.setFiles(backupPath);
   await reloaded;
   await settle(desk);
-  expect(desk.dialogs.at(-1)).toContain('Nothing on the server or your other devices is deleted');
   await sync(phone, true);
   for (const p of [phone, desk]) {
     expect(await entries(p)).toHaveLength(n + 9);
     expect(await has(p, 'ph0')).toBe(true);
   }
   expect(server.entries()).toHaveLength(n + 9);
+  expect(desk.dialogs.at(-1)).toContain('Nothing on the server or your other devices is deleted');
   noErrors(phone, desk);
 });
 

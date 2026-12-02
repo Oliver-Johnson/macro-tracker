@@ -7,7 +7,7 @@ on:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # tests/sync.spec.js starts the sync server (sync-server/server.py)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install sync server dependencies
+        run: pip install flask flask-cors
 
       # The app has no package.json; install the test runner (and the barcode reader
       # the photo-scan test serves locally) without creating one.
