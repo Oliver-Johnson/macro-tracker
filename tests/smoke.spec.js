@@ -962,5 +962,106 @@ test.describe('hostile stored values', () => {
     expect(ok.name).toBe('Test beans');
     expect(ok.barcode).toBe('5000169005743');
     expect(requested).toEqual(['https://world.openfoodfacts.org/api/v0/product/5000169005743.json']);
+    // Spaces inside a code and a 14-digit case code (ITF-14) are still looked up
+    expect((await page.evaluate(() => lookupBarcode('5000 1690 0574 3'))).barcode).toBe('5000169005743');
+    expect((await page.evaluate(() => lookupBarcode('15000169005740'))).barcode).toBe('15000169005740');
+  });
+
+  test('a Delete drawn before another tab changed the list removes the record shown, or nothing', async ({ page }) => {
+    const seed = {
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [
+        { id: 'one', date: '2026-12-01', name: 'First', duration_min: 10, kcal_burned: 100 },
+        { date: '2026-12-01', name: 'No id', duration_min: 5, kcal_burned: 30 },
+        { id: 'three', date: '2026-12-01', name: 'Third', duration_min: 20, kcal_burned: 200 },
+      ],
+    };
+    await seedWith(page, seed);
+    await page.goto('/');
+    await page.evaluate(() => openWeightHistory());
+    // Another tab adds an earlier weigh-in (the list is kept in date order, so positions shift)
+    await page.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem('mt_weight_log'));
+      w.unshift({ date: '2026-11-27', weight: 79 });
+      localStorage.setItem('mt_weight_log', JSON.stringify(w));
+    });
+    await page.locator('#weight-history-list button[title="Delete"]').nth(1).click(); // shown as 81
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([79, 80, 82]);
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    const ex = page.locator('#exercise-list .exercise-entry');
+    const otherTab = fn => page.evaluate(fn);
+    // Another tab deletes "First"; this tab still shows it: deleting it here does nothing
+    await otherTab(() => localStorage.setItem('mt_exercise_log', JSON.stringify(JSON.parse(localStorage.getItem('mt_exercise_log')).slice(1))));
+    await ex.filter({ hasText: 'First' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.name)).toEqual(['No id', 'Third']);
+    // Another tab logs an exercise at the front; deleting "No id" here still removes "No id"
+    await otherTab(() => localStorage.setItem('mt_exercise_log', JSON.stringify([{ id: 'new', date: '2026-12-01', name: 'New', duration_min: 1, kcal_burned: 5 }, ...JSON.parse(localStorage.getItem('mt_exercise_log'))])));
+    await ex.filter({ hasText: 'No id' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.name)).toEqual(['New', 'Third']);
+    // A weigh-in changed in the other tab is not deleted either
+    await page.evaluate(() => openWeightHistory());
+    await page.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem('mt_weight_log'));
+      w[w.length - 1].weight = 83;
+      localStorage.setItem('mt_weight_log', JSON.stringify(w));
+    });
+    await page.locator('#weight-history-list button[title="Delete"]').first().click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([79, 80, 83]);
+  });
+
+  test('names with quotes, backslashes and markup work in every list button', async ({ page }) => {
+    const NAME = `Sainsbury's "best" \\ <b>beans</b> & '); window.__xss=1; ('`;
+    await seedWith(page, {
+      mt_logs: [{ date: '2026-12-01', notes: '', entries: [
+        { id: 'a', name: NAME, meal: 'Lunch', kcal: 300, protein: 20, carbs: 10, fat: 5, weight: 150 },
+        { id: 'b', name: 'Plain', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 },
+      ] }],
+      mt_custom_foods: [{ id: 'f1', name: NAME, kcal: 100, protein: 1, carbs: 1, fat: 1 }],
+      mt_recipes: [{ id: 'r1', name: NAME, totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: NAME, kcal: 10, protein: 1, carbs: 1, fat: 1, weight: 100 }] }],
+      mt_exercise_log: [{ id: NAME, date: '2026-12-01', name: NAME, duration_min: 10, kcal_burned: 100 }],
+      mt_weight_log: [{ date: '2026-11-30', weight: 80 }],
+      mt_display_prefs: ADMIN,
+    });
+    await page.goto('/');
+    await expect(page.locator('#view-today')).toContainText(NAME);
+    await page.locator('.log-entry').filter({ hasText: NAME }).locator('button[title="Edit"]').click();
+    await expect(page.locator('#edit-entry-name, #edit-name').first()).toHaveValue(NAME);
+    await page.evaluate(() => closeModal('edit-entry-modal'));
+    await page.locator('.log-entry').filter({ hasText: NAME }).locator('button[title="Delete"]').click();
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.id)).toEqual(['b']);
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: NAME }).locator('button').click();
+    expect(await stored(page, 'mt_exercise_log')).toEqual([]);
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: NAME }).click();
+    await expect(page.locator('#recipe-log-title')).toHaveText(NAME);
+    await openView(page, 'Settings');
+    await page.evaluate(() => renderSettings());
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: NAME }).locator('button').evaluate(b => b.click()); // the list is folded away
+    expect(await stored(page, 'mt_custom_foods')).toEqual([]);
+    await expectNothingInjected(page, 'list buttons');
+  });
+
+  test('sync settings always save, and only warn about public addresses', async ({ page }) => {
+    await seedWith(page, { mt_display_prefs: ADMIN });
+    await page.goto('/');
+    const save = (url, key) => page.evaluate(([url, key]) => {
+      document.getElementById('set-sync-url').value = url;
+      document.getElementById('set-sync-key').value = key;
+      saveSyncSettings();
+      return [document.getElementById('toast').textContent, localStorage.getItem('syncServerUrl')];
+    }, [url, key]);
+    for (const url of ['http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001', 'http://10.0.0.5:5001',
+      'http://172.20.1.2:5001', 'http://macbook.local:5001', 'http://nas:5001']) {
+      expect(await save(url, '')).toEqual(['Sync settings saved!', url]);
+    }
+    const [plain, s1] = await save('http://sync.example.com', 'k');
+    expect(s1).toBe('http://sync.example.com');
+    expect(plain).toContain('https');
+    const [nokey, s2] = await save('https://abc.trycloudflare.com', '');
+    expect(s2).toBe('https://abc.trycloudflare.com');
+    expect(nokey).toContain('API key');
+    expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
   });
 });
