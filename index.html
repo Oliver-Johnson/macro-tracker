@@ -3902,6 +3902,11 @@ function exportData() {
       const k = localStorage.key(i);
       if (k && k.startsWith('mt_corrupt_')) unreadable[k] = localStorage.getItem(k);
     }
+    // When storage was too full to keep a copy, the original is still under its own key.
+    for (const k of storeUnsafe) {
+      const name = unreadable['mt_corrupt_' + k] === undefined ? 'mt_corrupt_' + k : 'mt_corrupt_' + k + '_current';
+      unreadable[name] = localStorage.getItem(k);
+    }
   } catch (e) {}
   if (Object.keys(unreadable).length) data.unreadableData = unreadable;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

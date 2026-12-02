@@ -790,6 +790,10 @@ test.describe('backups and damaged data', () => {
     await expect(notice).toBeVisible();
     await page.evaluate(() => saveDayLog(todayKey(), { date: todayKey(), entries: [] }));
     expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe('null');
+    // The notice's export still carries that original, since no copy of it could be made.
+    const [download] = await Promise.all([page.waitForEvent('download'), notice.getByRole('button', { name: 'Export backup' }).click()]);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+    expect(backup.unreadableData).toEqual({ mt_corrupt_mt_logs: 'null' });
   });
 
   test('numbers from the sync server are checked, and its targets apply to today only', async ({ page }) => {
