@@ -2701,8 +2701,10 @@ function rescaleEditEntry() {
   if (!(w > 0)) return;
   for (const [k, per100] of Object.entries(EDIT_MACROS)) {
     const basis = readNumber(e[per100], 0);
+    // The per 100 g figure only while the entry still matches it (not after a figure was edited by hand)
+    const fits = basis !== null && (!oldW || Math.abs(basis * oldW / 100 - num(e[k])) < 0.1);
     let v;
-    if (basis !== null) v = basis * w / 100;
+    if (fits) v = basis * w / 100;
     else if (oldW) v = num(e[k]) * w / oldW;
     else continue; // no weight to scale from (Quick Add)
     document.getElementById('edit-' + k).value = r1(v);
@@ -2711,7 +2713,10 @@ function rescaleEditEntry() {
 
 function confirmEditEntry() {
   if (!editEntryRef) return;
-  if (refuseNegative(['edit-weight','edit-kcal','edit-protein','edit-carbs','edit-fat'])) return false;
+  // A negative figure is refused, unless it is one the entry already held (so it can still be edited)
+  const o = editEntryRef.entry;
+  const asOpened = k => document.getElementById('edit-' + k).value === String(k === 'weight' ? (o.weight || '') : r1(o[k]));
+  if (refuseNegative(['weight', 'kcal', 'protein', 'carbs', 'fat'].filter(k => !asOpened(k)).map(k => 'edit-' + k))) return false;
   const { dateKey, idx } = editEntryRef;
   const newDateKey = document.getElementById('edit-date').value || dateKey;
   const day = getDayLog(dateKey);
@@ -3446,10 +3451,10 @@ function renderRecipes() {
   }).join('');
 }
 
-// A recipe's optional servings count (a whole number), or null.
+// A recipe's optional servings count (a whole number, at least 1 g each), or null.
 function recipeServings(r) {
   const n = readNumber(r && r.servings, 1);
-  return n !== null && Number.isInteger(n) ? n : null;
+  return n !== null && Number.isInteger(n) && n <= num(r.totalWeight) ? n : null;
 }
 
 let selectedRecipeMeal = 'Breakfast';
@@ -3583,7 +3588,10 @@ function openEditRecipe(i) {
 function deleteRecipe() {
   if (!editingRecipe) return;
   if (!confirm(`Delete the recipe "${editingRecipe.name}"?\n\nFood you have already logged from it stays in your log.`)) return;
-  const recipes = getRecipes().filter(r => r.id !== editingRecipe.id);
+  // Exactly one recipe goes, even if older recipes have no id
+  const recipes = getRecipes();
+  const i = recipes.findIndex(r => r.id === editingRecipe.id && r.name === editingRecipe.name);
+  if (i >= 0) recipes.splice(i, 1);
   if (!LS.set('mt_recipes', recipes)) return;
   editingRecipe = null;
   closeModal('recipe-edit-modal');
@@ -3842,6 +3850,7 @@ function saveRecipe() {
   if (!totalWeight || totalWeight <= 0) { toast('Enter total cooked weight'); return; }
   const servings = typedNumber('recipe-servings');
   if (servings !== null && !(Number.isInteger(servings) && servings >= 1)) { toast('Servings must be a whole number'); return; }
+  if (servings > totalWeight) { toast('That is less than 1 g per serving'); return; }
 
   const totalNutrition = recipeTotals(editingRecipeIngredients);
 
@@ -5180,11 +5189,16 @@ function parseNutritionTable(text) {
     { key: 'fibre',   regex: /fib(?:re|er)[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
     { key: 'sugar',   regex: /sugars?[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
     // Filled into the Sodium (mg) field: salt in g is 40% sodium; sodium may be given in g or mg
-    { key: 'sodium',  regex: /(salt|sodium)[^\d]*(\d+(?:[.,]\d+)?)\s*(mg|[g9¢])?(?!\s*%)/i, value: m => {
-      const v = parseFloat(m[2].replace(',', '.'));
+    // The whole number is taken (never "2" out of "20%")
+    { key: 'sodium',  regex: /(salt|sodium)[^\d]*(\d+(?:[.,]\d+)?)(?!\d|[.,]\d)\s*(mg|[g9¢])?(?!\s*%)/i, value: m => {
+      const unit = (m[3] || '').toLowerCase();
+      // "1,200 mg" has a thousands comma; anywhere else a comma is a decimal point
+      const v = parseFloat(unit === 'mg' && /^\d{1,3},\d{3}$/.test(m[2]) ? m[2].replace(',', '') : m[2].replace(',', '.'));
       if (/salt/i.test(m[1])) return r1(v * 400);
-      if (m[3] && m[3].toLowerCase() === 'mg') return v;
-      return m[3] || v <= 40 ? r1(v * 1000) : v; // a bare figure over 40 cannot be grams per 100 g
+      if (unit === 'mg') return v;
+      if (unit) return r1(v * 1000);
+      // No unit: UK labels give sodium in grams with a decimal point (0.4), US labels whole milligrams (35)
+      return /[.,]/.test(m[2]) && v <= 40 ? r1(v * 1000) : v;
     } },
   ];
 
