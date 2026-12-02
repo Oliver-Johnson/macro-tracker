@@ -2860,11 +2860,11 @@ function switchLogTab(tab, btn) {
 let currentFacingMode = 'environment';
 let nativeRafId = null; // requestAnimationFrame id for BarcodeDetector loop
 
-// Only retail product barcodes (EAN-13, EAN-8, UPC-A, UPC-E) are looked up.
+// Only product barcodes (EAN-13, EAN-8, UPC-A, UPC-E, and ITF for 14-digit case codes) are read.
 function makeRetailZXingReader() {
   try {
     const hints = new Map();
-    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]);
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.ITF]);
     return new ZXing.BrowserMultiFormatReader(hints);
   } catch (e) {
     return new ZXing.BrowserMultiFormatReader();
@@ -2892,7 +2892,7 @@ async function startScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
     document.querySelector('[onclick="toggleScan()"]').textContent = 'Stop Camera';
@@ -3030,7 +3030,7 @@ function barcodeFailMessage() {
   return lastBarcodeRejected ? 'That is not a product barcode — scan the barcode on the packaging' : 'Barcode not found — try search';
 }
 async function lookupBarcode(barcode) {
-  barcode = String(barcode == null ? '' : barcode).trim();
+  barcode = String(barcode == null ? '' : barcode).replace(/\s+/g, '');
   lastBarcodeRejected = !/^\d{6,14}$/.test(barcode);
   if (lastBarcodeRejected) return null;
   const customs = getCustomFoods();
@@ -3520,7 +3520,7 @@ async function startIngredientScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
     const ingCanvas = document.createElement('canvas');
@@ -3953,6 +3953,11 @@ function exportData() {
       const k = localStorage.key(i);
       if (k && k.startsWith('mt_corrupt_')) unreadable[k] = localStorage.getItem(k);
     }
+    // When storage was too full to keep a copy, the original is still under its own key.
+    for (const k of storeUnsafe) {
+      const name = unreadable['mt_corrupt_' + k] === undefined ? 'mt_corrupt_' + k : 'mt_corrupt_' + k + '_current';
+      unreadable[name] = localStorage.getItem(k);
+    }
   } catch (e) {}
   if (Object.keys(unreadable).length) data.unreadableData = unreadable;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -4038,7 +4043,13 @@ function saveSyncSettings() {
     try {
       const u = new URL(url);
       secure = u.protocol === 'https:';
-      local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+      // This computer or a home network: http is normal there and the server is not public
+      const h = u.hostname.toLowerCase();
+      local = ['localhost', '127.0.0.1', '[::1]'].includes(h) || (!h.includes('.') && !h.startsWith('[')) ||
+        /\.(local|lan|home\.arpa|internal)$/.test(h) ||
+        /^(10|127)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || /^169\.254\.\d+\.\d+$/.test(h) ||
+        /^\[f[cd]/.test(h) || /^\[fe80:/.test(h);
     } catch (e) {}
     if (!secure && !local) warn = ' Tip: use an https address so your log is not sent in the clear.';
     else if (!key && !local) warn = ' Tip: set an API key on your server, or anyone who finds the address can read and change your log.';
@@ -4603,23 +4614,36 @@ function logWeightToday(val) {
   renderToday();
 }
 
+// What each Delete button in a list was drawn for: its position then and the record itself.
+// Another tab (or a restore) may change the stored list after it is drawn, so a delete only
+// removes a record identical to the one shown, and does nothing if there is none.
+function shownRecord(list, i) { return { idx: i, json: JSON.stringify(list[i]) }; }
+function findShownRecord(list, shown) {
+  if (!shown) return -1;
+  const same = e => e !== undefined && JSON.stringify(e) === shown.json;
+  if (same(list[shown.idx])) return shown.idx;
+  return list.findIndex(same);
+}
+function shownRecordGone() { toast('That entry changed since the list was shown — nothing deleted'); }
+
+var weightHistoryShown;
 function openWeightHistory() {
   const log = getWeightLog();
   const list = document.getElementById('weight-history-list');
   if (!list) return;
   const recent = log.slice(-14).reverse();
+  weightHistoryShown = recent.map((e, i) => shownRecord(log, log.length - 1 - i));
   if (!recent.length) {
     list.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">No weight entries yet</div>';
   } else {
     list.innerHTML = recent.map((e, i) => {
-      const idx = log.length - 1 - i;
       const d = new Date(String(e.date) + 'T00:00:00');
       const label = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);">
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
-          <button onclick="deleteWeightEntry(${idx})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
         </div>
       </div>`;
     }).join('');
@@ -4627,12 +4651,15 @@ function openWeightHistory() {
   openModal('weight-history-modal');
 }
 
-function deleteWeightEntry(idx) {
-  // idx is the position in the stored weight log (the list is built from the same log)
+function deleteWeightEntry(row) {
+  // row is the row of the weight history list; the record shown there is looked up again
   const log = getWeightLog();
-  if (!Number.isInteger(idx) || idx < 0 || idx >= log.length) return;
-  log.splice(idx, 1);
-  LS.set('mt_weight_log', log);
+  const idx = findShownRecord(log, (weightHistoryShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    log.splice(idx, 1);
+    LS.set('mt_weight_log', log);
+  }
   // Refresh history modal list
   openWeightHistory();
   // Re-render today so chart updates
@@ -6385,12 +6412,16 @@ function confirmAddExercise() {
   toast('Exercise logged');
 }
 
-function deleteExercise(idx) {
-  // idx is the position in the stored exercise log (the list is built from the same log)
+var exerciseShown; // no initial value: renderToday() fills it at start-up, before this line runs
+function deleteExercise(row) {
+  // row is the row of the exercise card; the record shown there is looked up again
   const log = getExerciseLog();
-  if (!Number.isInteger(idx) || idx < 0 || idx >= log.length) return;
-  log.splice(idx, 1);
-  LS.set('mt_exercise_log', log);
+  const idx = findShownRecord(log, (exerciseShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    log.splice(idx, 1);
+    LS.set('mt_exercise_log', log);
+  }
   renderToday();
 }
 
@@ -6399,21 +6430,23 @@ function renderExerciseCard() {
   const netEl = document.getElementById('net-kcal-row');
   if (!listEl) return;
 
-  const entries = getExerciseLog().map((e, i) => ({ e, i })).filter(x => x.e.date === viewingDate);
+  const exLog = getExerciseLog();
+  const entries = exLog.map((e, i) => ({ e, i })).filter(x => x.e.date === viewingDate);
+  exerciseShown = entries.map(x => shownRecord(exLog, x.i));
   const totalBurned = entries.reduce((s, x) => s + num(x.e.kcal_burned), 0);
 
   if (!entries.length) {
     listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">No exercise logged yet.</div>';
     if (netEl) netEl.style.display = 'none';
   } else {
-    listEl.innerHTML = entries.map(({ e, i }) => `
+    listEl.innerHTML = entries.map(({ e }, row) => `
       <div class="exercise-entry">
         <div class="exercise-info">
           <div class="exercise-name">${esc(e.name)}</div>
           <div class="exercise-meta">${e.duration_min ? num(e.duration_min) + ' min' : 'Duration not set'}</div>
         </div>
         <span class="exercise-kcal">-${num(e.kcal_burned)} kcal</span>
-        <button class="btn-icon" onclick="deleteExercise(${i})" title="Delete">
+        <button class="btn-icon" onclick="deleteExercise(${row})" title="Delete">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>`).join('');
