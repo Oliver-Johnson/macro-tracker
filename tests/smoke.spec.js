@@ -1170,6 +1170,67 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     await expect(page.locator('#kcal-val')).toHaveText('0');
     expect(syncCalls).toEqual([]);
   });
+
+  // Water logged before the tour is the user's own, and the tour adds 1,500 ml to today's.
+  async function tourWithRealWater(page) {
+    await seedWith(page, { mt_logs: [] });
+    await page.goto('/');
+    const water = await page.evaluate(() => {
+      const w = JSON.stringify({ '2026-11-30': 750, [todayKey()]: 500 });
+      localStorage.setItem('mt_water_log', w);
+      tourStart();
+      return w;
+    });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    return water;
+  }
+
+  test('a tab still running an older version puts the real water back, not deletes it', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    // What versions up to 2026-12-01.3 do when their tab is hidden or closed during a tour.
+    await page.evaluate(() => {
+      ['mt_logs', 'mt_weight_log', 'mt_water_log'].forEach(k => {
+        const backup = localStorage.getItem('mt_tour_backup_' + k);
+        if (backup) { localStorage.setItem(k, backup); localStorage.removeItem('mt_tour_backup_' + k); }
+        else localStorage.removeItem(k);
+      });
+      localStorage.removeItem('mt_tour_demo_active');
+    });
+    const s = await allStorage(page);
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+  });
+
+  test('a tour clean-up that could not be saved is retried later without taking the water off twice', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, k, v);
+      };
+      tourFinish();
+    });
+    expect(await page.evaluate(() => localStorage.getItem('mt_tour_demo_active'))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+  });
+
+  test('Restore pre-tour backup during the tour removes only the tour examples', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => restoreTourBackup());
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+  });
 });
 
 // ─── Nutrition maths: edits, re-logs, sodium, scans, recipes, targets ───────
@@ -1272,6 +1333,42 @@ test.describe('nutrition maths', () => {
     expect([food.kcal, food.defaultWeight]).toEqual([43, 100]);
     await page.evaluate(() => showWeightModal({ name: 'No energy', kcal: 0, protein: 3, carbs: 10, fat: 1 }));
     await expect(page.locator('#weight-modal-warning')).toBeVisible();
+  });
+
+  test('edits keep hand-typed figures and old negatives; labels, servings and recipe delete read sensibly', async ({ page }) => {
+    // Oats whose calories were corrected by hand after logging (per 100 g says 972.5)
+    const OVERRIDDEN = { ...OATS, id: 'o2', kcal: 900 };
+    const NEG = { id: 'n1', name: 'Old negative', meal: 'Snacks', weight: null, kcal: -200, protein: 0, carbs: 0, fat: 0 };
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [OVERRIDDEN, NEG] }], mt_recipes: [
+      { name: 'No id A', totalWeight: 500, servings: 1e9, totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] },
+      { name: 'No id B', totalWeight: 500, servings: 'lots', totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] }] });
+    await page.goto('/');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Oats' }).getByTitle('Edit').click();
+    await page.fill('#edit-weight', '500');
+    await expect(page.locator('#edit-kcal')).toHaveValue('1800'); // in proportion to the corrected figure
+    await expect(page.locator('#edit-protein')).toHaveValue('84.5');
+    await page.fill('#edit-weight', '250');
+    await expect(page.locator('#edit-kcal')).toHaveValue('900');
+    await expect(page.locator('#edit-protein')).toHaveValue('42.3');
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // An entry that already holds a negative can still be moved to another meal
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Old negative' }).getByTitle('Edit').click();
+    await page.locator('#edit-meal-pills').getByRole('button', { name: 'Lunch' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    const neg = (await stored(page, 'mt_logs'))[0].entries.find(e => e.id === 'n1');
+    expect([neg.meal, neg.kcal]).toEqual(['Lunch', -200]);
+    // Label figures: a bare whole number is US milligrams, a bare decimal UK grams; never "2" out of "20%"
+    expect(await page.evaluate(() => ['Sodium 35', 'Sodium 0.4', 'Sodium 1,200mg', 'Sodium 20%', 'Sodium 160mg 7%']
+      .map(t => parseNutritionTable(t).sodium))).toEqual([35, 400, 1200, null, 160]);
+    // Silly servings fall back to the whole-recipe buttons, and deleting removes one recipe only
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).click();
+    await expect(page.locator('#recipe-log-modal .portion-btn')).toHaveText(['Whole recipe', 'Half', 'Quarter']);
+    await page.locator('#recipe-log-modal .modal-close').click();
+    page.once('dialog', d => d.accept());
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).getByRole('button', { name: 'Edit' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Delete recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['No id B']);
   });
 
   test('a recipe logs to the chosen meal with a servings-based portion, and can be deleted', async ({ page }) => {
