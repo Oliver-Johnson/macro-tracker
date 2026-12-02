@@ -837,8 +837,8 @@
     <div id="log-search" class="log-tab" style="display:none;">
       <div class="field">
         <div style="display:flex; gap:8px;">
-          <input type="text" id="search-input" placeholder="Search food..." oninput="debounceSearch()" onkeydown="if(event.key==='Enter')doSearch()">
-          <button class="btn btn-primary btn-sm" onclick="doSearch()">Go</button>
+          <input type="text" id="search-input" placeholder="Search food..." oninput="debounceSearch()" onkeydown="if(event.key==='Enter')doSearch(true)">
+          <button class="btn btn-primary btn-sm" onclick="doSearch(true)">Go</button>
         </div>
       </div>
       <div id="frequent-foods" style="margin-bottom:8px;"></div>
@@ -1270,7 +1270,7 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.5</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.6</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -2454,12 +2454,14 @@ function checkDayRolloverWhenIdle() {
   checkDayRollover();
 }
 
+const NAV_ORDER = ['today', 'log', 'recipes', 'settings', 'trends', 'fasting'];
 function switchView(name, btn) {
   checkDayRollover();
+  if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
-  btn.classList.add('active');
+  if (btn) btn.classList.add('active');
   currentView = name;
   if (name === 'today') renderToday();
   if (name === 'recipes') renderRecipes();
@@ -3177,22 +3179,39 @@ function offProductToFood(p) {
   };
 }
 
-async function fetchOFF(query, subdomain = 'en') {
+// The outside food databases are shared and rate-limited, so every helper below returns null when
+// the request failed or was refused (never an empty list, which would read as "no results").
+// Answers are kept in memory for the session, by search text, so a repeat search sends nothing.
+const searchCache = new Map();
+function cachedSearch(key, fn) {
+  if (!searchCache.has(key)) {
+    const p = fn().then(v => { if (v === null) searchCache.delete(key); return v; });
+    searchCache.set(key, p);
+  }
+  return searchCache.get(key);
+}
+
+async function fetchOFF(query) {
   try {
-    const url = `https://${subdomain}.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&json=1&action=process&fields=code,product_name,nutriments&page_size=20&sort_by=unique_scans_n&lc=en`;
+    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&json=1&action=process&fields=code,product_name,nutriments&page_size=20&sort_by=unique_scans_n&cc=gb&lc=en`;
     const res = await fetch(url);
+    if (!res.ok) return null;
     const data = await res.json();
     return (data.products || [])
       .filter(p => p.product_name && isEnglishName(p.product_name))
       .map(offProductToFood);
-  } catch(e) { return []; }
+  } catch(e) { return null; }
 }
 
+// USDA is called with the shared DEMO_KEY (30 requests an hour per IP address). A free key from
+// api.data.gov would lift that limit: put it in USDA_API_KEY below.
+const USDA_API_KEY = 'DEMO_KEY';
 async function searchUSDA(query) {
   // USDA FoodData Central — excellent partial/full-text matching for generic ingredients
-  const url = `https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&api_key=DEMO_KEY&pageSize=20&dataType=Foundation,SR%20Legacy,Branded&sortBy=score&sortOrder=desc`;
+  const url = `https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&api_key=${USDA_API_KEY}&pageSize=20&dataType=Foundation,SR%20Legacy,Branded&sortBy=score&sortOrder=desc`;
   try {
     const res = await fetch(url);
+    if (!res.ok) return null;
     const data = await res.json();
     return (data.foods || []).filter(f => f.description && isEnglishName(f.description)).map(f => {
       const get = id => (f.foodNutrients || []).find(n => n.nutrientId === id)?.value || 0;
@@ -3208,78 +3227,106 @@ async function searchUSDA(query) {
         _usda: true
       };
     });
-  } catch(e) { return []; }
+  } catch(e) { return null; }
 }
 
-async function searchOFF(query) {
-  try {
-    // Run UK, EN, world OFF + USDA in parallel
-    const [ukResults, enResults, worldResults, usdaResults] = await Promise.all([
-      fetchOFF(query, 'uk'),
-      fetchOFF(query, 'en'),
-      fetchOFF(query, 'world'),
-      searchUSDA(query)
-    ]);
+// Outside databases. Typing a pause (explicit false): Open Food Facts only, one request.
+// Enter/Go (explicit true): also USDA, and the singular/plural retry when few products come back.
+// Returns { foods, failed }: failed is true when any request that was made failed or was refused.
+async function searchOFF(query, explicit) {
+  const off = await cachedSearch('off|' + query.toLowerCase(), () => fetchOFF(query));
+  let failed = off === null;
+  const seen = new Set();
+  const merged = [];
+  const add = list => (list || []).forEach(r => {
+    const k = r.name.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); merged.push(r); }
+  });
+  add(off);
+  if (!explicit) return { foods: merged, failed };
 
-    // Merge OFF results: UK first, then EN, then world — deduped by name
-    const seen = new Set(ukResults.map(r => r.name.toLowerCase()));
-    const allOFF = [...ukResults];
-    for (const r of [...enResults, ...worldResults]) {
-      if (!seen.has(r.name.toLowerCase())) { seen.add(r.name.toLowerCase()); allOFF.push(r); }
-    }
-
-    // If still few results, try singular/plural variant
-    if (allOFF.length < 4) {
-      const alt = query.endsWith('s') ? query.slice(0, -1) : query + 's';
-      const [ukAlt, enAlt, worldAlt] = await Promise.all([fetchOFF(alt, 'uk'), fetchOFF(alt, 'en'), fetchOFF(alt, 'world')]);
-      for (const r of [...ukAlt, ...enAlt, ...worldAlt]) {
-        if (!seen.has(r.name.toLowerCase())) { seen.add(r.name.toLowerCase()); allOFF.push(r); }
-      }
-    }
-
-    // Merge: OFF first (branded), USDA fills gaps (great for generic ingredients)
-    const merged = [...allOFF];
-    usdaResults.forEach(r => { if (!seen.has(r.name.toLowerCase())) { seen.add(r.name.toLowerCase()); merged.push(r); } });
-    return merged;
-  } catch(e) { return []; }
+  const alt = query.toLowerCase().endsWith('s') ? query.slice(0, -1) : query + 's';
+  const needAlt = off !== null && off.length < 4;
+  const [usda, offAlt] = await Promise.all([
+    cachedSearch('usda|' + query.toLowerCase(), () => searchUSDA(query)),
+    needAlt ? cachedSearch('off|' + alt.toLowerCase(), () => fetchOFF(alt)) : Promise.resolve([])
+  ]);
+  if (usda === null || offAlt === null) failed = true;
+  add(offAlt);
+  add(usda); // OFF first (branded), USDA fills gaps (great for generic ingredients)
+  return { foods: merged, failed };
 }
 
 // ─── Search ───
-async function doSearch() {
-  const q = document.getElementById('search-input').value.trim();
-  if (!q) return;
-  const el = document.getElementById('search-results');
-  el.innerHTML = '<div class="spinner"></div>';
+// searchSeq is bumped on every keystroke and every search, so a slow older answer can never
+// replace a newer one (or reappear after the box was cleared).
+let searchSeq = 0;
 
-  const ql = q.toLowerCase().trim();
+function localSearchMatches(ql) {
   const scoreOf = name => {
     const n = name.toLowerCase();
     if (n === ql) return 0;
     if (n.startsWith(ql)) return 1;
     return 2;
   };
-
   // Generic foods: searched locally, sorted by relevance, shown first
   const generics = GENERIC_FOODS
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _generic: true }))
     .sort((a, b) => scoreOf(a.name) - scoreOf(b.name));
-
   // Custom saved foods
   const customs = getCustomFoods()
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _saved: true }));
+  return [...generics, ...customs];
+}
 
-  const results = await searchOFF(q);
-  const all = [...generics, ...customs, ...results];
-
-  if (!all.length) { el.innerHTML = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
-  el.innerHTML = all.slice(0, 25).map((r, i) => `
+// status: '' (finished), 'loading' (outside databases still being asked), 'busy' (they failed),
+// 'hint' (nothing asked yet: wait for a pause or Go)
+function renderSearchResults(all, status) {
+  const el = document.getElementById('search-results');
+  window._searchResults = all;
+  const rows = all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g · C ${num(r.carbs)}g · F ${num(r.fat)}g (per 100g)</div>
     </div>`).join('');
-  window._searchResults = all;
+  const note = status === 'busy'
+    ? '<div class="empty-state" style="padding:10px 0;">The food database is busy or offline. Showing your saved foods and common foods only.</div>'
+    : status === 'loading' ? (all.length ? '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Searching online…</div>' : '<div class="spinner"></div>') : '';
+  const manual = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>';
+  el.innerHTML = status === 'busy' ? rows + note
+    : all.length ? rows + note
+    : status === 'loading' ? note
+    : status === 'hint' ? '<div class="empty-state" style="padding:10px 0;">Press Go to search the online food databases.</div>'
+    : manual;
+}
+
+// Called on every keystroke: saved foods, generic foods and Frequent update at once; the outside
+// databases are asked only after a pause (see debounceSearch) or on Enter/Go.
+function showLocalSearch() {
+  const q = document.getElementById('search-input').value.trim();
+  if (!q) {
+    document.getElementById('search-results').innerHTML = '';
+    window._searchResults = [];
+    return;
+  }
+  renderSearchResults(localSearchMatches(q.toLowerCase()), q.length >= 3 ? 'loading' : 'hint');
+}
+
+async function doSearch(explicit) {
+  explicit = explicit === true;
+  clearTimeout(window._searchTimer); // Enter/Go: nothing else may fire for this text
+  const q = document.getElementById('search-input').value.trim();
+  const my = ++searchSeq;
+  if (!q) { document.getElementById('search-results').innerHTML = ''; window._searchResults = []; return; }
+  const local = localSearchMatches(q.toLowerCase());
+  renderSearchResults(local, 'loading');
+
+  const { foods, failed } = await searchOFF(q, explicit);
+  if (my !== searchSeq) return; // a newer search or keystroke replaced this one
+  const all = [...local, ...foods]; // (same name in both lists stays: the saved one is tagged)
+  renderSearchResults(all, failed ? 'busy' : '');
 }
 
 function pickSearchResult(i) {
@@ -3771,24 +3818,28 @@ function addRecipeIngredient(mode) {
   }
 }
 
+let ingSearchSeq = 0;
 async function doIngSearch() {
   const q = document.getElementById('ing-search').value.trim();
-  if (!q) return;
   const el = document.getElementById('ing-search-results');
+  const my = ++ingSearchSeq;
+  if (!q) { el.innerHTML = ''; window._ingFoods = []; return; }
   el.innerHTML = '<div class="spinner"></div>';
   const ql = q.toLowerCase().trim();
   const generics = GENERIC_FOODS
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _generic: true }));
-  const results = await searchOFF(q);
+  const { foods: results, failed } = await searchOFF(q, true);
+  if (my !== ingSearchSeq) return; // a newer search replaced this one
   const customs = getCustomFoods().filter(f => f.name.toLowerCase().includes(ql));
   const all = [...generics, ...customs.map(f => ({...f, _saved:true})), ...results];
+  window._ingFoods = all;
+  const note = failed ? '<div class="empty-state" style="padding:10px 0;">The food database is busy or offline. Showing your saved foods and common foods only.</div>' : '';
   el.innerHTML = all.slice(0, 20).map((r, i) => `
     <div class="result-item" onclick="pickIngredientFood(${i}, 'search')">
       <div class="result-name">${esc(r.name)}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g per 100g</div>
-    </div>`).join('');
-  window._ingFoods = all;
+    </div>`).join('') + note;
 }
 
 function pickIngredientFood(i, mode) {
@@ -4223,6 +4274,24 @@ function saveAISettings() {
   toast('AI settings saved');
 }
 
+// Provider errors: the status and the provider's own message, never "Unexpected end of JSON input".
+async function aiHttpError(res) {
+  let msg = '';
+  try {
+    const d = await res.json();
+    msg = (d && d.error && (d.error.message || (typeof d.error === 'string' ? d.error : ''))) || '';
+  } catch (e) { /* no JSON body */ }
+  return new Error(`${res.status} ${msg || res.statusText || 'request failed'}`.trim());
+}
+
+function parseAIJson(text) {
+  const match = String(text || '').match(/\{[\s\S]*\}/);
+  let v;
+  try { v = JSON.parse(match ? match[0] : text); } catch (e) { throw new Error('the reply was not valid JSON'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('the reply was not a JSON object');
+  return v;
+}
+
 async function aiComplete({ system, userText, imageBase64, imageMime, schema }) {
   const provider = getAIProvider();
   const key = getAIKey();
@@ -4230,9 +4299,12 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
 
   if (!key) { toast('AI error — check API key'); return null; }
 
+  // The same JSON instruction goes to every provider (OpenAI also requires the word "JSON" in the prompt)
+  const sys = system + (schema ? '\n\nRespond ONLY with valid JSON matching this schema: ' + JSON.stringify(schema) : '');
+
   try {
     if (provider === 'claude') {
-      const model = modelOverride || 'claude-sonnet-4-5';
+      const model = modelOverride || 'claude-sonnet-5-5';
       const content = [];
       if (imageBase64 && imageMime) {
         content.push({ type: 'image', source: { type: 'base64', media_type: imageMime, data: imageBase64 } });
@@ -4240,8 +4312,8 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       content.push({ type: 'text', text: userText });
       const body = {
         model,
-        max_tokens: 1024,
-        system: system + (schema ? '\n\nRespond ONLY with valid JSON matching this schema: ' + JSON.stringify(schema) : ''),
+        max_tokens: 8192, // newer models may think first, and that counts towards this limit
+        system: sys,
         messages: [{ role: 'user', content }]
       };
       const res = await fetch('https://api.anthropic.com/v1/messages', {
@@ -4254,11 +4326,10 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         },
         body: JSON.stringify(body)
       });
-      if (res.status === 401) { toast('AI error — check API key'); return null; }
+      if (!res.ok) throw await aiHttpError(res);
       const data = await res.json();
-      const text = data.content?.[0]?.text || '';
-      const match = text.match(/\{[\s\S]*\}/);
-      return match ? JSON.parse(match[0]) : JSON.parse(text);
+      const block = (data.content || []).find(b => b && b.type === 'text');
+      return parseAIJson(block && block.text);
 
     } else if (provider === 'gemini') {
       const model = modelOverride || 'gemini-2.5-flash';
@@ -4268,7 +4339,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       }
       parts.push({ text: userText });
       const body = {
-        systemInstruction: { parts: [{ text: system }] },
+        systemInstruction: { parts: [{ text: sys }] },
         contents: [{ role: 'user', parts }],
         generationConfig: { responseMimeType: 'application/json' }
       };
@@ -4276,14 +4347,14 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
       );
-      if (res.status === 401 || res.status === 400) { toast('AI error — check API key'); return null; }
+      if (!res.ok) throw await aiHttpError(res);
       const data = await res.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return JSON.parse(text);
+      const part = (data.candidates?.[0]?.content?.parts || []).find(p => p && typeof p.text === 'string' && !p.thought);
+      return parseAIJson(part && part.text);
 
     } else if (provider === 'openai') {
       const model = modelOverride || 'gpt-4o-mini';
-      const msgs = [{ role: 'system', content: system }];
+      const msgs = [{ role: 'system', content: sys }];
       if (imageBase64 && imageMime) {
         msgs.push({ role: 'user', content: [
           { type: 'image_url', image_url: { url: `data:${imageMime};base64,${imageBase64}` } },
@@ -4298,9 +4369,9 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
         body: JSON.stringify(body)
       });
-      if (res.status === 401) { toast('AI error — check API key'); return null; }
+      if (!res.ok) throw await aiHttpError(res);
       const data = await res.json();
-      return JSON.parse(data.choices?.[0]?.message?.content || '{}');
+      return parseAIJson(data.choices?.[0]?.message?.content);
     }
   } catch (e) {
     console.error('aiComplete error:', e);
@@ -4329,9 +4400,14 @@ async function aiEstimateMeal() {
 
   if (!result) return;
 
+  // A reply with no calorie figure is a failure, never a card of zeros
+  const kcalRaw = result.kcal ?? result.calories;
+  const kcalNum = typeof kcalRaw === 'number' ? kcalRaw : (typeof kcalRaw === 'string' && kcalRaw.trim() !== '' ? Number(kcalRaw) : NaN);
+  if (!Number.isFinite(kcalNum)) { toast('The AI reply had no calorie figure, so nothing was estimated. Try again.'); return; }
+
   document.getElementById('ai-res-name').value = result.name || desc;
   document.getElementById('ai-res-weight').value = result.estimated_weight_g || 0;
-  document.getElementById('ai-res-kcal').value = result.kcal || 0;
+  document.getElementById('ai-res-kcal').value = kcalNum;
   document.getElementById('ai-res-protein').value = result.protein_g || 0;
   document.getElementById('ai-res-carbs').value = result.carbs_g || 0;
   document.getElementById('ai-res-fat').value = result.fat_g || 0;
@@ -4354,6 +4430,7 @@ async function aiEstimateMeal() {
 }
 
 function aiAddToLog() {
+  if (document.getElementById('ai-results').style.display === 'none') return; // already added
   const name = document.getElementById('ai-res-name').value || 'AI meal estimate';
   const weight = parseFloat(document.getElementById('ai-res-weight').value) || 0;
   const kcal = parseFloat(document.getElementById('ai-res-kcal').value) || 0;
@@ -4363,15 +4440,14 @@ function aiAddToLog() {
   const fibre = parseFloat(document.getElementById('ai-res-fibre').value) || 0;
 
   if (!addEntryToLog({
-    id: uid(), name, weight: weight || null, meal: selectedMeal,
+    id: uid(), name, weight: weight || null, meal: defaultMeal(),
     kcal, protein, carbs, fat, fibre, sugar: 0,
     sodium: 0, per100kcal: null, per100protein: null, per100carbs: null, per100fat: null,
     barcode: null, source: 'ai'
   })) return;
-  renderToday();
-  switchView('today');
   document.getElementById('ai-describe-input').value = '';
   document.getElementById('ai-results').style.display = 'none';
+  switchView('today'); // also renders Today
   toast('Added to log!');
 }
 
@@ -4871,10 +4947,11 @@ function getFrequentFoods(n = 6) {
   return Object.values(counts).sort((a,b) => b.n - a.n).slice(0, n).map(c => c.entry);
 }
 
-function renderFrequentFoods() {
+function renderFrequentFoods(filter) {
   const el = document.getElementById('frequent-foods');
   if (!el) return;
-  const foods = getFrequentFoods();
+  const ql = (typeof filter === 'string' ? filter : '').toLowerCase();
+  const foods = getFrequentFoods().filter(f => !ql || String(f.name).toLowerCase().includes(ql));
   if (!foods.length) { el.innerHTML = ''; return; }
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
     foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
@@ -4922,13 +4999,15 @@ function confirmQuickAdd() {
   toast(`Added ${name}`);
 }
 
-// Also hide frequent foods when user starts typing
+// Every keystroke filters saved foods, generic foods and Frequent at once. The outside food
+// databases are asked only after a pause of 800 ms with at least 3 characters; Enter/Go asks at once.
 function debounceSearch() {
-  const q = document.getElementById('search-input').value;
-  if (q) document.getElementById('frequent-foods').innerHTML = '';
-  else renderFrequentFoods();
+  const q = document.getElementById('search-input').value.trim();
+  renderFrequentFoods(q);
   clearTimeout(window._searchTimer);
-  window._searchTimer = setTimeout(doSearch, 400);
+  ++searchSeq; // any answer still on its way belongs to older text
+  showLocalSearch();
+  if (q.length >= 3) window._searchTimer = setTimeout(() => doSearch(false), 800);
 }
 
 // ═══════════════════════════════════════════════════

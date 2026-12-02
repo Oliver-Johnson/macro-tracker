@@ -1341,3 +1341,181 @@ test.describe('nutrition maths', () => {
     expect([s2.protein, s2.fat, s2.waterTarget]).toEqual([s.protein, 50, 3000]);
   });
 });
+
+test.describe('food search and AI estimates', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
+  });
+  const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const json = (status, body) => ({ status, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
+  const offBody = name => ({ products: [{ product_name: name, nutriments: { 'energy-kcal_100g': 380, proteins_100g: 10, carbohydrates_100g: 60, fat_100g: 7 } }] });
+  const ADMIN_PREFS = { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} };
+
+  // Stubs for both food databases; returns the list of every outside request made.
+  async function stubFoodDatabases(page, { off, usda, delay } = {}) {
+    const seen = [];
+    await page.route(/openfoodfacts\.org/, async route => {
+      const q = new URL(route.request().url()).searchParams.get('search_terms');
+      seen.push('off:' + q);
+      if (delay && delay[q]) await new Promise(r => setTimeout(r, delay[q]));
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      await route.fulfill(off ? off(q) : json(200, offBody(q + ' result')));
+    });
+    await page.route(/api\.nal\.usda\.gov/, async route => {
+      seen.push('usda:' + new URL(route.request().url()).searchParams.get('query'));
+      await route.fulfill(usda || json(200, { foods: [] }));
+    });
+    return seen;
+  }
+  async function openSearch(page) {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+  }
+
+  test('typing sends only a few outside requests, and Enter sends none twice', async ({ page }) => {
+    const seen = await stubFoodDatabases(page);
+    await openSearch(page);
+    await page.locator('#search-input').pressSequentially('chickenbreas', { delay: 60 });
+    await expect(page.locator('#search-results')).toContainText('chickenbreas result', { timeout: 5000 });
+    await page.clock.runFor(2000);
+    expect(seen).toEqual(['off:chickenbreas']); // one request, one host, after the pause
+    // Enter: asks at once, cancels the pending timer, USDA joins, and nothing is sent twice
+    seen.length = 0;
+    await page.fill('#search-input', 'porridge oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('porridge oats result');
+    await page.clock.runFor(3000);
+    expect(seen.sort()).toEqual(['off:porridge oats', 'off:porridge oat', 'usda:porridge oats'].sort());
+    // The same search again is answered from memory
+    seen.length = 0;
+    await page.fill('#search-input', 'porridge oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('porridge oats result');
+    await page.clock.runFor(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test('saved foods filter instantly, before any outside request', async ({ page }) => {
+    const seen = await stubFoodDatabases(page);
+    await openSearch(page);
+    await page.locator('#search-input').pressSequentially('ch');
+    await expect(page.locator('#search-results .result-item').first()).toBeVisible();
+    expect(seen).toEqual([]);
+  });
+
+  test('a refused or failed food database says so instead of "No results"', async ({ page }) => {
+    await stubFoodDatabases(page, { off: () => json(503, {}), usda: json(429, { error: { code: 'OVER_RATE_LIMIT' } }) });
+    await openSearch(page);
+    await page.fill('#search-input', 'chicken');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('The food database is busy or offline');
+    await expect(page.locator('#search-results')).toContainText('Chicken'); // common foods kept
+    await expect(page.locator('#search-results')).not.toContainText('No results found');
+    // and a refused ingredient search says the same
+    await page.evaluate(() => addRecipeIngredient('search'));
+    await page.fill('#ing-search', 'chicken');
+    await page.press('#ing-search', 'Enter');
+    await expect(page.locator('#ing-search-results')).toContainText('busy or offline');
+  });
+
+  test('a slow older search does not replace a newer one, and clearing the box clears the list', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 2500 } });
+    await openSearch(page);
+    await page.fill('#search-input', 'zzfirst');
+    await page.press('#search-input', 'Enter');
+    await page.fill('#search-input', 'qqsecond');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('qqsecond result');
+    await page.waitForTimeout(3200); // the older reply has arrived by now
+    await expect(page.locator('#search-results')).toContainText('qqsecond result');
+    await expect(page.locator('#search-results')).not.toContainText('zzfirst result');
+    await page.fill('#search-input', '');
+    await expect(page.locator('#search-results')).toHaveText('');
+  });
+
+  test('the recipe ingredient search keeps the newest answer', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 2500 } });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.evaluate(() => addRecipeIngredient('search'));
+    const box = page.locator('#ing-search');
+    await box.fill('zzfirst');
+    await box.press('Enter');
+    await box.fill('qqsecond');
+    await box.press('Enter');
+    await expect(page.locator('#ing-search-results')).toContainText('qqsecond result');
+    await page.waitForTimeout(3200);
+    await expect(page.locator('#ing-search-results')).not.toContainText('zzfirst result');
+  });
+
+  // ── AI estimates ──
+  const MEAL = { name: 'Chicken fried rice', estimated_weight_g: 400, kcal: 650, protein_g: 32, carbs_g: 70, fat_g: 24, fibre_g: 3, confidence: 'high', assumptions: 'one bowl' };
+  const PROVIDERS = {
+    claude: { url: /api\.anthropic\.com/, ok: () => json(200, { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(MEAL) }] }),
+      bad: () => json(429, { error: { type: 'rate_limit_error', message: 'Slow down please' } }), empty: () => json(200, { content: [{ type: 'text', text: '{"name":"x"}' }] }) },
+    gemini: { url: /generativelanguage\.googleapis\.com/, ok: () => json(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(MEAL) }] } }] }),
+      bad: () => json(404, { error: { message: 'model not found' } }), empty: () => json(200, { candidates: [{ content: { parts: [{ text: '{"meal":"x"}' }] } }] }) },
+    openai: { url: /api\.openai\.com/, ok: () => json(200, { choices: [{ message: { content: JSON.stringify(MEAL) } }] }),
+      bad: () => json(400, { error: { message: "'messages' must contain the word 'json'" } }), empty: () => json(200, { choices: [{ message: { content: '{}' } }] }) },
+  };
+  async function estimate(page, provider, kind) {
+    const p = PROVIDERS[provider];
+    const bodies = [];
+    await page.route(p.url, route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      bodies.push(route.request().postData());
+      return route.fulfill(p[kind]());
+    });
+    await seedWith(page, { mt_ai_settings: { enabled: true, provider, key: 'k' }, mt_display_prefs: ADMIN_PREFS });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('ai', document.getElementById('tab-ai-btn')));
+    await page.fill('#ai-describe-input', 'a bowl of chicken fried rice');
+    await page.click('#ai-estimate-btn');
+    return bodies;
+  }
+  for (const provider of Object.keys(PROVIDERS)) {
+    test(`AI estimate with ${provider}: good reply, error status, and a reply without calories`, async ({ page }) => {
+      const bodies = await estimate(page, provider, 'ok');
+      await expect(page.locator('#ai-res-kcal')).toHaveValue('650');
+      await expect(page.locator('#ai-res-protein')).toHaveValue('32');
+      expect(bodies[0]).toContain('protein_g'); // the format instruction reached the provider
+      expect(bodies[0]).toMatch(/json/i);
+      if (provider === 'claude') expect(JSON.parse(bodies[0]).model).toBe('claude-sonnet-5-5');
+    });
+    test(`AI estimate with ${provider}: failures are reported, never zeros`, async ({ page }) => {
+      await estimate(page, provider, 'bad');
+      await expect(page.locator('#toast')).toContainText(/AI error — (429|404|400) /);
+      await expect(page.locator('#ai-results')).toBeHidden();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.route(PROVIDERS[provider].url, route => route.request().method() === 'OPTIONS'
+        ? route.fulfill({ status: 204, headers: CORS }) : route.fulfill(PROVIDERS[provider].empty()));
+      await page.click('#ai-estimate-btn');
+      await expect(page.locator('#toast')).toContainText('no calorie figure');
+      await expect(page.locator('#ai-results')).toBeHidden();
+    });
+  }
+  test('the provider\'s own error message is shown with the status', async ({ page }) => {
+    await estimate(page, 'claude', 'bad');
+    await expect(page.locator('#toast')).toHaveText('AI error — 429 Slow down please');
+  });
+
+  test('Add to Log on an AI estimate adds one entry under the right meal and clears the card', async ({ page }) => {
+    await estimate(page, 'claude', 'ok');
+    await expect(page.locator('#ai-res-kcal')).toHaveValue('650');
+    await page.getByRole('button', { name: /Add to Log/ }).click();
+    await page.getByRole('button', { name: /Add to Log/ }).click({ timeout: 500, force: true }).catch(() => {});
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await expect(navButton(page, 'Today')).toHaveClass(/\bactive\b/);
+    await expect(page.locator('#toast')).toHaveText('Added to log!');
+    const day = (await stored(page, 'mt_logs')).find(d => d.date === '2026-11-20');
+    expect(day.entries.map(e => [e.name, e.meal, e.kcal])).toEqual([['Chicken fried rice', 'Dinner', 650]]);
+    await openView(page, 'Log Food');
+    await expect(page.locator('#ai-results')).toBeHidden();
+    await expect(page.locator('#ai-describe-input')).toHaveValue('');
+  });
+});
