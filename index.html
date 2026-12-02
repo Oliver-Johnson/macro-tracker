@@ -2917,7 +2917,7 @@ function switchLogTab(tab, btn) {
   btn.classList.add('active');
   if (tab !== 'scan' && scanActive) stopScan();
   if (tab === 'scan' && !scanActive) startScan();
-  if (tab === 'search') renderFrequentFoods();
+  if (tab === 'search') renderFrequentFoods(document.getElementById('search-input').value.trim());
   if (tab === 'quickadd') {
     selectedQAMeal = defaultMeal();
     document.querySelectorAll('#qa-meal-pills .meal-pill').forEach(b => {
@@ -3182,19 +3182,31 @@ function offProductToFood(p) {
 // The outside food databases are shared and rate-limited, so every helper below returns null when
 // the request failed or was refused (never an empty list, which would read as "no results").
 // Answers are kept in memory for the session, by search text, so a repeat search sends nothing.
+// The memory is capped (oldest answers dropped first) and failures are never kept.
 const searchCache = new Map();
+const SEARCH_CACHE_MAX = 60;
 function cachedSearch(key, fn) {
   if (!searchCache.has(key)) {
-    const p = fn().then(v => { if (v === null) searchCache.delete(key); return v; });
+    const p = fn().then(v => { if (v === null && searchCache.get(key) === p) searchCache.delete(key); return v; });
     searchCache.set(key, p);
+    while (searchCache.size > SEARCH_CACHE_MAX) searchCache.delete(searchCache.keys().next().value);
   }
   return searchCache.get(key);
+}
+
+// fetch() with a time limit: a request that hangs counts as failed after 10 seconds.
+const SEARCH_TIMEOUT_MS = 10000;
+async function fetchWithTimeout(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), SEARCH_TIMEOUT_MS);
+  try { return await fetch(url, { signal: ctrl.signal }); }
+  finally { clearTimeout(timer); }
 }
 
 async function fetchOFF(query) {
   try {
     const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&json=1&action=process&fields=code,product_name,nutriments&page_size=20&sort_by=unique_scans_n&cc=gb&lc=en`;
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) return null;
     const data = await res.json();
     return (data.products || [])
@@ -3210,7 +3222,7 @@ async function searchUSDA(query) {
   // USDA FoodData Central — excellent partial/full-text matching for generic ingredients
   const url = `https://api.nal.usda.gov/fdc/v1/foods/search?query=${encodeURIComponent(query)}&api_key=${USDA_API_KEY}&pageSize=20&dataType=Foundation,SR%20Legacy,Branded&sortBy=score&sortOrder=desc`;
   try {
-    const res = await fetch(url);
+    const res = await fetchWithTimeout(url);
     if (!res.ok) return null;
     const data = await res.json();
     return (data.foods || []).filter(f => f.description && isEnglishName(f.description)).map(f => {
@@ -3232,10 +3244,11 @@ async function searchUSDA(query) {
 
 // Outside databases. Typing a pause (explicit false): Open Food Facts only, one request.
 // Enter/Go (explicit true): also USDA, and the singular/plural retry when few products come back.
-// Returns { foods, failed }: failed is true when any request that was made failed or was refused.
+// Returns { foods, failed, partial }: failed is true when Open Food Facts failed or refused;
+// partial is true when only USDA (or the singular/plural retry) failed, so some results may be missing.
 async function searchOFF(query, explicit) {
   const off = await cachedSearch('off|' + query.toLowerCase(), () => fetchOFF(query));
-  let failed = off === null;
+  const failed = off === null;
   const seen = new Set();
   const merged = [];
   const add = list => (list || []).forEach(r => {
@@ -3243,7 +3256,7 @@ async function searchOFF(query, explicit) {
     if (!seen.has(k)) { seen.add(k); merged.push(r); }
   });
   add(off);
-  if (!explicit) return { foods: merged, failed };
+  if (!explicit) return { foods: merged, failed, partial: false };
 
   const alt = query.toLowerCase().endsWith('s') ? query.slice(0, -1) : query + 's';
   const needAlt = off !== null && off.length < 4;
@@ -3251,10 +3264,10 @@ async function searchOFF(query, explicit) {
     cachedSearch('usda|' + query.toLowerCase(), () => searchUSDA(query)),
     needAlt ? cachedSearch('off|' + alt.toLowerCase(), () => fetchOFF(alt)) : Promise.resolve([])
   ]);
-  if (usda === null || offAlt === null) failed = true;
+  const partial = !failed && (usda === null || offAlt === null);
   add(offAlt);
   add(usda); // OFF first (branded), USDA fills gaps (great for generic ingredients)
-  return { foods: merged, failed };
+  return { foods: merged, failed, partial };
 }
 
 // ─── Search ───
@@ -3281,8 +3294,8 @@ function localSearchMatches(ql) {
   return [...generics, ...customs];
 }
 
-// status: '' (finished), 'loading' (outside databases still being asked), 'busy' (they failed),
-// 'hint' (nothing asked yet: wait for a pause or Go)
+// status: '' (finished), 'loading' (outside databases still being asked), 'busy' (Open Food Facts
+// failed), 'partial' (only USDA failed), 'hint' (fewer than 3 characters: nothing is asked)
 function renderSearchResults(all, status) {
   const el = document.getElementById('search-results');
   window._searchResults = all;
@@ -3293,12 +3306,13 @@ function renderSearchResults(all, status) {
     </div>`).join('');
   const note = status === 'busy'
     ? '<div class="empty-state" style="padding:10px 0;">The food database is busy or offline. Showing your saved foods and common foods only.</div>'
+    : status === 'partial' ? '<div style="font-size:12px;color:var(--muted);padding:6px 0;">One food database is busy, so some online results may be missing.</div>'
     : status === 'loading' ? (all.length ? '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Searching online…</div>' : '<div class="spinner"></div>') : '';
   const manual = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>';
   el.innerHTML = status === 'busy' ? rows + note
     : all.length ? rows + note
     : status === 'loading' ? note
-    : status === 'hint' ? '<div class="empty-state" style="padding:10px 0;">Press Go to search the online food databases.</div>'
+    : status === 'hint' ? '<div class="empty-state" style="padding:10px 0;">Type at least 3 letters to search the online food databases.</div>'
     : manual;
 }
 
@@ -3321,12 +3335,13 @@ async function doSearch(explicit) {
   const my = ++searchSeq;
   if (!q) { document.getElementById('search-results').innerHTML = ''; window._searchResults = []; return; }
   const local = localSearchMatches(q.toLowerCase());
+  if (q.length < 3) { renderSearchResults(local, local.length ? '' : 'hint'); return; } // too short to ask outside
   renderSearchResults(local, 'loading');
 
-  const { foods, failed } = await searchOFF(q, explicit);
+  const { foods, failed, partial } = await searchOFF(q, explicit);
   if (my !== searchSeq) return; // a newer search or keystroke replaced this one
   const all = [...local, ...foods]; // (same name in both lists stays: the saved one is tagged)
-  renderSearchResults(all, failed ? 'busy' : '');
+  renderSearchResults(all, failed ? 'busy' : partial ? 'partial' : '');
 }
 
 function pickSearchResult(i) {
@@ -3829,7 +3844,7 @@ async function doIngSearch() {
   const generics = GENERIC_FOODS
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _generic: true }));
-  const { foods: results, failed } = await searchOFF(q, true);
+  const { foods: results, failed } = q.length >= 3 ? await searchOFF(q, true) : { foods: [], failed: false };
   if (my !== ingSearchSeq) return; // a newer search replaced this one
   const customs = getCustomFoods().filter(f => f.name.toLowerCase().includes(ql));
   const all = [...generics, ...customs.map(f => ({...f, _saved:true})), ...results];
@@ -4275,12 +4290,16 @@ function saveAISettings() {
 }
 
 // Provider errors: the status and the provider's own message, never "Unexpected end of JSON input".
-async function aiHttpError(res) {
+async function aiHttpError(res, key) {
   let msg = '';
   try {
     const d = await res.json();
     msg = (d && d.error && (d.error.message || (typeof d.error === 'string' ? d.error : ''))) || '';
   } catch (e) { /* no JSON body */ }
+  // Never show or log any part of the key (OpenAI quotes its first and last characters)
+  msg = String(msg);
+  if (key) msg = msg.split(key).join('[key]');
+  msg = msg.replace(/\b(sk-|AIza)[\w*.\-]*/g, '[key]');
   return new Error(`${res.status} ${msg || res.statusText || 'request failed'}`.trim());
 }
 
@@ -4326,7 +4345,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw await aiHttpError(res);
+      if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
       const block = (data.content || []).find(b => b && b.type === 'text');
       return parseAIJson(block && block.text);
@@ -4347,7 +4366,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
       );
-      if (!res.ok) throw await aiHttpError(res);
+      if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
       const part = (data.candidates?.[0]?.content?.parts || []).find(p => p && typeof p.text === 'string' && !p.thought);
       return parseAIJson(part && part.text);
@@ -4369,7 +4388,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         headers: { 'Authorization': 'Bearer ' + key, 'content-type': 'application/json' },
         body: JSON.stringify(body)
       });
-      if (!res.ok) throw await aiHttpError(res);
+      if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
       return parseAIJson(data.choices?.[0]?.message?.content);
     }
