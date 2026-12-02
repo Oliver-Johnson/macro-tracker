@@ -224,13 +224,41 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-01.2 (Safer backups) ── -->
+    <!-- ── v2026-12-01.3 (Saved values shown as plain text) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
+        <span class="release-version">v2026-12-01.3</span>
+        <span class="release-date">2 December 2026</span>
+        <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Saved and synced values are plain text</strong> — numbers, dates and meal names that come from a backup file or a sync server are now always shown as text, so a doctored file can no longer run anything inside the app. Normal data looks exactly the same</li>
+            <li><strong>Deleting a weight or exercise entry</strong> — now works from the entry's position in the list, so it removes the one you tapped</li>
+            <li><strong>Only product barcodes are looked up</strong> — scanning a QR code or a text label now says "not a product barcode" instead of searching for it. The scanner only reads EAN and UPC barcodes</li>
+            <li><strong>Unexpected AI replies</strong> — a saved AI summary in the wrong shape is tidied up and no longer stops Today from loading</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Gemini key kept out of the address</strong> — Developer Mode: the Gemini API key is sent in a request header instead of the web address</li>
+            <li><strong>Clearer sync settings</strong> — the sync key field now says a key is required unless the server is local-only, and saving settings warns gently if the address is not https or no key is set. The key field is no longer offered to password managers</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.2 (Safer backups) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
         <span class="release-version">v2026-12-01.2</span>
         <span class="release-date">1 December 2026</span>
-        <span class="release-badge">Latest</span>
+        
       </div>
       <div class="release-body">
         <div class="change-group">

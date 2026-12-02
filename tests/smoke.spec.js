@@ -815,3 +815,152 @@ test.describe('backups and damaged data', () => {
     await expect(page.locator('#macro-bars .bar-text').last()).toHaveText('12/30g');
   });
 });
+
+// ─── Saved and synced values are shown as text, never as markup ──────────────
+
+test.describe('hostile stored values', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  const BAD = '<img src=x onerror="window.__xss=1">';
+  const ADMIN = { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} };
+
+  // Nothing in the page may have been built from a stored value.
+  async function expectNothingInjected(page, where) {
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.__xss), `script ran: ${where}`).toBeUndefined();
+    expect(await page.locator('img[src="x"]').count(), `element built from data: ${where}`).toBe(0);
+  }
+
+  function hostileStorage() {
+    return {
+      mt_settings: { kcal: BAD, protein: BAD, carbs: BAD, fat: BAD, fibre: BAD, sugarLimit: 60 },
+      mt_daily_targets: { '2026-12-01': { kcal: BAD, protein: BAD, carbs: BAD, fat: BAD } },
+      mt_logs: [{ date: '2026-12-01', notes: '', entries: [
+        { id: 'a', name: 'Plain', meal: BAD, kcal: 300, protein: 20, carbs: 10, fat: 5, weight: BAD },
+        { id: 'b', name: 'Other', meal: 'Lunch', kcal: 200, protein: 10, carbs: 10, fat: 5, weight: BAD,
+          per100kcal: BAD, per100protein: BAD },
+      ] }],
+      mt_weight_log: [
+        { date: '2026-11-30', weight: 80 },
+        { date: '2026-12-01', weight: BAD },
+        { date: BAD, weight: BAD },
+      ],
+      mt_exercise_log: [
+        { id: "x');window.__xss=1;('", date: '2026-12-01', name: 'Bad one', duration_min: BAD, kcal_burned: BAD },
+        { id: 'keep', date: '2026-12-01', name: 'Good one', duration_min: 20, kcal_burned: 100 },
+      ],
+      mt_custom_foods: [{ id: 'f1', name: 'Hostile food', kcal: BAD, protein: BAD, carbs: BAD, fat: BAD }],
+      mt_recipes: [{ id: 'r1', name: 'Hostile recipe', totalWeight: 100,
+        totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: 'Ing', kcal: 10, protein: 1, carbs: 1, fat: 1, weight: BAD }] }],
+      mt_display_prefs: ADMIN,
+    };
+  }
+
+  test('no screen turns a stored value into markup', async ({ page }) => {
+    await seedWith(page, hostileStorage());
+    await page.goto('/');
+    await page.waitForTimeout(300);
+    await expectNothingInjected(page, 'Today');
+
+    await page.evaluate(() => showMacroBreakdown('protein', 'Protein', 'g'));
+    await expectNothingInjected(page, 'macro breakdown');
+    await page.evaluate(() => closeMacroBreakdown());
+
+    await page.evaluate(() => openHistoryScreen());
+    await page.evaluate(() => { const b = document.querySelector('.hist-bar'); if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 100 })); });
+    await expectNothingInjected(page, 'History');
+    await page.evaluate(() => closeHistoryScreen());
+
+    await page.evaluate(() => openWeightHistory());
+    await expectNothingInjected(page, 'weight history');
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    await openView(page, 'Trends');
+    await expectNothingInjected(page, 'Trends');
+    // Tooltips read values back out of the chart's data attributes; even if one held markup it must stay text.
+    await page.evaluate(bad => {
+      document.querySelectorAll('#trends-svg [data-date]').forEach(el => {
+        for (const k of ['kcal', 'target', 'protein', 'carbs', 'fat', 'weight', 'date']) el.dataset[k] = bad;
+        el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 60, clientY: 60 }));
+      });
+    }, BAD);
+    await expectNothingInjected(page, 'Trends tooltips');
+    expect(await page.locator('#trends-tooltip').textContent()).toContain('<img');
+
+    await openView(page, 'Settings');
+    await expect(page.locator('#custom-foods-list')).toContainText('Hostile food');
+    await expectNothingInjected(page, 'saved foods');
+
+    await openView(page, 'Recipes');
+    await page.evaluate(() => openEditRecipe(0));
+    await expect(page.locator('#recipe-ingredients-list')).toContainText('Ing');
+    await expectNothingInjected(page, 'recipe editor');
+
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { switchLogTab('search', document.querySelector('#view-log .tabs button')); renderFrequentFoods(); });
+    await expectNothingInjected(page, 'frequent foods');
+  });
+
+  test('deleting a weight entry or an exercise removes the right one', async ({ page }) => {
+    await seedWith(page, {
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [
+        { id: 'one', date: '2026-12-01', name: 'First', duration_min: 10, kcal_burned: 100 },
+        { id: 'two', date: '2026-11-30', name: 'Elsewhere', duration_min: 10, kcal_burned: 50 },
+        { id: 'three', date: '2026-12-01', name: 'Third', duration_min: 20, kcal_burned: 200 },
+      ],
+    });
+    await page.goto('/');
+    await page.evaluate(() => openWeightHistory());
+    const rows = page.locator('#weight-history-list button[title="Delete"]');
+    await expect(rows).toHaveCount(3);
+    await rows.nth(1).click(); // newest first: 82, 81, 80 -> removes 81
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 82]);
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    await expect(page.locator('#exercise-list .exercise-entry')).toHaveCount(2);
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: 'Third' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['one', 'two']);
+    await expect(page.locator('#exercise-list')).not.toContainText('Third');
+    await expect(page.locator('#exercise-list')).toContainText('First');
+  });
+
+  test('a badly shaped saved AI reply no longer breaks Today', async ({ page }) => {
+    await seedWith(page, {
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'k' },
+      mt_ai_daily_summary: { '2026-12-01': { headline: 5, wins: 'a sentence, not a list', improvements: { a: 1 }, focus_tomorrow: ['x'] } },
+      mt_display_prefs: ADMIN,
+    });
+    await page.goto('/');
+    await expect(page.locator('#ai-daily-body')).toContainText('a sentence, not a list');
+    await expect(page.locator('#water-card, #exercise-card').first()).toBeVisible();
+    expect(await page.evaluate(() => formatAIDailySummary(null))).toBeTruthy();
+    expect(await page.evaluate(() => formatAIWeeklySummary({ patterns: 'one', recommendations: 7 }))).toContain('one');
+  });
+
+  test('only product barcodes are looked up', async ({ page }) => {
+    await seedWith(page, {});
+    const requested = [];
+    await page.route('https://world.openfoodfacts.org/**', route => {
+      requested.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ status: 1, product: { product_name: 'Test beans', nutriments: { 'energy-kcal_100g': 80 } } }) });
+    });
+    await page.goto('/');
+    const qr = await page.evaluate(async () => ({ r: await lookupBarcode('https://example.com/a?b#c'), msg: barcodeFailMessage() }));
+    expect(qr.r).toBeNull();
+    expect(qr.msg).toContain('not a product barcode');
+    expect(await page.evaluate(() => lookupBarcode('12345'))).toBeNull(); // too short
+    expect(await page.evaluate(() => lookupBarcode('123456789012345'))).toBeNull(); // too long
+    expect(requested).toEqual([]);
+    const ok = await page.evaluate(() => lookupBarcode('  5000169005743 '));
+    expect(ok.name).toBe('Test beans');
+    expect(ok.barcode).toBe('5000169005743');
+    expect(requested).toEqual(['https://world.openfoodfacts.org/api/v0/product/5000169005743.json']);
+  });
+});
