@@ -1174,6 +1174,67 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     await expect(page.locator('#kcal-val')).toHaveText('0');
     expect(syncCalls).toEqual([]);
   });
+
+  // Water logged before the tour is the user's own, and the tour adds 1,500 ml to today's.
+  async function tourWithRealWater(page) {
+    await seedWith(page, { mt_logs: [] });
+    await page.goto('/');
+    const water = await page.evaluate(() => {
+      const w = JSON.stringify({ '2026-11-30': 750, [todayKey()]: 500 });
+      localStorage.setItem('mt_water_log', w);
+      tourStart();
+      return w;
+    });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    return water;
+  }
+
+  test('a tab still running an older version puts the real water back, not deletes it', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    // What versions up to 2026-12-01.3 do when their tab is hidden or closed during a tour.
+    await page.evaluate(() => {
+      ['mt_logs', 'mt_weight_log', 'mt_water_log'].forEach(k => {
+        const backup = localStorage.getItem('mt_tour_backup_' + k);
+        if (backup) { localStorage.setItem(k, backup); localStorage.removeItem('mt_tour_backup_' + k); }
+        else localStorage.removeItem(k);
+      });
+      localStorage.removeItem('mt_tour_demo_active');
+    });
+    const s = await allStorage(page);
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+  });
+
+  test('a tour clean-up that could not be saved is retried later without taking the water off twice', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, k, v);
+      };
+      tourFinish();
+    });
+    expect(await page.evaluate(() => localStorage.getItem('mt_tour_demo_active'))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+  });
+
+  test('Restore pre-tour backup during the tour removes only the tour examples', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => restoreTourBackup());
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+  });
 });
 
 // ─── Nutrition maths: edits, re-logs, sodium, scans, recipes, targets ───────
@@ -1276,6 +1337,42 @@ test.describe('nutrition maths', () => {
     expect([food.kcal, food.defaultWeight]).toEqual([43, 100]);
     await page.evaluate(() => showWeightModal({ name: 'No energy', kcal: 0, protein: 3, carbs: 10, fat: 1 }));
     await expect(page.locator('#weight-modal-warning')).toBeVisible();
+  });
+
+  test('edits keep hand-typed figures and old negatives; labels, servings and recipe delete read sensibly', async ({ page }) => {
+    // Oats whose calories were corrected by hand after logging (per 100 g says 972.5)
+    const OVERRIDDEN = { ...OATS, id: 'o2', kcal: 900 };
+    const NEG = { id: 'n1', name: 'Old negative', meal: 'Snacks', weight: null, kcal: -200, protein: 0, carbs: 0, fat: 0 };
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [OVERRIDDEN, NEG] }], mt_recipes: [
+      { name: 'No id A', totalWeight: 500, servings: 1e9, totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] },
+      { name: 'No id B', totalWeight: 500, servings: 'lots', totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] }] });
+    await page.goto('/');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Oats' }).getByTitle('Edit').click();
+    await page.fill('#edit-weight', '500');
+    await expect(page.locator('#edit-kcal')).toHaveValue('1800'); // in proportion to the corrected figure
+    await expect(page.locator('#edit-protein')).toHaveValue('84.5');
+    await page.fill('#edit-weight', '250');
+    await expect(page.locator('#edit-kcal')).toHaveValue('900');
+    await expect(page.locator('#edit-protein')).toHaveValue('42.3');
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // An entry that already holds a negative can still be moved to another meal
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Old negative' }).getByTitle('Edit').click();
+    await page.locator('#edit-meal-pills').getByRole('button', { name: 'Lunch' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    const neg = (await stored(page, 'mt_logs'))[0].entries.find(e => e.id === 'n1');
+    expect([neg.meal, neg.kcal]).toEqual(['Lunch', -200]);
+    // Label figures: a bare whole number is US milligrams, a bare decimal UK grams; never "2" out of "20%"
+    expect(await page.evaluate(() => ['Sodium 35', 'Sodium 0.4', 'Sodium 1,200mg', 'Sodium 20%', 'Sodium 160mg 7%']
+      .map(t => parseNutritionTable(t).sodium))).toEqual([35, 400, 1200, null, 160]);
+    // Silly servings fall back to the whole-recipe buttons, and deleting removes one recipe only
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).click();
+    await expect(page.locator('#recipe-log-modal .portion-btn')).toHaveText(['Whole recipe', 'Half', 'Quarter']);
+    await page.locator('#recipe-log-modal .modal-close').click();
+    page.once('dialog', d => d.accept());
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).getByRole('button', { name: 'Edit' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Delete recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['No id B']);
   });
 
   test('a recipe logs to the chosen meal with a servings-based portion, and can be deleted', async ({ page }) => {
@@ -1456,8 +1553,81 @@ test.describe('food search and AI estimates', () => {
     await expect(page.locator('#ing-search-results')).not.toContainText('zzfirst result');
   });
 
+  test('a hung or unreachable database times out to the busy line, and a retry asks again', async ({ page }) => {
+    let mode = 'hang';
+    const seen = await stubFoodDatabases(page, { off: () => json(200, offBody('late oats')) });
+    await page.route(/openfoodfacts\.org/, async route => {
+      seen.push('off:' + new URL(route.request().url()).searchParams.get('search_terms'));
+      if (mode === 'hang') return; // never answers
+      if (mode === 'down') return route.abort('internetdisconnected');
+      return route.fulfill(json(200, offBody('late oats')));
+    });
+    await openSearch(page);
+    await page.fill('#search-input', 'oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('Searching online');
+    await page.clock.runFor(11000);
+    await expect(page.locator('#search-results')).toContainText('busy or offline');
+    await expect(page.locator('#search-results')).toContainText('Oats'); // common foods kept
+    mode = 'down';
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('busy or offline');
+    mode = 'ok';
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('late oats');
+    expect(seen.filter(s => s === 'off:oats').length).toBe(3); // the failures were not remembered
+  });
+
+  test('USDA failing alone keeps Open Food Facts results; a real empty answer says no results; under 3 letters asks nothing', async ({ page }) => {
+    let offEmpty = false;
+    const seen = await stubFoodDatabases(page, { off: q => json(200, offEmpty ? { products: [] } : offBody('Branded ' + q)), usda: json(429, {}) });
+    await openSearch(page);
+    await page.fill('#search-input', 'oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('Branded oats');
+    await expect(page.locator('#search-results')).toContainText('some online results may be missing');
+    await expect(page.locator('#search-results')).not.toContainText('busy or offline');
+    offEmpty = true;
+    await page.unroute(/api\.nal\.usda\.gov/);
+    await page.route(/api\.nal\.usda\.gov/, route => { seen.push('usda'); return route.fulfill(json(200, { foods: [] })); });
+    await page.fill('#search-input', 'qqzzxx');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('No results found');
+    seen.length = 0;
+    await page.fill('#search-input', 'qz');
+    await page.press('#search-input', 'Enter');
+    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.clock.runFor(2000);
+    await expect(page.locator('#search-results')).toContainText('at least 3 letters');
+    expect(seen).toEqual([]);
+  });
+
+  test('a short local-only search is not replaced by an older outside reply', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 1500 } });
+    await openSearch(page);
+    await page.fill('#search-input', 'zzfirst');
+    await page.press('#search-input', 'Enter');
+    await page.fill('#search-input', 'zz');
+    await page.waitForTimeout(2200);
+    await expect(page.locator('#search-results')).not.toContainText('zzfirst result');
+  });
+
+  test('tapping a row of the filtered Frequent list logs that food', async ({ page }) => {
+    const e = (id, name, kcal) => ({ id, name, meal: 'Lunch', kcal, protein: 1, carbs: 1, fat: 1, weight: 100 });
+    await stubFoodDatabases(page);
+    await seedWith(page, { mt_logs: [{ date: '2026-11-19', notes: '', entries: [e('a', 'Apple', 52), e('b', 'Apple', 52), e('c', 'Oat milk', 46), e('d', `Bob's "oat" <b>bar</b> & co`, 400)] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.locator('#search-input').pressSequentially('oat');
+    await expect(page.locator('#frequent-foods .result-item')).toHaveCount(2);
+    await expect(page.locator('#frequent-foods .result-item').nth(1)).toContainText(`Bob's "oat" <b>bar</b> & co`);
+    await page.locator('#frequent-foods .result-item').nth(1).click();
+    await expect(page.locator('#weight-modal-title')).toHaveText(`Bob's "oat" <b>bar</b> & co`);
+  });
+
   // ── AI estimates ──
-  const MEAL = { name: 'Chicken fried rice', estimated_weight_g: 400, kcal: 650, protein_g: 32, carbs_g: 70, fat_g: 24, fibre_g: 3, confidence: 'high', assumptions: 'one bowl' };
+  const MEAL ={ name: 'Chicken fried rice', estimated_weight_g: 400, kcal: 650, protein_g: 32, carbs_g: 70, fat_g: 24, fibre_g: 3, confidence: 'high', assumptions: 'one bowl' };
   const PROVIDERS = {
     claude: { url: /api\.anthropic\.com/, ok: () => json(200, { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(MEAL) }] }),
       bad: () => json(429, { error: { type: 'rate_limit_error', message: 'Slow down please' } }), empty: () => json(200, { content: [{ type: 'text', text: '{"name":"x"}' }] }) },
@@ -1506,6 +1676,23 @@ test.describe('food search and AI estimates', () => {
   test('the provider\'s own error message is shown with the status', async ({ page }) => {
     await estimate(page, 'claude', 'bad');
     await expect(page.locator('#toast')).toHaveText('AI error — 429 Slow down please');
+  });
+
+  test('no part of the API key is shown or logged when the provider quotes it', async ({ page }) => {
+    const logs = [];
+    page.on('console', m => logs.push(m.text()));
+    await page.route(/api\.openai\.com/, route => route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: CORS })
+      : route.fulfill(json(401, { error: { message: 'Incorrect API key provided: sk-proj-****WXYZ. See your keys.' } })));
+    await seedWith(page, { mt_ai_settings: { enabled: true, provider: 'openai', key: 'sk-proj-ABCDWXYZ' }, mt_display_prefs: ADMIN_PREFS });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('ai', document.getElementById('tab-ai-btn')));
+    await page.fill('#ai-describe-input', 'toast');
+    await page.click('#ai-estimate-btn');
+    await expect(page.locator('#toast')).toContainText('AI error — 401 Incorrect API key provided: [key]');
+    expect(await page.textContent('#toast')).not.toMatch(/sk-|WXYZ/);
+    expect(logs.join('\n')).not.toMatch(/sk-|WXYZ/);
   });
 
   test('Add to Log on an AI estimate adds one entry under the right meal and clears the card', async ({ page }) => {
