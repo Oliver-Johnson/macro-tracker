@@ -73,7 +73,7 @@ If the server's `id` differs from the one a device remembers, or its `seq` is lo
 
 As a second line of defence, records that would disappear without anyone pressing a delete button wait for the user: more than 5 food entries (or 10 other records of one kind) within two weeks, half or more of a kind, or every food entry. The app then shows what would be deleted, by kind, and offers "Keep this device's data and upload it", "Delete them" or "Decide later". Nothing syncs while the app's tour demo data is showing.
 
-Every device should run the updated app before the server is updated. An older two-way app still works with this server, but deletions made on it come back.
+The app and the server can be updated in either order. With an older server the app still syncs and deletes only by marker, but without the id and counter checks or backups. An older copy of the app still works with this server, but deletions made on it come back.
 
 ## Tests
 

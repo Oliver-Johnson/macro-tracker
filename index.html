@@ -1616,7 +1616,7 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-10-08.1</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-02.1</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -5289,7 +5289,8 @@ async function syncRun(url, quiet, opts = {}) {
     const base = known && (known.sid || known.url === url) ? known : null;
     // A device away for longer than deletion markers are kept merges both ways
     const away = !!base && !(Date.now() - (base.at || 0) < SYNC_TOMB_DAYS * SYNC_DAY_MS);
-    const fast = !!base && !!base.sid && base.url === url && !away && !opts.full;
+    // (base.v 2 without an id: this version synced with a server too old to give one)
+    const fast = !!base && (!!base.sid || base.v === 2) && base.url === url && !away && !opts.full;
     const res = await fetch(url + '/sync/state' + (fast ? '?rev=' + encodeURIComponent(base.rev) : ''),
       { headers: getSyncHeaders(), cache: 'no-store' });
     if (res.status === 401) throw new SyncError('Sync failed — wrong API key');
@@ -5349,7 +5350,8 @@ async function syncRun(url, quiet, opts = {}) {
       else if (!base) mode = 'first';
       else if (base.sid && sid !== base.sid) mode = 'rejoin';
       else if (base.sid && seq < (base.seq || 0)) { mode = 'rejoin'; reset = true; }
-      else if (!base.sid || away) mode = 'rejoin'; // first sync after this update, or back after months away
+      else if (away) mode = 'rejoin';              // back after months away
+      else if (!base.sid && (base.v !== 2 || sid)) mode = 'rejoin'; // first sync after this update
       else mode = 'base';
       if (base && base.sid && !away && (sid !== base.sid || reset)) notice = reset ? SYNC_NOTICE_OLDER : SYNC_NOTICE_REPLACED;
       if (mode === 'first' && keep) mode = 'rejoin'; // an imported backup's settings win over the server's

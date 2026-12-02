@@ -224,6 +224,35 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
+    <!-- ── v2026-12-02.1 (Two-way sync never deletes by accident; beta) ── -->
+    <div class="release">
+      <div class="release-dot latest"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-02.1</span>
+        <span class="release-date">2 December 2026</span>
+        <span class="release-badge">Beta</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Two-way sync and an older server copy</strong> — if your sync server's data is restored from an older backup, or a script saves an old copy over it, your devices no longer delete what you logged since. They notice the older copy, put their newer records back on the server and tell you</li>
+            <li><strong>Two-way sync and a lost server file</strong> — if the server's data file is lost and a new or freshly cleared device syncs first, your other devices no longer delete their log. They upload it again</li>
+            <li><strong>Importing a backup on a synced device</strong> — the backup's meals and settings are added; nothing newer is deleted from the server or your other devices</li>
+            <li><strong>Duplicated meals</strong> — meals without an id (from a hand-made or older file) are no longer doubled on the first two-way sync with a server that holds a one-way copy of them</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Deleting with two-way sync</strong> — something is only removed from your other devices when you delete it. Records that go missing on a device or on the server are put back instead</li>
+            <li><strong>Sync paused</strong> — when a sync would remove records nobody deleted, it now lists them by kind (food entries, weights and so on) and offers <em>Keep this device's data and upload it</em>, <em>Delete them</em> or <em>Decide later</em>. The Sync button on Today says Sync paused until you choose. Small losses that add up over two weeks, or a whole small log, pause it too</li>
+            <li><strong>Sync server backups</strong> — the server keeps a copy of your data before every change (the last 10, plus one a day for two weeks), and its README explains how to restore one</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Beta: two-way sync ── -->
     <div class="release">
       <div class="release-dot"></div>
@@ -248,11 +277,10 @@
 
     <!-- ── v2026-10-08.1 (Wearable sync note removed) ── -->
     <div class="release">
-      <div class="release-dot latest"></div>
+      <div class="release-dot"></div>
       <div class="release-header">
         <span class="release-version">v2026-10-08.1</span>
         <span class="release-date">8 October 2026</span>
-        <span class="release-badge">Latest</span>
       </div>
       <div class="release-body">
         <div class="change-group">

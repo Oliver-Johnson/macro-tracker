@@ -10,7 +10,8 @@ const { test: base, expect } = require('playwright/test');
 
 const PYTHON = process.env.MT_PYTHON || 'python3';
 const SYNC_PORT = Number(process.env.MT_SYNC_PORT || 4391);
-const SERVER_PY = path.join(__dirname, '..', 'sync-server', 'server.py');
+// MT_SYNC_SERVER runs another server.py (for example an older one) instead
+const SERVER_PY = process.env.MT_SYNC_SERVER || path.join(__dirname, '..', 'sync-server', 'server.py');
 const HAS_FLASK = spawnSync(PYTHON, ['-c', 'import flask, flask_cors']).status === 0;
 
 // Runs server.py bound to loopback on SYNC_PORT without editing it
