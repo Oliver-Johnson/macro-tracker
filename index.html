@@ -686,6 +686,18 @@
       </div>
     </div>
 
+    <!-- Safari on iPhone/iPad: storage can be cleared (shown once, see maybeShowIOSStorageNotice) -->
+    <div class="card" id="ios-storage-notice" role="note" style="display:none; border:1px solid var(--accent); font-size:13px; line-height:1.5;">
+      <div style="font-weight:700; margin-bottom:4px;">Keep your data safe on this device</div>
+      <div>Safari can delete a website's saved data if you don't open it for 7 days. Adding Macrolog to your Home Screen avoids this.</div>
+      <div style="margin-top:6px;">The Home Screen app keeps its own separate storage, so it may open empty. Export a backup here first, then use Import JSON in the Home Screen app's Settings.</div>
+      <div style="margin-top:6px; color:var(--muted);">To add it: tap the Share button, then &ldquo;Add to Home Screen&rdquo;.</div>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button class="btn btn-primary" style="flex:1;" onclick="exportData(); dismissIOSStorageNotice()">Export backup</button>
+        <button class="btn btn-secondary" style="flex:1;" onclick="dismissIOSStorageNotice()">Dismiss</button>
+      </div>
+    </div>
+
     <!-- Stat chips (Feature 5) -->
     <div class="stat-chips" id="stat-chips" data-section="today-stat-chips"></div>
 
@@ -1298,6 +1310,11 @@
         <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.9</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
+        <div id="storage-status" style="font-size:12px; color:var(--muted); margin-top:10px; line-height:1.5;">
+          <div id="storage-keep-line"></div>
+          <div id="storage-backup-line" style="margin-top:4px;"></div>
+          <button id="storage-keep-btn" class="btn btn-secondary btn-sm" style="margin-top:6px; display:none;" onclick="askToKeepData(true)">Ask browser to keep data</button>
+        </div>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
         <div style="font-size:12px; color:var(--muted); margin-top:4px;">The backup has your logs, recipes, foods and settings. API keys and sync settings are not included.</div>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="importData()">Import JSON</button>
@@ -2422,7 +2439,9 @@ function saveDayLogs(pairs) {
     const idx = logs.findIndex(d => d.date === dateKey);
     if (idx >= 0) logs[idx] = day; else logs.push(day);
   }
-  return LS.set('mt_logs', logs);
+  const ok = LS.set('mt_logs', logs);
+  if (ok) maybeAskToKeepData();
+  return ok;
 }
 function saveDayLog(dateKey, day) { return saveDayLogs([[dateKey, day]]); }
 
@@ -4413,6 +4432,7 @@ function exportData() {
   a.href = URL.createObjectURL(blob);
   a.download = `macro-tracker-${todayKey()}.json`;
   a.click();
+  recordExport();
 }
 
 // Writes every part or none: if any write fails, every key is put back exactly as it was.
@@ -5945,6 +5965,7 @@ function toggleData() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  if (!open) renderStorageStatus();
 }
 
 // ─── Sync from main page ───
@@ -7486,6 +7507,107 @@ window.addEventListener('load', () => startupStep('fasting countdown', () => {
   if (s.enabled) renderFastingView();
 }));
 
+// ─── Keeping data on this device ───
+// These are device preferences, not user data: they are not exported or imported, Clear All
+// Data removes them with the rest, and hasExistingUserData() does not look at them.
+//   mt_last_export        when Export last ran on this device (ms)
+//   mt_persist_asked      the browser's answer to the one automatic request: 'granted' or 'denied'
+//   mt_ios_storage_notice when the Safari notice was last shown or dismissed (ms)
+const LAST_EXPORT_KEY = 'mt_last_export';
+const PERSIST_ASKED_KEY = 'mt_persist_asked';
+const IOS_NOTICE_KEY = 'mt_ios_storage_notice';
+const IOS_NOTICE_QUIET_MS = 90 * 24 * 60 * 60 * 1000; // shown again at most every 90 days
+let lastExportThisSession = 0; // in case storage is too full to record it
+let keepDataState = null;      // true / false from the browser, or null when it cannot say
+
+function readPref(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function writePref(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+function recordExport() {
+  lastExportThisSession = Date.now();
+  writePref(LAST_EXPORT_KEY, String(lastExportThisSession));
+  renderStorageStatus();
+}
+
+function isIOSDevice() {
+  const ua = navigator.userAgent;
+  // iPadOS reports itself as a Mac; a Mac has no touch screen
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+function isStandaloneApp() {
+  return navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+}
+// Safari itself in a browser tab (not Chrome, Firefox, Edge or an app's built-in browser)
+function isIOSSafariTab() {
+  const ua = navigator.userAgent;
+  return isIOSDevice() && !isStandaloneApp() && /Safari/.test(ua) &&
+    !/CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|YaBrowser|FBAN|FBAV|Instagram|Line\//.test(ua);
+}
+
+// Asks the browser once, automatically, to keep the data: only after something real was saved,
+// in answer to a tap or key press (some browsers ask the person), and never again after a no.
+// (Saves made while the app starts up are never in answer to a tap, so they stop at the first line.)
+function maybeAskToKeepData() {
+  if (!navigator.userActivation || !navigator.userActivation.isActive) return;
+  if (!navigator.storage || !navigator.storage.persist) return;
+  try {
+    if (readPref(PERSIST_ASKED_KEY) || localStorage.getItem(TOUR_DEMO_KEY)) return;
+    askToKeepData(false);
+  } catch (e) {}
+}
+function askToKeepData(fromButton) {
+  if (!navigator.storage || !navigator.storage.persist) return;
+  navigator.storage.persist().then(granted => {
+    keepDataState = !!granted;
+    writePref(PERSIST_ASKED_KEY, granted ? 'granted' : 'denied');
+    if (fromButton) toast(granted ? 'Your browser will keep Macrolog\'s data' : 'Your browser didn\'t agree this time. Keep exporting backups.');
+    renderStorageStatus();
+  }).catch(() => {});
+}
+
+function renderStorageStatus() {
+  const keepEl = document.getElementById('storage-keep-line');
+  if (!keepEl) return;
+  const btn = document.getElementById('storage-keep-btn');
+  const show = state => {
+    let text = state === true ? 'Your browser has agreed to keep Macrolog\'s data on this device.'
+      : state === false ? 'Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.'
+      : 'This browser doesn\'t say whether it will keep Macrolog\'s data.';
+    if (isIOSSafariTab()) text += ' Safari can also delete it if you don\'t open Macrolog for 7 days.';
+    keepEl.textContent = text;
+    btn.style.display = state === false ? '' : 'none';
+  };
+  if (navigator.storage && navigator.storage.persisted) {
+    navigator.storage.persisted().then(p => { keepDataState = !!p; show(keepDataState); }, () => show(null));
+  } else show(null);
+  const when = Math.max(Number(readPref(LAST_EXPORT_KEY)) || 0, lastExportThisSession);
+  document.getElementById('storage-backup-line').textContent = when
+    ? 'Last backup exported on this device: ' + new Date(when).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.'
+    : 'No backup recorded yet on this device.';
+}
+
+// One calm notice on Today for someone with real data in a Safari tab on an iPhone or iPad.
+function maybeShowIOSStorageNotice() {
+  if (!isIOSSafariTab() || !hasExistingUserData()) return;
+  if (localStorage.getItem(TOUR_DEMO_KEY) || overlayStack.length) return; // not during the tour or over a sheet
+  if (document.getElementById('tour-overlay').classList.contains('active')) return;
+  const last = Number(readPref(IOS_NOTICE_KEY));
+  const age = Date.now() - last;
+  if (readPref(IOS_NOTICE_KEY) !== null && age > -IOS_NOTICE_QUIET_MS && age < IOS_NOTICE_QUIET_MS) return;
+  writePref(IOS_NOTICE_KEY, String(Date.now())); // shown once: not again for 90 days
+  document.getElementById('ios-storage-notice').style.display = '';
+}
+function hideIOSStorageNotice() {
+  const el = document.getElementById('ios-storage-notice');
+  if (el) el.style.display = 'none';
+}
+function dismissIOSStorageNotice() {
+  hideIOSStorageNotice();
+  writePref(IOS_NOTICE_KEY, String(Date.now()));
+}
+// After the tour check and the targets wizard have had their turn
+window.addEventListener('load', () => setTimeout(() => startupStep('Safari storage notice', maybeShowIOSStorageNotice), 0));
+
 // ─── Ko-fi ───
 // Closing the card is remembered for 30 days (mt_kofi_dismissed = when). It is only
 // a preference: it is not exported, and Clear All Data removes it with the rest.
@@ -7591,6 +7713,7 @@ function tourSkip() {
 }
 
 function tourStart() {
+  hideIOSStorageNotice();
   document.getElementById('tour-welcome-backdrop').classList.remove('open');
   overlayClosed('tour-welcome');
   // Only inject demo data for brand-new users with no existing data
