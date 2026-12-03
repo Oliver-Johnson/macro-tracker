@@ -549,3 +549,155 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect(await diff(phone, desk)).toEqual([]);
   noErrors(phone, desk);
 });
+
+// ─── Follow-ups: lost replies, addresses, damaged data, typing, failures ─────
+
+test('water is not counted twice when an upload lands but its reply is lost (SYNC-6)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await phone.evaluate(() => getTodayWater());
+  await desk.evaluate(() => addWater(500));
+  await sync(desk);
+  await phone.evaluate(() => addWater(250));
+  // The upload reaches the server, then the connection drops before the reply
+  let dropped = false;
+  await phone.route('**/sync/state', async route => {
+    if (route.request().method() === 'PUT' && !dropped) { dropped = true; await route.fetch(); return route.abort(); }
+    return route.continue();
+  });
+  await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
+  expect(await sync(phone)).toMatch(/server offline\?$/);
+  expect(dropped).toBe(true);
+  // An entry deleted with the button before the retry stays deleted
+  const gone = (await entries(phone))[0].id;
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
+  await sync(phone); await sync(desk);
+  expect(await has(phone, gone)).toBe(false);
+  expect(await has(desk, gone)).toBe(false);
+  expect(await phone.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a sync whose record of itself cannot be saved (storage full) counts nothing twice', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await phone.evaluate(() => getTodayWater());
+  await phone.evaluate(() => addWater(250));
+  await addEntry(phone, 'full-1', day(0));
+  // Storage is full for the sync's own record (the pending upload and the last-sync record)
+  await phone.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    window.__unfill = () => { Storage.prototype.setItem = set; };
+    Storage.prototype.setItem = function (k, v) { if (k === SYNC_BASE_KEY) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+    clearTimeout(syncTimer); syncTimer = null;
+  });
+  await sync(phone);
+  await phone.evaluate(() => window.__unfill());
+  await sync(phone); await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) {
+    expect(await p.evaluate(() => getTodayWater())).toBe(w0 + 250);
+    expect((await ids(p)).filter(i => i === 'full-1')).toHaveLength(1);
+  }
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a new address for the same server keeps the history; a server with another log asks first (SYNC-8)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  // The same server under another address (here with a trailing slash, saved through Settings)
+  await desk.evaluate(url => { localStorage.setItem('syncServerUrl', url + '/'); }, server.url.replace('127.0.0.1', 'localhost'));
+  const gone = (await entries(phone))[0].id;
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await sync(phone);
+  expect(await sync(desk, true)).not.toContain('paused');
+  expect(await has(desk, gone)).toBe(false); // the deletion still applies: it is the same data
+  expect(desk.dialogs).toEqual([]);
+
+  // A different server that already holds someone else's log
+  const other = JSON.parse(JSON.stringify(server.read()));
+  other.logs = [{ date: day(0), notes: '', entries: [{ id: 'other-1', name: 'Not mine', meal: 'Lunch', weight: 100, kcal: 1, protein: 0, carbs: 0, fat: 0 }] }];
+  other._sync = { version: 2, id: 'someone-else', seq: 7 };
+  other._deleted = {};
+  server.write(other);
+  await desk.evaluate(url => localStorage.setItem('syncServerUrl', url), server.url);
+  const n = (await entries(desk)).length;
+  expect(await sync(desk, true)).toMatch(/^Sync paused — This server already holds 1 food entry from another log/);
+  expect(await has(desk, 'other-1')).toBe(false);
+  expect(await review(desk, 'Decide later')).toContain('another log');
+  expect(await has(desk, 'other-1')).toBe(false);
+  await review(desk, 'Merge the two logs');
+  expect(await entries(desk)).toHaveLength(n + 1);
+  expect(server.entries()).toHaveLength(n + 1);
+  noErrors(phone, desk);
+});
+
+test('damaged records on the server stop the sync before anything is written (SYNC-10)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const data = server.read();
+  data.weightLog.push(null);
+  data.logs.push(null);
+  server.write(data);
+  const before = await fps(phone);
+  expect(await sync(phone)).toMatch(/^Sync stopped — logs on the server has a damaged record/);
+  expect(await fps(phone)).toBe(before);
+  await phone.reload();
+  await settle(phone);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
+  noErrors(phone);
+  // The server refuses uploads of the wrong shape
+  const rev = (await (await fetch(server.url + '/sync/state')).json()).rev;
+  const put = await fetch(server.url + '/sync/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: rev, data: { logs: 'not a list' } }) });
+  expect(put.status).toBe(400);
+});
+
+test('automatic sync still runs with the cursor in a field (SYNC-11)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server, { width: 1440, height: 900 });
+  // Desktop Log Food focuses the search box
+  await desk.locator('nav').getByRole('button', { name: 'Log Food', exact: true }).click();
+  await desk.evaluate(() => document.getElementById('search-input').focus());
+  expect(await desk.evaluate(() => document.activeElement.id)).toBe('search-input');
+  await addEntry(desk, 'desk-typed', day(0));
+  await settle(desk);
+  expect(server.entries().some(e => e.id === 'desk-typed')).toBe(true);
+  await addEntry(phone, 'phone-1', day(0));
+  await sync(phone);
+  await sync(desk, true);
+  expect(await has(desk, 'phone-1')).toBe(true);
+  noErrors(phone, desk);
+});
+
+test('a failing automatic sync shows on Today and says why (SYNC-12)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const good = fs.readFileSync(server.file, 'utf8');
+  server.write('[]');
+  const msg = await sync(phone, true);
+  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json does not hold a JSON object$/);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
+  // Still failing at the next app open: one toast says so
+  await phone.reload();
+  await settle(phone);
+  expect(await toasts(phone)).toContainEqual(expect.stringMatching(/^Sync failing since/));
+  server.write(good);
+  await sync(phone, true);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync');
+  expect(await phone.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
+  noErrors(phone);
+});
+
+test('an edit replaced by another device\'s edit is mentioned (SYNC-16)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  await editEntry(phone, 'e7-0', { kcal: 111 });
+  await editEntry(desk, 'e7-0', { name: 'Renamed on desktop' });
+  for (const p of [phone, desk]) await p.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
+  await sync(phone);
+  await toasts(desk);
+  await sync(desk);
+  expect(await toasts(desk)).toContainEqual(expect.stringContaining("1 edited on two devices, this device's version kept"));
+  noErrors(phone, desk);
+});
