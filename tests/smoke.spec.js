@@ -2757,6 +2757,16 @@ test.describe('keeping data and installing', () => {
       expect(await noticeShown(page)).toBe(false);
     });
 
+    test('Settings gives the real iPhone install steps with the export-first advice', async ({ page }) => {
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await openDataSection(page);
+      const row = page.locator('#install-row');
+      await expect(row).toContainText('tap the Share button, then choose “Add to Home Screen”.');
+      await expect(row).toContainText('so it may open empty. If you have logged anything here, export a backup first');
+      await expect(row.getByRole('button')).toHaveCount(0);
+    });
+
     test('Settings says whether the browser keeps the data and when the last backup was exported', async ({ page }, testInfo) => {
       await mockKeepData(page, false, true);
       await seedWith(page, REAL_DATA());
@@ -2775,6 +2785,53 @@ test.describe('keeping data and installing', () => {
       await openDataSection(page);
       await expect(page.locator('#storage-backup-line')).toHaveText(/^Last backup exported on this device: /);
     });
+  });
+
+  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.goto('/');
+    await openDataSection(page);
+    const row = page.locator('#install-row');
+    // Before the browser offers to install: the menu, never "your browser can't"
+    await expect(row).toHaveText('To install, open your browser\'s menu and look for “Install app” or “Add to Home screen”. Not every browser offers this.');
+    const prevented = await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt', { cancelable: true });
+      e.prompt = () => { window.__prompted = (window.__prompted || 0) + 1; return Promise.resolve(); };
+      e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(prevented, 'the browser\'s own install offer is left alone').toBe(false);
+    await row.getByRole('button', { name: 'Install app' }).click();
+    expect(await page.evaluate(() => window.__prompted)).toBe(1);
+    // An offer can be used once; afterwards the menu steps show again
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row).toContainText('open your browser\'s menu');
+  });
+
+  test('the tour\'s last step never says the browser cannot install', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = TOUR_STEPS.length - 1; tourShowStep(); });
+    const widget = page.locator('.tour-install-widget');
+    await expect(widget).toContainText('open your browser\'s menu and look for “Install app”');
+    await expect(widget).not.toContainText('support');
+    // The offer arrives while the step is showing: the button appears
+    await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt');
+      e.prompt = () => Promise.resolve();
+      e.userChoice = Promise.resolve({ outcome: 'accepted' });
+      window.dispatchEvent(e);
+    });
+    await expect(widget.getByRole('button', { name: /Install App/ })).toBeVisible();
+    await page.evaluate(() => tourFinish());
+  });
+
+  test('the installed app shows no install entry', async ({ page }) => {
+    await mockStandalone(page);
+    await seedReturningUser(page);
+    await page.goto('/');
+    await openDataSection(page);
+    await expect(page.locator('#install-row')).toBeEmpty();
   });
 
   test('no notice on Android or a desktop browser', async ({ browser }) => {
