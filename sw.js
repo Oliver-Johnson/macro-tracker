@@ -108,8 +108,9 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === self.location.origin;
 
   // Network-first (with a time limit) for the main HTML so updates are always picked up
-  // ("Check for update" in Settings asks for a fresh copy with no-store: that goes straight out)
-  if (sameOrigin && (url.pathname === '/' || url.pathname === '/index.html') && e.request.cache !== 'no-store') {
+  if (sameOrigin && (url.pathname === '/' || url.pathname === '/index.html')) {
+    // "Check for update" in Settings asks for a fresh copy with no-store: that goes straight out
+    if (e.request.cache === 'no-store') return;
     e.respondWith(appPage(e, url));
     return;
   }
