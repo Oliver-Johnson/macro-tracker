@@ -224,13 +224,43 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-01.8 (Offline and scanner) ── -->
+    <!-- ── v2026-12-01.9 (Phone layout) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
+        <span class="release-version">v2026-12-01.9</span>
+        <span class="release-date">3 December 2026</span>
+        <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Number keyboards and the Enter key</strong> — number fields now bring up the number keyboard on phones (with a decimal point where decimals are allowed). Pressing Done, Go or Enter in a field inside a sheet (Add to Log, Edit entry, Quick Add, Manual, targets, exercise and the recipe ingredient sheets) does the same as tapping the sheet's main button, once, with the same checks. On the Manual tab it uses Log Only, so it never saves a food you did not ask to save. The search boxes work as before</li>
+            <li><strong>The "Buy me a coffee" card</strong> — it now floats only on a large desktop window, in the empty corner of the side menu. On phones, sideways phones and tablets it appears as the card on the Today screen instead, so it can no longer cover a sheet, a form or the Add to Log button. If you close it, it stays away for 30 days (it used to come back every time you opened the app)</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>The tour could not be finished on some screens</strong> — on a phone held sideways, a small phone or with larger text, the Next, Finish and Exit Tour buttons could end up behind the bottom menu. They are now always in view, and on a very short screen the tour text scrolls while the buttons stay put</li>
+            <li><strong>iPhone zoomed into every field</strong> — tapping a field made the whole screen zoom in and stay that way. Fields are now large enough that this no longer happens. Pinch-zoom still works</li>
+            <li><strong>The installed iPhone app under the clock and notch</strong> — the top of every screen is now below the clock and notch, and on a sideways phone the sides keep clear of the notch. Phones without a notch look exactly as before</li>
+            <li><strong>Edit and Delete buttons</strong> — easier to hit: they are at least 44 pixels square with a clear gap between them, without making the rows taller. The same goes for Delete in exercise and weight history. Undo after a delete works as before</li>
+            <li><strong>Long names</strong> — a food, recipe or ingredient name with a long run of characters and no spaces now wraps instead of making the screen scroll sideways. On Today, the amount you logged (for example 150g) now sits next to the macros, so a long name can no longer hide it</li>
+            <li><strong>Tapping the scanned label text</strong> — tapping the raw text shown after scanning a label copied it but then showed an error. It now says "Copied"</li>
+            <li><strong>Older phones and browsers</strong> — the app no longer uses a few newer web features it did not need, so it now starts on phones and browsers several years older than before (for example iPhones on iOS 13 and 14) instead of showing a page that does nothing</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.8 (Offline and scanner) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
         <span class="release-version">v2026-12-01.8</span>
         <span class="release-date">2 December 2026</span>
-        <span class="release-badge">Latest</span>
       </div>
       <div class="release-body">
         <div class="change-group">
