@@ -3290,3 +3290,33 @@ test.describe('nothing sits on top of anything else', () => {
     expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.name)).toEqual(['Porridge oats', 'Banana']);
   });
 });
+
+// ─── Seeing: colour contrast, text size, charts and motion ───────────────────
+const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test.describe('seeing: contrast', () => {
+  test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--border-ctl'];
+    for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/');
+      await page.evaluate(t => applyTheme(t), theme);
+      const v = await page.evaluate(names => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(names.map(n => [n, s.getPropertyValue(n).trim()])); }, vars);
+      const label = `${theme}/${scheme}`;
+      // Text colours against every surface they are drawn on (4.5:1)
+      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water'];
+      const surfaces = ['--bg', '--bg2'];
+      for (const t of texts) for (const s of surfaces) expect(ratio(v[t], v[s]), `${label} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
+      // Muted text and the lilac tab label also sit on the grey button/tab surface
+      for (const t of ['--text', '--muted', '--accent2', '--water']) expect(ratio(v[t], v['--bg3']), `${label} ${t} on --bg3`).toBeGreaterThanOrEqual(4.5);
+      // White button label on the accent
+      expect(ratio('#ffffff', v['--accent']), `${label} white on accent`).toBeGreaterThanOrEqual(4.5);
+      // Field outlines and switch tracks (3:1) and bar fills against their track
+      for (const s of ['--bg', '--bg2']) expect(ratio(v['--border-ctl'], v[s]), `${label} field outline on ${s}`).toBeGreaterThanOrEqual(3);
+      for (const t of ['--protein', '--carbs', '--fat', '--fibre', '--kcal']) expect(ratio(v[t], v['--bg3']), `${label} ${t} bar on its track`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

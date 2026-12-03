@@ -17,14 +17,17 @@
     --bg2: #1a1a24;
     --bg3: #22222f;
     --border: #2e2e3e;
-    --accent: #6c63ff;
+    --accent: #675eff;
     --accent2: #9c94ff;
     --protein: #4ade80;
     --carbs: #facc15;
     --fat: #f97316;
     --kcal: #e879f9;
     --text: #e8e8f0;
-    --muted: #7070a0;
+    --muted: #8686af;
+    --border-ctl: #6a6a8e;
+    --water: #38bdf8;
+    --ok: #22c55e;
     --danger: #f87171;
     --fibre: #1ABC9C;
     --sugar-warn: #f59e0b;
@@ -39,7 +42,18 @@
     --bg3: #ebebf0;
     --border: #d1d1d6;
     --text: #1c1c1e;
-    --muted: #6e6e73;
+    --muted: #6a6a6f;
+    --border-ctl: #8d8d99;
+    --accent2: #594cff;
+    --kcal: #bf0ada;
+    --protein: #17813e;
+    --carbs: #886d03;
+    --fat: #ac4904;
+    --fibre: #127f69;
+    --danger: #e10b0b;
+    --sugar-warn: #9c6406;
+    --water: #0671a1;
+    --ok: #15803d;
   }
   @media (prefers-color-scheme: light) {
     html.theme-auto {
@@ -48,7 +62,18 @@
       --bg3: #ebebf0;
       --border: #d1d1d6;
       --text: #1c1c1e;
-      --muted: #6e6e73;
+      --muted: #6a6a6f;
+      --border-ctl: #8d8d99;
+      --accent2: #594cff;
+      --kcal: #bf0ada;
+      --protein: #17813e;
+      --carbs: #886d03;
+      --fat: #ac4904;
+      --fibre: #127f69;
+      --danger: #e10b0b;
+      --sugar-warn: #9c6406;
+      --water: #0671a1;
+      --ok: #15803d;
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -110,10 +135,12 @@
 
   /* ─── Inputs ─── */
   input, select {
-    width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px;
+    width: 100%; background: var(--bg3); border: 1px solid var(--border-ctl); border-radius: 8px;
     color: var(--text); padding: 10px 12px; font-size: 15px; outline: none;
     -webkit-appearance: none;
   }
+  .ch-t { fill: var(--muted); } .ch-i { font-style: italic; } .ch-a { fill: var(--accent2); } .ch-w { fill: var(--accent2); } .ch-k { fill: var(--kcal); }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   input:focus, select:focus { border-color: var(--accent); }
   /* Keyboard focus: a clear ring once the Tab key has been used; a mouse click or a touch hides it again */
   html.kbd-nav :focus { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
@@ -221,9 +248,9 @@
   /* ─── Water card (Feature 2) ─── */
   .water-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
   .water-progress-track { width: 100%; height: 8px; background: var(--bg3); border-radius: 4px; overflow: hidden; margin: 8px 0; }
-  .water-progress-fill { height: 100%; background: #38bdf8; border-radius: 4px; transition: width 0.4s ease; }
+  .water-progress-fill { height: 100%; background: var(--water); border-radius: 4px; transition: width 0.4s ease; }
   .water-btns { display: flex; gap: 8px; margin-top: 8px; }
-  .water-btn { flex: 1; background: var(--bg3); border: 1px solid var(--border); color: #38bdf8; border-radius: 8px; padding: 7px 4px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .water-btn { flex: 1; background: var(--bg3); border: 1px solid var(--border); color: var(--water); border-radius: 8px; padding: 7px 4px; font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
   .water-btn:active { opacity: 0.7; }
   .water-custom-row { display: none; margin-top: 8px; gap: 8px; align-items: center; }
   .water-custom-row.open { display: flex; }
@@ -261,7 +288,7 @@
   .week-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
 
   /* ─── Notes ─── */
-  textarea { width: 100%; background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 10px 12px; font-size: 14px; outline: none; resize: none; font-family: inherit; }
+  textarea { width: 100%; background: var(--bg3); border: 1px solid var(--border-ctl); border-radius: 8px; color: var(--text); padding: 10px 12px; font-size: 14px; outline: none; resize: none; font-family: inherit; }
   textarea:focus { border-color: var(--accent); }
 
   /* ─── Meal breakdown card (Feature 6) ─── */
@@ -292,7 +319,7 @@
   .toggle-label-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .toggle-switch { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
   .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-  .toggle-track { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--bg3); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
+  .toggle-track { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--bg3); border: 1px solid var(--border-ctl); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
   .toggle-track::after { content: ''; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; background: var(--muted); border-radius: 50%; transition: left 0.2s, background 0.2s; }
   .toggle-switch input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
   .toggle-switch input:checked + .toggle-track::after { left: 21px; background: #fff; }
@@ -763,8 +790,8 @@
           onchange="logWeightToday(this.value)">
         <span style="font-size:12px; color:var(--muted); font-weight:600;">kg</span>
         <span id="weight-saved-indicator" style="display:none; align-items:center; gap:3px; background:rgba(34,197,94,0.15); border-radius:6px; padding:2px 6px; transition:opacity 0.3s;">
-          <span style="color:#22c55e; font-size:13px; font-weight:700;">&#10003;</span>
-          <span id="weight-saved-val" style="color:#22c55e; font-size:12px; font-weight:700;"></span>
+          <span style="color:var(--ok); font-size:13px; font-weight:700;">&#10003;</span>
+          <span id="weight-saved-val" style="color:var(--ok); font-size:12px; font-weight:700;"></span>
         </span>
         <button onclick="event.stopPropagation(); openWeightHistory()" style="background:none; border:none; color:var(--muted); font-size:11px; cursor:pointer; padding:0; line-height:1;" title="Weight history" aria-label="Weight history">&#128202;</button>
       </div>
@@ -783,7 +810,7 @@
     <div class="water-card" id="water-card" data-section="today-water">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <div style="font-size:14px;font-weight:700;">Water</div>
-        <div style="font-size:13px;font-weight:600;color:#38bdf8;" id="water-display">0 / 2000 ml</div>
+        <div style="font-size:13px;font-weight:600;color:var(--water);" id="water-display">0 / 2000 ml</div>
       </div>
       <div class="water-progress-track"><div class="water-progress-fill" id="water-fill" style="width:0%;"></div></div>
       <div class="water-btns">
@@ -6379,7 +6406,7 @@ function renderHistChart() {
     else if (histUnit === 'kcal') lbl = Math.round(v);
     else lbl = Math.round(v) + 'g';
     out += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${W-PR}" y2="${y.toFixed(1)}" stroke="#2e2e3e" stroke-width="1"/>`;
-    out += `<text x="${PL-3}" y="${(y+3.5).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#7070a0">${lbl}</text>`;
+    out += `<text x="${PL-3}" y="${(y+3.5).toFixed(1)}" text-anchor="end" font-size="8.5" class="ch-t">${lbl}</text>`;
   }
 
   // Bars + date labels
@@ -6387,15 +6414,15 @@ function renderHistChart() {
     const cx = PL + i * barGap + barGap / 2;
     const x  = cx - barW / 2;
     const baseY = PT + chartH;
-    const labelColor = d.hasData ? '#7070a0' : '#3a3a55';
+    const labelColor = d.hasData ? 'ch-t' : 'ch-t ch-i';
 
     // Date label: horizontal when there's room, otherwise rotated to hang down-left from just under the axis
     const lbl = histFmtDate(d.dateKey);
     if (W > 400 && n <= 15) {
-      out += `<text x="${cx.toFixed(1)}" y="${PT + chartH + 18}" text-anchor="middle" font-size="9" fill="${labelColor}">${lbl}</text>`;
+      out += `<text x="${cx.toFixed(1)}" y="${PT + chartH + 18}" text-anchor="middle" font-size="9" class="${labelColor}">${lbl}</text>`;
     } else {
       const labelY = PT + chartH + 10;
-      out += `<text x="${cx.toFixed(1)}" y="${labelY}" text-anchor="end" font-size="${n > 15 ? 7.5 : 9}" fill="${labelColor}" transform="rotate(-40 ${cx.toFixed(1)} ${labelY})">${lbl}</text>`;
+      out += `<text x="${cx.toFixed(1)}" y="${labelY}" text-anchor="end" font-size="${n > 15 ? 7.5 : 9}" class="${labelColor}" transform="rotate(-40 ${cx.toFixed(1)} ${labelY})">${lbl}</text>`;
     }
 
     if (!d.hasData) {
@@ -6439,17 +6466,17 @@ function renderHistChart() {
     if (tAvg > 0) {
       const ty = by(tAvg).toFixed(1);
       out += `<line x1="${PL}" y1="${ty}" x2="${W-PR}" y2="${ty}" stroke="#6c63ff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.75"/>`;
-      out += `<text x="${W-PR-2}" y="${(parseFloat(ty)-3).toFixed(1)}" text-anchor="end" font-size="8" fill="#6c63ff" opacity="0.85">target</text>`;
+      out += `<text x="${W-PR-2}" y="${(parseFloat(ty)-3).toFixed(1)}" text-anchor="end" font-size="8" class="ch-a" opacity="0.85">target</text>`;
     }
   } else {
     const ty = by(100).toFixed(1);
     out += `<line x1="${PL}" y1="${ty}" x2="${W-PR}" y2="${ty}" stroke="#6c63ff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.75"/>`;
-    out += `<text x="${W-PR-2}" y="${(parseFloat(ty)-3).toFixed(1)}" text-anchor="end" font-size="8" fill="#6c63ff" opacity="0.85">100%</text>`;
+    out += `<text x="${W-PR-2}" y="${(parseFloat(ty)-3).toFixed(1)}" text-anchor="end" font-size="8" class="ch-a" opacity="0.85">100%</text>`;
   }
 
   // No-data overlay
   if (!data.some(d => d.hasData)) {
-    out += `<text x="${(PL + (W-PR))/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#7070a0">No data logged for this period</text>`;
+    out += `<text x="${(PL + (W-PR))/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" class="ch-t">No data logged for this period</text>`;
   }
 
   svg.innerHTML = out;
@@ -6460,13 +6487,13 @@ function renderHistChart() {
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_P}"></div>Protein</div>
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_C}"></div>Carbs</div>
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_F}"></div>Fat</div>
-      <div class="hist-legend-item" style="opacity:0.6"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Target</div>`;
+      <div class="hist-legend-item"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Target</div>`;
   } else {
     legend.innerHTML = `
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_GREEN}"></div>≥100%</div>
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_AMBER}"></div>75–99%</div>
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_F}"></div><75%</div>
-      <div class="hist-legend-item" style="opacity:0.6"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>100%</div>`;
+      <div class="hist-legend-item"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>100%</div>`;
   }
 
   // Bar click handlers
@@ -6773,7 +6800,7 @@ function renderTrends() {
   for (let i = 0; i <= 4; i++) {
     const v = wMax - (wRange / 4) * i;
     const y = PT + (chartH / 4) * i;
-    out += `<text x="${PL - 4}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#7070a0">${v.toFixed(1)}</text>`;
+    out += `<text x="${PL - 4}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" font-size="8.5" class="ch-t">${v.toFixed(1)}</text>`;
   }
 
   // Right axis labels (kcal)
@@ -6781,12 +6808,12 @@ function renderTrends() {
     const v = kcalMax - (kcalRange / 4) * i;
     const y = PT + (chartH / 4) * i;
     const lbl = v >= 1000 ? (v / 1000).toFixed(1) + 'k' : Math.round(v);
-    out += `<text x="${W - PR + 4}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" font-size="8.5" fill="#7070a0">${lbl}</text>`;
+    out += `<text x="${W - PR + 4}" y="${(y + 3.5).toFixed(1)}" text-anchor="start" font-size="8.5" class="ch-t">${lbl}</text>`;
   }
 
   // Axis labels
-  out += `<text x="${PL - 4}" y="${PT - 10}" text-anchor="end" font-size="8" fill="#9c94ff">kg</text>`;
-  out += `<text x="${W - PR + 4}" y="${PT - 10}" text-anchor="start" font-size="8" fill="#e879f9">kcal</text>`;
+  out += `<text x="${PL - 4}" y="${PT - 10}" text-anchor="end" font-size="8" class="ch-w">kg</text>`;
+  out += `<text x="${W - PR + 4}" y="${PT - 10}" text-anchor="start" font-size="8" class="ch-k">kcal</text>`;
 
   // Stacked macro bars (protein bottom, carbs middle, fat top — by kcal contribution)
   data.forEach((d, i) => {
@@ -6840,7 +6867,7 @@ function renderTrends() {
   if (kcalTarget > 0) {
     const ty = yKcal(kcalTarget).toFixed(1);
     out += `<line x1="${PL}" y1="${ty}" x2="${W - PR}" y2="${ty}" stroke="#6c63ff" stroke-width="1.5" stroke-dasharray="4,3" opacity="0.8"/>`;
-    out += `<text x="${W - PR - 2}" y="${(parseFloat(ty) - 3).toFixed(1)}" text-anchor="end" font-size="7.5" fill="#6c63ff" opacity="0.9">target</text>`;
+    out += `<text x="${W - PR - 2}" y="${(parseFloat(ty) - 3).toFixed(1)}" text-anchor="end" font-size="7.5" class="ch-a" opacity="0.9">target</text>`;
   }
 
   // Weight polyline
@@ -6872,18 +6899,18 @@ function renderTrends() {
     const parts = d.date.split('-');
     const lbl = parts[2] + '/' + parts[1];
     if (wide) {
-      out += `<text x="${cx.toFixed(1)}" y="${PT + chartH + 18}" text-anchor="middle" font-size="9" fill="#7070a0">${lbl}</text>`;
+      out += `<text x="${cx.toFixed(1)}" y="${PT + chartH + 18}" text-anchor="middle" font-size="9" class="ch-t">${lbl}</text>`;
     } else {
       // Rotated labels hang down-left from just under the axis
       const labelY = PT + chartH + 10;
-      out += `<text x="${cx.toFixed(1)}" y="${labelY}" text-anchor="end" font-size="${n > 20 ? 7 : 8.5}" fill="#7070a0" transform="rotate(-40 ${cx.toFixed(1)} ${labelY})">${lbl}</text>`;
+      out += `<text x="${cx.toFixed(1)}" y="${labelY}" text-anchor="end" font-size="${n > 20 ? 7 : 8.5}" class="ch-t" transform="rotate(-40 ${cx.toFixed(1)} ${labelY})">${lbl}</text>`;
     }
   });
 
   // No-data message overlay
   const hasAnyData = data.some(d => d.kcal != null && d.kcal > 0) || data.some(d => d.weight != null);
   if (!hasAnyData) {
-    out += `<text x="${W/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="#7070a0">No data for this period — try a wider range</text>`;
+    out += `<text x="${W/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" class="ch-t">No data for this period — try a wider range</text>`;
   }
 
   svg.innerHTML = out;
