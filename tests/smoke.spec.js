@@ -2608,3 +2608,15 @@ test.describe('Ko-fi card', () => {
     expect(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed'))).toBeNull();
   });
 });
+
+test('tapping the label text shown after a label scan says "Copied" instead of throwing an error', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+  await seedReturningUser(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.getElementById('ocr-raw-output').style.display = 'block';
+    document.getElementById('ocr-raw-text').value = 'Energy 1046kJ / 250kcal';
+  });
+  await page.locator('#ocr-raw-text').evaluate(e => e.click()); // any uncaught error fails the test (see pageErrors)
+  await expect(page.locator('#toast')).toContainText('Copied');
+});
