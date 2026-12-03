@@ -567,7 +567,9 @@
     text-decoration: none; transition: opacity 0.15s;
   }
   #kofi-overlay .kofi-btn:hover { opacity: 0.85; text-decoration: none; }
-  @media (min-width: 768px) {
+  /* The floating card only where it has a quiet corner of its own (the empty foot
+     of the desktop sidebar). Phones, tablets and short windows get the inline card. */
+  @media (min-width: 1024px) and (min-height: 560px) {
     #kofi-overlay { display: block; }
     body.kofi-on { padding-bottom: 0; }
   }
@@ -593,7 +595,7 @@
     font-size: 20px; cursor: pointer; padding: 6px 10px; flex-shrink: 0; line-height: 1;
     min-width: 36px; min-height: 36px; display: flex; align-items: center; justify-content: center;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 1023px), (max-height: 559px) {
     .kofi-mobile-card { display: flex; }
   }
   .kofi-dismissed { display: none !important; }
@@ -7482,17 +7484,32 @@ window.addEventListener('load', () => startupStep('fasting countdown', () => {
 }));
 
 // ─── Ko-fi ───
-// Dismissal is session-only — no localStorage — card reappears on next load.
-function dismissKofi() {
+// Closing the card is remembered for 30 days (mt_kofi_dismissed = when). It is only
+// a preference: it is not exported, and Clear All Data removes it with the rest.
+const KOFI_DISMISS_KEY = 'mt_kofi_dismissed';
+const KOFI_QUIET_MS = 30 * 24 * 60 * 60 * 1000;
+function hideKofi() {
   const overlay = document.getElementById('kofi-overlay');
   const mobileCard = document.getElementById('kofi-mobile-card');
   if (overlay) { overlay.style.display = 'none'; overlay.classList.add('kofi-dismissed'); }
   if (mobileCard) { mobileCard.style.display = 'none'; mobileCard.classList.add('kofi-dismissed'); }
   document.body.classList.remove('kofi-on');
 }
+function dismissKofi() {
+  hideKofi();
+  try { localStorage.setItem(KOFI_DISMISS_KEY, String(Date.now())); } catch (e) {}
+}
+function kofiRecentlyDismissed() {
+  try {
+    const age = Date.now() - Number(localStorage.getItem(KOFI_DISMISS_KEY));
+    // A missing or unreadable value is "not dismissed"; a clock moved back a few days still counts
+    return localStorage.getItem(KOFI_DISMISS_KEY) !== null && age > -KOFI_QUIET_MS && age < KOFI_QUIET_MS;
+  } catch (e) { return false; }
+}
 
 (function initKofi() {
-  if (window.innerWidth >= 768) {
+  if (kofiRecentlyDismissed()) { hideKofi(); return; }
+  if (window.matchMedia('(min-width: 1024px) and (min-height: 560px)').matches) {
     document.body.classList.add('kofi-on');
   }
 })();

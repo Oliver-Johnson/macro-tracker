@@ -2562,3 +2562,49 @@ test.describe('phone keyboards', () => {
     expect((await entries()).length).toBe(4);
   });
 });
+
+test.describe('Ko-fi card', () => {
+  const shown = (page, id) => page.locator(id).evaluate(e => getComputedStyle(e).display !== 'none');
+  test('never floats over content on a phone or tablet, and a dismissal is remembered for 30 days', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedReturningUser(page);
+    await page.goto('/');
+    for (const [w, h] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1023, 768], [1366, 500]]) {
+      await page.setViewportSize({ width: w, height: h });
+      expect(await shown(page, '#kofi-overlay'), `floating card at ${w}x${h}`).toBe(false);
+      expect(await shown(page, '#kofi-mobile-card'), `inline card at ${w}x${h}`).toBe(true);
+      expect(await page.locator('#kofi-mobile-card').evaluate(e => getComputedStyle(e).position), 'inline card is in the page flow').toBe('static');
+    }
+    // Desktop: the floating card shows in the sidebar, clear of the nav buttons
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect(await shown(page, '#kofi-overlay')).toBe(true);
+    expect(await shown(page, '#kofi-mobile-card')).toBe(false);
+    const gap = await page.evaluate(() => document.getElementById('kofi-overlay').getBoundingClientRect().top - document.querySelector('nav button:last-child').getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThan(0);
+    // Dismiss: gone now, still gone after a reload, and a stored time
+    expect(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed'))).toBeNull();
+    await page.locator('#kofi-overlay .kofi-close').click();
+    expect(await shown(page, '#kofi-overlay')).toBe(false);
+    expect(Number(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed')))).toBeGreaterThan(Date.now() - 60_000);
+    await page.reload();
+    expect(await shown(page, '#kofi-overlay')).toBe(false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await shown(page, '#kofi-mobile-card')).toBe(false);
+    // 31 days later it is offered again; 29 days later it is not
+    for (const [days, again] of [[29, false], [31, true]]) {
+      await page.evaluate(d => localStorage.setItem('mt_kofi_dismissed', String(Date.now() - d * 86400000)), days);
+      await page.reload();
+      expect(await shown(page, '#kofi-mobile-card'), `${days} days after`).toBe(again);
+    }
+    // It is a preference, not backup data: Export leaves it out, Clear All Data removes it
+    await page.evaluate(() => localStorage.setItem('mt_kofi_dismissed', String(Date.now())));
+    await openDataSection(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('kofi-backup.json');
+    await download.saveAs(file);
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('kofi');
+    page.on('dialog', d => d.accept());
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Clear All Data' }).click()]);
+    expect(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed'))).toBeNull();
+  });
+});
