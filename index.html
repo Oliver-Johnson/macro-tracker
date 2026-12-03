@@ -1616,7 +1616,7 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-02.1</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-10-08.1</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -4812,10 +4812,12 @@ function fetchSyncTargets() {
 // matches the fingerprint hasn't touched it, so the other side's version wins. When
 // both sides changed the same record this device's edit wins, an edit beats a delete,
 // and water added on both devices on the same day is summed.
-// A record missing from one side is never deleted for that reason alone. A record that
-// was here at the last sync and is gone now was deleted on this device: the sync writes
-// a deletion marker (its key, its fingerprint and when) to the server, and every device
-// removes it on seeing the marker. Markers are kept for SYNC_TOMB_DAYS.
+// A record missing from one side is never deleted for that reason alone: the delete
+// buttons note what they delete, and only for those does the sync write a deletion marker
+// (its key, its fingerprint and when) to the server; every device removes the record on
+// seeing the marker. Anything else that is gone from this device (damaged or lost
+// storage, a failed write, an import) comes back from the server. Markers are kept for
+// SYNC_TOMB_DAYS.
 // The server's data carries an id and a counter that goes up with every upload. If the
 // id changes (file lost, new server) or the counter goes back (a restored or stale
 // copy), the device merges both ways once and deletes nothing.
@@ -5067,7 +5069,7 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
   const tombs = syncTombs(serverTombs);
   const ui = opts.ui || {};
   const stats = { pulled: 0, pushed: 0, conflicts: 0, removedLocal: 0, removedServer: 0,
-    outgoing: {}, incoming: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
+    outgoing: {}, incoming: {}, incomingUi: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
   for (const c of SYNC_COLLECTIONS) {
     const Lc = L[c], Sc = S[c], B = mode === 'base' && baseFp ? (baseFp[c] || {}) : null, T = tombs[c];
     const m = new Map();
@@ -5081,7 +5083,9 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
       // (the same amount of water added on two devices between syncs counts once)
       if (fl === fs) v = l;
       else if (l === undefined) {
-        if (fb !== undefined && !opts.keep) {
+        // Only a delete button here deletes (or a saved food saved again under a new key);
+        // a record that went missing any other way comes back from the server
+        if (fb !== undefined && !opts.keep && (syncHas(ui[c], k) || (c === 'customFoods' && syncFoodReplaced(s, k, Lc, B)))) {
           if (fs === fb) { v = undefined; deletedHere = true; } // deleted on this device
           else { v = s; stats.conflicts++; }                    // edited elsewhere: an edit beats a delete
         } else v = s;                                           // new from another device
@@ -5102,16 +5106,15 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
         else v = c === 'entries' && mode === 'legacy' ? syncEnrich(l, s) : l;
       }
       if (deletedHere) {
-        const byUi = syncHas(ui[c], k);
-        T[k] = Object.assign({ at: now, fp: fb }, byUi ? { ui: 1 } : {});
+        // Only explicit deletions get here, so every marker is a delete-button marker
+        T[k] = { at: now, fp: fb, ui: 1 };
         stats.tombsChanged = true;
         stats.newTombs.push([c, k]);
-        if (!byUi) syncCount(stats.outgoing, c);
       } else if (v !== undefined && T[k] && !opts.keep) {
         // Another device deleted it: remove it here too, unless it was edited after that
         const fv = syncFp(c, v);
         if (fv === T[k].fp || (s === undefined && fl !== undefined && fl === fb)) {
-          if (l !== undefined && !T[k].ui && !T[k].ok) syncCount(stats.incoming, c);
+          if (l !== undefined && !T[k].ok) syncCount(T[k].ui ? stats.incomingUi : stats.incoming, c);
           v = undefined;
         }
       }
@@ -5139,14 +5142,31 @@ function syncPruneTombs(tombs, records) {
   return changed;
 }
 
+// A saved food that is gone from this device under one key while a food of the same name
+// was added or changed here under another was saved again (seed foods are matched by
+// their content, so editing one changes its key): the old copy goes, not comes back
+function syncFoodReplaced(s, k, Lc, B) {
+  const name = s && typeof s.name === 'string' ? s.name.trim().toLowerCase() : '';
+  if (!name) return false;
+  for (const [k2, v2] of Lc) {
+    if (k2 !== k && v2 && typeof v2.name === 'string' && v2.name.trim().toLowerCase() === name &&
+      (!syncHas(B, k2) || B[k2] !== syncFp('customFoods', v2))) return true;
+  }
+  return false;
+}
+
 function syncRecordCount(r) {
   return SYNC_COLLECTIONS.reduce((n, c) => n + r[c].size, 0);
 }
 
-// A second line of defence: records that would disappear without anyone pressing a
-// delete button (from this device, or from the server and the other devices) wait for
-// the user when there are many, when they are most of a kind, when they are every food
-// entry, or when small losses add up over SYNC_DRIP_DAYS
+// A second line of defence: deletion markers that would remove records here without
+// anyone pressing a delete button (written by a script or an older version) wait for the
+// user when there are many, when they are most of a kind, or when they are every food
+// entry. Deletions made with delete buttons on another device wait only when there are
+// more than SYNC_GUARD_UI of one kind in one sync, or when they are every food entry here
+// (more than 10). Nothing this device lost is ever sent as a deletion (outgoing stays
+// empty since markers are only made by delete buttons), so the outgoing rule is a backstop.
+const SYNC_GUARD_UI = 50;
 function syncGuardTrips(stats, serverSizes, localSizes, drip) {
   const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
   const recent = (Array.isArray(drip) ? drip : []).filter(d => d && d.at > since);
@@ -5156,6 +5176,8 @@ function syncGuardTrips(stats, serverSizes, localSizes, drip) {
     const out = stats.outgoing[c] || 0, inc = stats.incoming[c] || 0;
     const sum = out + recent.reduce((n, d) => n + ((d.n && d.n[c]) || 0), 0);
     if (trips(c, out, serverSizes[c] || 0, sum) || trips(c, inc, localSizes[c] || 0, inc)) return true;
+    const incUi = (stats.incomingUi && stats.incomingUi[c]) || 0, here = localSizes[c] || 0;
+    if (incUi > SYNC_GUARD_UI || (c === 'entries' && here > 10 && inc + incUi >= here)) return true;
   }
   return false;
 }
@@ -5317,7 +5339,9 @@ async function syncRun(url, quiet, opts = {}) {
         return { toast: 'Already up to date' };
       }
       // Restoring records this device is missing needs the server's copy
-      if (keep) { opts = Object.assign({}, opts, { full: true }); attempt--; continue; }
+      // Records gone from this device without a delete button come back from the server's copy
+      const lost = SYNC_COLLECTIONS.some(c => Object.keys(base.fp[c] || {}).some(k => !L[c].has(k) && !syncHas(ui[c], k)));
+      if (keep || lost) { opts = Object.assign({}, opts, { full: true }); attempt--; continue; }
       mode = 'base'; sid = base.sid; seq = base.seq;
       merged = L;
       tombs = syncTombs(base.tomb);
@@ -5330,13 +5354,11 @@ async function syncRun(url, quiet, opts = {}) {
         localSizes[c] = L[c].size;
         for (const k of Object.keys(b)) {
           if (L[c].has(k)) continue;
-          const byUi = syncHas(ui[c], k);
-          tombs[c][k] = Object.assign({ at: now, fp: b[k] }, byUi ? { ui: 1 } : {});
+          tombs[c][k] = { at: now, fp: b[k], ui: 1 }; // deleted with a delete button (checked above)
           stats.tombsChanged = true;
           stats.newTombs.push([c, k]);
           stats.removedServer++;
           syncCount(stats.lostServer, c);
-          if (!byUi) syncCount(stats.outgoing, c);
         }
       }
       syncPruneTombs(tombs, merged);
@@ -5368,7 +5390,8 @@ async function syncRun(url, quiet, opts = {}) {
       if (choice === 'keep') { opts = Object.assign({}, opts, { keep: true, full: true }); attempt--; continue; }
       if (choice !== 'delete') return paused;
       confirmed = true;
-      for (const [c, k] of stats.newTombs) if (tombs[c][k]) tombs[c][k].ok = 1;
+      // Confirmed here, so the other devices don't ask again
+      for (const c of SYNC_COLLECTIONS) for (const k of Object.keys(tombs[c])) { tombs[c][k].ok = 1; stats.tombsChanged = true; }
     }
 
     // Applying changes under an open sheet or while someone types waits, before anything is uploaded
@@ -5379,7 +5402,7 @@ async function syncRun(url, quiet, opts = {}) {
     let rev = got.rev;
     // A new device with nothing to send doesn't create data on an empty server
     const nothing = !!server && !server._sync && syncRecordCount(merged) === 0;
-    if (!nothing && (stats.pushed > 0 || stats.tombsChanged || mode !== 'base' || got.unchanged || !sid)) {
+    if (!nothing && (stats.pushed > 0 || stats.removedServer > 0 || stats.tombsChanged || mode !== 'base' || got.unchanged || !sid)) {
       // The server keeps any other top-level keys it holds (for example from agents)
       const body = Object.assign({}, state, {
         _sync: Object.assign({ version: 2, updatedAt: new Date().toISOString() }, reset ? { reset: true } : {}),
@@ -7568,7 +7591,7 @@ function ifToggleFast() {
   } else {
     // Reset
     const idx = log.findIndex(e => e.date === today);
-    if (idx >= 0) log.splice(idx, 1);
+    if (idx >= 0) { syncNoteDeleted('ifLog', today); log.splice(idx, 1); }
     LS.set('mt_if_log', log);
     toast('Fast reset');
   }
