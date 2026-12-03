@@ -3210,3 +3210,56 @@ test.describe('keyboard and screen readers', () => {
     expect(await sw.evaluate(el => getComputedStyle(el.nextElementSibling).outlineStyle)).toBe('solid');
   });
 });
+
+// Things that used to sit on top of each other: each now has its own place (measured by boxes)
+test.describe('nothing sits on top of anything else', () => {
+  const overlap = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'android-narrow-320', 'iphone-se', 'desktop-chrome'].includes(testInfo.project.name), 'small phones, one phone, one desktop');
+    await seedA11y(page);
+    await page.goto('/');
+  });
+
+  test('a message and the "new version is ready" button', async ({ page }) => {
+    await page.evaluate(() => { showUpdateNotice(); toast('Added Porridge oats with a fairly long name to see it wrap'); });
+    await page.waitForTimeout(400);
+    const t = await page.locator('#toast').boundingBox(), n = await page.locator('#update-notice').boundingBox();
+    expect(overlap(t, n), JSON.stringify({ t, n })).toBe(false);
+    expect(t.y, 'toast still on screen').toBeGreaterThan(0);
+  });
+
+  test('the storage-full and damaged-data notices together', async ({ page }) => {
+    await page.evaluate(() => ['data-problem-notice', 'storage-full-notice'].forEach(id => { document.getElementById(id).style.display = 'block'; }));
+    const a = await page.locator('#data-problem-notice').boundingBox(), b = await page.locator('#storage-full-notice').boundingBox();
+    expect(overlap(a, b), JSON.stringify({ a, b })).toBe(false);
+    await expect(page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' })).toBeInViewport();
+    // One alone is where it always was
+    await page.evaluate(() => { document.getElementById('data-problem-notice').style.display = 'none'; });
+    expect(Math.round((await page.locator('#storage-full-notice').boundingBox()).y)).toBe(Math.round(a.y));
+  });
+
+  test('an Undo toast never covers a sheet\'s main button, and Undo still works', async ({ page }) => {
+    await page.locator('#food-log-list').getByRole('button', { name: 'Delete Banana' }).click();
+    await expect(page.locator('#toast .toast-action')).toBeVisible();
+    const before = await page.locator('#toast .toast-action').boundingBox();
+    for (const [open, sheet] of [
+      [() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }), '#weight-modal'],
+      [() => openEditEntry(todayKey(), 0), '#edit-entry-modal'],
+      [() => openExerciseModal(), '#exercise-modal'],
+    ]) {
+      await page.evaluate(open);
+      await page.waitForTimeout(350);
+      const main = page.locator(`${sheet} [data-enter]`);
+      await main.evaluate(b => b.scrollIntoView({ block: 'nearest' }));
+      const u = await page.locator('#toast .toast-action').boundingBox(), m = await main.boundingBox();
+      expect(overlap(u, m), `${sheet}: ${JSON.stringify({ u, m })}`).toBe(false);
+      await expectNotCovered(main, `${sheet} main button`);
+      await page.evaluate(() => closeTopOverlay());
+    }
+    expect(before.y, 'with no sheet open the toast stays at the bottom').toBeGreaterThan(page.viewportSize().height / 2);
+    await page.evaluate(() => openExerciseModal());
+    await page.locator('#toast .toast-action').click();
+    await expect(page.locator('#toast')).toContainText('Restored');
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.name)).toEqual(['Porridge oats', 'Banana']);
+  });
+});
