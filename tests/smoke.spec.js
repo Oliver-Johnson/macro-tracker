@@ -3008,6 +3008,15 @@ async function expectKeyboardDialog(page, opener, name, what) {
   expect(await page.locator('#view-today').getAttribute('aria-hidden'), what).toBeNull();
 }
 
+// Presses Tab until focus is on something matching `sel`
+async function tabUntil(page, sel, max = 150) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(q => document.activeElement.matches(q), sel)) return true;
+  }
+  return false;
+}
+
 test.describe('keyboard and screen readers', () => {
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
@@ -3044,6 +3053,63 @@ test.describe('keyboard and screen readers', () => {
     expect((await focusAt(page)).inDialog).toBe(true);
     await page.keyboard.press('Escape');
     await expect(logOnly).toBeFocused();
+  });
+
+  test('Tab reaches rows, days, recipes, wizard choices and Settings sections, and Enter or Space works', async ({ page }) => {
+    // Today: the macro rows and the card's own way to Macro History
+    expect(await tabUntil(page, '#macro-bars .bar-row, .bar-row'), 'a macro row').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable'), 'Macro history').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A calendar day, chosen with Space
+    await page.locator('button[onclick="showDatePicker()"]').focus();
+    await page.keyboard.press('Enter');
+    expect(await tabUntil(page, '#date-modal .cal-day:not(.today)[role="button"]'), 'a calendar day').toBe(true);
+    const day = await page.evaluate(() => document.activeElement.getAttribute('onclick').match(/'(.+)'/)[1]);
+    await page.keyboard.press(' ');
+    await expect.poll(() => page.evaluate(() => viewingDate)).toBe(day);
+    // A search result opens the weight sheet
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await expect(page.locator('#search-results .result-item').first()).toBeVisible();
+    await page.locator('#search-input').focus();
+    expect(await tabUntil(page, '#search-results .result-item'), 'a search result').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A recipe
+    await openView(page, 'Recipes');
+    expect(await tabUntil(page, '.recipe-card [role="button"]'), 'a recipe').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // Settings: the three folded sections
+    await openView(page, 'Settings');
+    for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
+      const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
+      expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#' + body)).toBeVisible();
+      await expect(header).toHaveAttribute('aria-expanded', 'true');
+    }
+    expect(await tabUntil(page, '#theme-btn-light'), 'theme button').toBe(true);
+    expect(await tabUntil(page, 'button[onclick*="exportData"]'), 'Export JSON').toBe(true);
+    // Wizard choices
+    await page.evaluate(() => {
+      openTDEEWizard();
+      document.querySelectorAll('.onboarding-step').forEach(s => s.classList.remove('active'));
+      document.getElementById('ob-step-2').classList.add('active');
+    });
+    expect(await tabUntil(page, '.activity-option[data-mult="1.55"]'), 'an activity').toBe(true);
+    await page.keyboard.press(' ');
+    await expect(page.locator('.activity-option[data-mult="1.55"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.activity-option[data-mult="1.2"]')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => obActivityMult)).toBe(1.55);
   });
 
   test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {

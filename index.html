@@ -122,8 +122,9 @@
   html.kbd-nav .a11y-quiet:focus, .a11y-quiet:focus { outline: none !important; }
   /* Read out by screen readers, never shown */
   .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  /* A clickable row made reachable by keyboard looks exactly as before */
-  button.btn-reset { background: none; border: none; color: inherit; font: inherit; text-align: inherit; padding: 0; margin: 0; width: 100%; display: block; cursor: pointer; -webkit-appearance: none; appearance: none; }
+  /* A keyboard-only way in to something the whole card does on a tap: unseen until it has focus */
+  .sr-only-focusable:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .sr-only-focusable:focus { position: absolute; top: 8px; right: 8px; z-index: 2; background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
   label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
   .field { margin-bottom: 12px; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -720,9 +721,10 @@
     <!-- Main column on desktop; a plain block on phones -->
     <div class="today-main">
     <!-- Kcal ring -->
-    <div class="card" id="dashboard-card" data-section="today-macro-card" onclick="openHistoryScreen()" style="cursor:pointer;">
+    <div class="card" id="dashboard-card" data-section="today-macro-card" onclick="openHistoryScreen()" style="cursor:pointer;position:relative;">
+      <button class="sr-only-focusable" onclick="event.stopPropagation(); openHistoryScreen()">Macro history</button>
       <div style="display:flex; align-items:center; gap:16px; margin-bottom:16px;">
-        <div style="position:relative; width:90px; height:90px; flex-shrink:0; cursor:pointer;" onclick="event.stopPropagation();showMacroBreakdown('kcal','Calories','kcal')">
+        <div style="position:relative; width:90px; height:90px; flex-shrink:0; cursor:pointer;" role="button" tabindex="0" aria-label="Calories breakdown" onclick="event.stopPropagation();showMacroBreakdown('kcal','Calories','kcal')">
           <svg viewBox="0 0 90 90" width="90" height="90">
             <circle class="ring-track" cx="45" cy="45" r="38" style="stroke:var(--bg3); stroke-width:8; fill:none;"/>
             <circle id="kcal-ring" cx="45" cy="45" r="38" style="fill:none; stroke:var(--kcal); stroke-width:8; stroke-linecap:round; stroke-dasharray:239; stroke-dashoffset:239; transform:rotate(-90deg); transform-origin:45px 45px; transition: stroke-dashoffset 0.5s ease;"/>
@@ -1582,23 +1584,23 @@
     <div class="onboarding-step" id="ob-step-2">
       <div class="onboarding-title" role="heading" aria-level="2">Activity Level</div>
       <div class="onboarding-sub">How active are you on a typical week?</div>
-      <div class="activity-option selected" data-mult="1.2" onclick="obSelectActivity(this)">
+      <div class="activity-option selected" role="button" tabindex="0" aria-pressed="true" data-mult="1.2" onclick="obSelectActivity(this)">
         <div><div class="act-label">Sedentary</div><div class="act-sub">Little or no exercise, desk job</div></div>
         <div style="font-size:11px;color:var(--muted);">x1.2</div>
       </div>
-      <div class="activity-option" data-mult="1.375" onclick="obSelectActivity(this)">
+      <div class="activity-option" role="button" tabindex="0" aria-pressed="false" data-mult="1.375" onclick="obSelectActivity(this)">
         <div><div class="act-label">Lightly active</div><div class="act-sub">Light exercise 1–3 days/week</div></div>
         <div style="font-size:11px;color:var(--muted);">x1.375</div>
       </div>
-      <div class="activity-option" data-mult="1.55" onclick="obSelectActivity(this)">
+      <div class="activity-option" role="button" tabindex="0" aria-pressed="false" data-mult="1.55" onclick="obSelectActivity(this)">
         <div><div class="act-label">Moderately active</div><div class="act-sub">Moderate exercise 3–5 days/week</div></div>
         <div style="font-size:11px;color:var(--muted);">x1.55</div>
       </div>
-      <div class="activity-option" data-mult="1.725" onclick="obSelectActivity(this)">
+      <div class="activity-option" role="button" tabindex="0" aria-pressed="false" data-mult="1.725" onclick="obSelectActivity(this)">
         <div><div class="act-label">Very active</div><div class="act-sub">Hard exercise 6–7 days/week</div></div>
         <div style="font-size:11px;color:var(--muted);">x1.725</div>
       </div>
-      <div class="activity-option" data-mult="1.9" onclick="obSelectActivity(this)">
+      <div class="activity-option" role="button" tabindex="0" aria-pressed="false" data-mult="1.9" onclick="obSelectActivity(this)">
         <div><div class="act-label">Extra active</div><div class="act-sub">Very hard exercise or physical job</div></div>
         <div style="font-size:11px;color:var(--muted);">x1.9</div>
       </div>
@@ -1612,19 +1614,19 @@
     <div class="onboarding-step" id="ob-step-3">
       <div class="onboarding-title" role="heading" aria-level="2">Your Goal</div>
       <div class="onboarding-sub">What do you want to achieve?</div>
-      <div class="goal-option selected" data-adj="-300" onclick="obSelectGoal(this)">
+      <div class="goal-option selected" role="button" tabindex="0" aria-pressed="true" data-adj="-300" onclick="obSelectGoal(this)">
         <span style="font-size:20px;">-</span>
         <div><div style="font-weight:700;">Lose weight</div><div style="font-size:11px;color:var(--muted);">300 kcal deficit per day</div></div>
       </div>
-      <div class="goal-option" data-adj="0" onclick="obSelectGoal(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-adj="0" onclick="obSelectGoal(this)">
         <span style="font-size:20px;">=</span>
         <div><div style="font-weight:700;">Maintain</div><div style="font-size:11px;color:var(--muted);">Eat at your TDEE</div></div>
       </div>
-      <div class="goal-option" data-adj="300" onclick="obSelectGoal(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-adj="300" onclick="obSelectGoal(this)">
         <span style="font-size:20px;">+</span>
         <div><div style="font-weight:700;">Gain muscle</div><div style="font-size:11px;color:var(--muted);">300 kcal surplus per day</div></div>
       </div>
-      <div class="goal-option" data-adj="custom" onclick="obSelectGoal(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-adj="custom" onclick="obSelectGoal(this)">
         <span style="font-size:20px;">✎</span>
         <div><div style="font-weight:700;">Custom</div><div style="font-size:11px;color:var(--muted);">Set your own adjustment</div></div>
       </div>
@@ -1645,19 +1647,19 @@
       <div class="onboarding-title" role="heading" aria-level="2">Diet style</div>
       <div class="onboarding-sub" style="margin-bottom:12px;">Choose how you want your calories split between protein, carbs and fat.</div>
 
-      <div class="goal-option selected" data-diet="standard" onclick="obSelectDiet(this)">
+      <div class="goal-option selected" role="button" tabindex="0" aria-pressed="true" data-diet="standard" onclick="obSelectDiet(this)">
         <span>🔄</span><div><strong>Standard</strong><br><span style="font-size:12px;color:var(--muted);">Balanced — 25% protein · 45% carbs · 30% fat</span></div>
       </div>
-      <div class="goal-option" data-diet="high_protein" onclick="obSelectDiet(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-diet="high_protein" onclick="obSelectDiet(this)">
         <span>💪</span><div><strong>High Protein</strong><br><span style="font-size:12px;color:var(--muted);">Muscle building / recomposition — 35% protein · 35% carbs · 30% fat</span></div>
       </div>
-      <div class="goal-option" data-diet="carb_heavy" onclick="obSelectDiet(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-diet="carb_heavy" onclick="obSelectDiet(this)">
         <span>🏃</span><div><strong>Carb Heavy</strong><br><span style="font-size:12px;color:var(--muted);">Endurance / performance — 20% protein · 55% carbs · 25% fat</span></div>
       </div>
-      <div class="goal-option" data-diet="low_carb" onclick="obSelectDiet(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-diet="low_carb" onclick="obSelectDiet(this)">
         <span>🥩</span><div><strong>Low Carb</strong><br><span style="font-size:12px;color:var(--muted);">Fat loss / blood sugar — 30% protein · 20% carbs · 50% fat</span></div>
       </div>
-      <div class="goal-option" data-diet="keto" onclick="obSelectDiet(this)">
+      <div class="goal-option" role="button" tabindex="0" aria-pressed="false" data-diet="keto" onclick="obSelectDiet(this)">
         <span>⚡</span><div><strong>Keto</strong><br><span style="font-size:12px;color:var(--muted);">Very low carb, high fat — 25% protein · 5% carbs · 70% fat</span></div>
       </div>
 
@@ -2585,7 +2587,7 @@ function renderToday() {
     const val = totals[m], target = s[m], pctM = Math.min(val/target*100, 100);
     const color = m === 'protein' ? 'var(--protein)' : m === 'carbs' ? 'var(--carbs)' : 'var(--fat)';
     const label = m === 'protein' ? 'P' : m === 'carbs' ? 'C' : 'F';
-    return `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('${m}','${label === 'P' ? 'Protein' : label === 'C' ? 'Carbs' : 'Fat'}','g')" style="cursor:pointer;">
+    return `<div class="bar-row" role="button" tabindex="0" aria-label="${label === 'P' ? 'Protein' : label === 'C' ? 'Carbs' : 'Fat'} ${r1(val)} of ${num(target)} g, show breakdown" onclick="event.stopPropagation();showMacroBreakdown('${m}','${label === 'P' ? 'Protein' : label === 'C' ? 'Carbs' : 'Fat'}','g')" style="cursor:pointer;">
       <span class="bar-label">${label}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${pctM}%;background:${color};"></div></div>
       <span class="bar-text">${r1(val)}/${num(s[m])}g</span>
@@ -2596,7 +2598,7 @@ function renderToday() {
   const fibreTarget = s.fibre || 30;
   const fibreVal = totals.fibre;
   const fibrePct = Math.min(fibreVal / fibreTarget * 100, 100);
-  bars.innerHTML += `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('fibre','Fibre','g')" style="cursor:pointer;">
+  bars.innerHTML += `<div class="bar-row" role="button" tabindex="0" aria-label="Fibre ${r1(fibreVal)} of ${num(fibreTarget)} g, show breakdown" onclick="event.stopPropagation();showMacroBreakdown('fibre','Fibre','g')" style="cursor:pointer;">
     <span class="bar-label" style="color:var(--fibre);">Fibre</span>
     <div class="bar-track"><div class="bar-fill" style="width:${fibrePct}%;background:var(--fibre);"></div></div>
     <span class="bar-text">${r1(fibreVal)}/${num(fibreTarget)}g</span>
@@ -2614,6 +2616,8 @@ function renderToday() {
     sugarEl.textContent = `⚠ Sugar: ${r1(sugarVal)}g (limit ${sugarLimit}g) — consider swapping some carbs for complex sources`;
     sugarEl.style.cursor = 'pointer';
     sugarEl.onclick = function(e) { e.stopPropagation(); showMacroBreakdown('sugar','Sugar','g'); };
+    sugarEl.setAttribute('role', 'button');
+    sugarEl.tabIndex = 0;
   } else if (sugarVal >= sugarWarn) {
     sugarEl.style.display = 'block';
     sugarEl.style.background = 'rgba(112,112,160,0.1)';
@@ -2990,7 +2994,7 @@ function renderCal() {
     if (isToday) cls += ' today';
     if (isSelected) cls += ' selected';
 
-    html += `<div class="${cls}" onclick="calSelectDate('${key}')">` +
+    html += `<div class="${cls}" role="button" tabindex="0" aria-label="${new Date(calYear, calMonth, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}"${isToday ? ' aria-current="date"' : ''} aria-pressed="${isSelected}" onclick="calSelectDate('${key}')">` +
               `<div class="cal-day-num">${d}</div>` +
               dotHtml +
             `</div>`;
@@ -3498,7 +3502,7 @@ function renderSearchResults(all, status) {
   const el = document.getElementById('search-results');
   window._searchResults = all;
   const rows = all.slice(0, 25).map((r, i) => `
-    <div class="result-item" onclick="pickSearchResult(${i})">
+    <div class="result-item" role="button" tabindex="0" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g · C ${num(r.carbs)}g · F ${num(r.fat)}g (per 100g)</div>
     </div>`).join('');
@@ -3506,7 +3510,7 @@ function renderSearchResults(all, status) {
     ? '<div class="empty-state" style="padding:10px 0;">The food database is busy or offline. Showing your saved foods and common foods only.</div>'
     : status === 'partial' ? '<div style="font-size:12px;color:var(--muted);padding:6px 0;">One food database is busy, so some online results may be missing.</div>'
     : status === 'loading' ? (all.length ? '<div style="font-size:12px;color:var(--muted);padding:6px 0;">Searching online…</div>' : '<div class="spinner"></div>') : '';
-  const manual = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>';
+  const manual = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" role="button" tabindex="0" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>';
   el.innerHTML = status === 'busy' ? rows + note
     : all.length ? rows + note
     : status === 'loading' ? note
@@ -3707,11 +3711,11 @@ function renderRecipes() {
     const n = r.totalNutrition;
     return `<div class="recipe-card" onclick="showRecipeOptions(${i})">
       <div style="display:flex;justify-content:space-between;align-items:start;">
-        <div>
+        <div role="button" tabindex="0">
           <div class="recipe-name">${esc(r.name)}</div>
           <div class="recipe-meta">${Math.round(r.totalWeight)}g total · ${Math.round(n.kcal)} kcal · P ${r1(n.protein)}g · C ${r1(n.carbs)}g · F ${r1(n.fat)}g</div>
         </div>
-        <button class="btn-icon" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:12px;padding:4px 8px;">Edit</button>
+        <button class="btn-icon" aria-label="Edit ${esc(r.name)}" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:12px;padding:4px 8px;">Edit</button>
       </div>
     </div>`;
   }).join('');
@@ -4080,7 +4084,7 @@ function addRecipeIngredient(mode) {
     const foods = getCustomFoods();
     if (!foods.length) { toast('No saved foods yet'); return; }
     content.innerHTML = foods.map((f, i) => `
-      <div class="result-item" onclick="pickIngredientFood(${i}, 'saved')">
+      <div class="result-item" role="button" tabindex="0" onclick="pickIngredientFood(${i}, 'saved')">
         <div class="result-name">${esc(f.name)}</div>
         <div class="result-macros">${num(f.kcal)} kcal · P ${num(f.protein)}g per 100g</div>
       </div>`).join('');
@@ -4133,7 +4137,7 @@ async function doIngSearch() {
   window._ingFoods = all;
   const note = failed ? '<div class="empty-state" style="padding:10px 0;">The food database is busy or offline. Showing your saved foods and common foods only.</div>' : '';
   el.innerHTML = all.slice(0, 20).map((r, i) => `
-    <div class="result-item" onclick="pickIngredientFood(${i}, 'search')">
+    <div class="result-item" role="button" tabindex="0" onclick="pickIngredientFood(${i}, 'search')">
       <div class="result-name">${esc(r.name)}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g per 100g</div>
     </div>`).join('') + note;
@@ -5195,6 +5199,20 @@ document.addEventListener('keydown', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('kbd-nav'); }, true);
 ['mousedown', 'touchstart'].forEach(t => document.addEventListener(t, () => document.documentElement.classList.remove('kbd-nav'), { capture: true, passive: true }));
 function usingKeyboard() { return document.documentElement.classList.contains('kbd-nav'); }
+// Something chosen by a class (selected or active) is also said to be chosen
+function markPressed(sel, cls) { document.querySelectorAll(sel).forEach(o => o.setAttribute('aria-pressed', String(o.classList.contains(cls || 'selected')))); }
+// Tabs, meal pills, ranges, presets and theme buttons show their choice by a class; say it too, whenever it changes
+const PRESSED_GROUPS = [
+  ['.meal-pill, #view-log .tabs .tab, .hist-pill-toggle button, .if-preset-pill', 'active'],
+  ['button[onclick^="setTrendsRange"], [id^="theme-btn-"]', 'btn-primary'],
+];
+PRESSED_GROUPS.forEach(g => markPressed(g[0], g[1]));
+new MutationObserver(list => list.forEach(m => {
+  const g = m.target.matches && PRESSED_GROUPS.find(x => m.target.matches(x[0]));
+  if (!g) return;
+  const v = String(m.target.classList.contains(g[1]));
+  if (m.target.getAttribute('aria-pressed') !== v) m.target.setAttribute('aria-pressed', v);
+})).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
 
 // Rows and options that are not real buttons (role="button" tabindex="0") work with Enter and Space too.
 document.addEventListener('keydown', e => {
@@ -5618,7 +5636,7 @@ function renderFrequentFoods(filter) {
   const foods = getFrequentFoods().filter(f => !ql || String(f.name).toLowerCase().includes(ql));
   if (!foods.length) { el.innerHTML = ''; return; }
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
-    foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
+    foods.map((f,i) => `<div class="result-item" role="button" tabindex="0" onclick="pickFrequentFood(${i})">
       <div class="result-name">${esc(f.name)}</div>
       <div class="result-macros">${num(f.per100kcal != null ? f.per100kcal : (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein != null ? f.per100protein : (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
     </div>`).join('');
@@ -7021,6 +7039,7 @@ function obSelectDiet(el) {
   document.querySelectorAll('[data-diet]').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
   obDietType = el.dataset.diet;
+  markPressed('[data-diet]');
   obUpdateDietPreview();
 }
 
@@ -7076,6 +7095,7 @@ function openTDEEWizard() {
   obActivityMult = 1.2;
   obGoalAdj = -300;
   obDietType = 'standard';
+  markPressed('.activity-option, .goal-option');
   document.getElementById('onboarding-backdrop').classList.add('open');
   overlayOpened('wizard');
 }
@@ -7115,11 +7135,13 @@ function obSelectActivity(el) {
   document.querySelectorAll('.activity-option').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
   obActivityMult = parseFloat(el.dataset.mult);
+  markPressed('.activity-option');
 }
 
 function obSelectGoal(el) {
   document.querySelectorAll('.goal-option[data-adj]').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
+  markPressed('.goal-option[data-adj]');
   const customRow = document.getElementById('ob-custom-adj-row');
   if (el.dataset.adj === 'custom') {
     customRow.classList.add('visible');
@@ -7342,7 +7364,7 @@ function renderStatChips() {
   let ifChipHTML = '';
   if (ifSettings.enabled) {
     const { inWindow, timeLabel, subLabel } = getIFStatus();
-    ifChipHTML = `<div class="stat-chip" onclick="switchView('fasting', document.querySelector('nav button:last-child'))" style="cursor:pointer;">
+    ifChipHTML = `<div class="stat-chip" role="button" tabindex="0" onclick="switchView('fasting', document.querySelector('nav button:last-child'))" style="cursor:pointer;">
       <div class="stat-chip-val" style="color:${inWindow ? 'var(--protein)' : 'var(--danger)'}; font-size:12px;">${inWindow ? '🟢 Eating' : '🔴 Fasting'}</div>
       <div class="stat-chip-lbl">${timeLabel}</div>
     </div>`;
