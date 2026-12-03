@@ -1,8 +1,8 @@
 const CACHE_NAME = 'macro-tracker-2026-12-01.8';
 const APP_VERSION = '2026-12-01.8';
+// "/" and "/index.html" are the same page: it is downloaded and stored once, under "/"
 const STATIC_ASSETS = [
   '/',
-  '/index.html',
   '/manifest.json',
   '/icon-192.svg',
   '/icon-512.svg'
@@ -20,7 +20,8 @@ const APP_OPEN_WAIT_MS = 2500;
 
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
+    // "reload": never store a stale copy from the browser's own cache as the new version
+    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' }))))
   );
   self.skipWaiting(); // activate immediately; open pages offer "Tap to update" instead of reloading
 });
@@ -57,8 +58,8 @@ function fetchAndStore(e, cacheName, key) {
 // must not leave a blank screen). A late answer is still stored for next time. An error page is
 // never stored, and the stored copy is used instead of it.
 function appPage(e, url) {
-  const key = url.origin + url.pathname; // the same page whatever is after the "?"
-  const stored = () => caches.match(key, { ignoreSearch: true }).then(r => r || caches.match('/'));
+  const key = url.origin + '/'; // the same page for "/" and "/index.html", whatever is after the "?"
+  const stored = () => caches.match(key);
   const net = fetchAndStore(e, CACHE_NAME, key);
   const fresh = net.then(res => res.ok ? res : stored().then(r => r || res), () => stored().then(r => r || Response.error()));
   const timer = new Promise(r => setTimeout(r, APP_OPEN_WAIT_MS)).then(stored).then(r => r || fresh);
@@ -107,7 +108,8 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === self.location.origin;
 
   // Network-first (with a time limit) for the main HTML so updates are always picked up
-  if (sameOrigin && (url.pathname.endsWith('/') || url.pathname.endsWith('index.html'))) {
+  // ("Check for update" in Settings asks for a fresh copy with no-store: that goes straight out)
+  if (sameOrigin && (url.pathname === '/' || url.pathname === '/index.html') && e.request.cache !== 'no-store') {
     e.respondWith(appPage(e, url));
     return;
   }
