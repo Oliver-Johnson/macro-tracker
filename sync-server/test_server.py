@@ -115,7 +115,20 @@ class SyncServerTest(unittest.TestCase):
         self.put_state(rev, {"logs": [{"date": "d", "entries": [{"id": "a"}]}], "_sync": {}})
         res = self.client.post("/sync/food-log", json={"logs": []})
         self.assertEqual(res.status_code, 409)
+        # Not JSON: app versions before two-way sync show any JSON reply as "Synced to server"
+        self.assertEqual(res.mimetype, "text/plain")
+        self.assertIsNone(res.get_json(silent=True))
         self.assertEqual(len(self.get_state()["data"]["logs"]), 1)
+
+    def test_legacy_push_never_overwrites_a_damaged_file(self):
+        for damaged in ("{not json", "", "[]", "null"):
+            with open(server.FOOD_LOG_PATH, "w") as f:
+                f.write(damaged)
+            res = self.client.post("/sync/food-log", json={"logs": []})
+            self.assertEqual(res.status_code, 500)
+            self.assertEqual(res.mimetype, "text/plain")
+            with open(server.FOOD_LOG_PATH) as f:
+                self.assertEqual(f.read(), damaged)
 
     def test_legacy_push_waits_for_a_two_way_sync_in_progress(self):
         with open(server.FOOD_LOG_PATH, "w") as f:
