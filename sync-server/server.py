@@ -4,6 +4,7 @@ import argparse
 import functools
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -11,7 +12,7 @@ import sys
 import tempfile
 import threading
 from datetime import datetime, timedelta, timezone
-from flask import Flask, request, jsonify
+from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
@@ -53,7 +54,8 @@ def max_upload_bytes(value):
         mb = float(value) if value and value.strip() else DEFAULT_MAX_UPLOAD_MB
     except ValueError:
         mb = 0
-    if not mb > 0:
+    # Not a number, zero, negative, infinite, or under one byte: use the default.
+    if not (math.isfinite(mb) and int(mb * 1024 * 1024) >= 1):
         print(f"Ignoring SYNC_MAX_UPLOAD_MB={value!r}; using {DEFAULT_MAX_UPLOAD_MB} MB.", file=sys.stderr)
         mb = DEFAULT_MAX_UPLOAD_MB
     return int(mb * 1024 * 1024)
@@ -69,8 +71,15 @@ DEFAULT_DATA_DIR = "~/.claude/garmin-tools"
 
 
 def data_dir(value):
-    """Folder holding the data files: SYNC_DATA_DIR if set, else the long-standing default."""
-    return os.path.abspath(os.path.expanduser(value.strip() if value and value.strip() else DEFAULT_DATA_DIR))
+    """Folder holding the data files: SYNC_DATA_DIR if set, else the long-standing default.
+
+    The default is worked out exactly as before this setting existed, so an existing
+    installation finds its file. A relative SYNC_DATA_DIR is taken from the folder the
+    server is started in.
+    """
+    if value and value.strip():
+        return os.path.abspath(os.path.expanduser(value.strip()))
+    return os.path.expanduser(DEFAULT_DATA_DIR)
 
 
 GARMIN_DIR = data_dir(os.environ.get("SYNC_DATA_DIR"))
@@ -166,6 +175,17 @@ def save_backup(existing, now=None):
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
 
 
+def text_error(message, status):
+    """An error reply whose body is plain text, not JSON.
+
+    Macrolog's sync code up to and including the version live in December 2026 treats
+    any reply to an upload that is JSON (other than a 401) as "Synced to server", and
+    cached copies of it stay in use for a long time. A plain-text body makes those apps
+    report a failure instead. The 401 reply keeps its JSON shape, which they handle.
+    """
+    return Response(message.rstrip() + "\n", status=status, mimetype="text/plain")
+
+
 @app.before_request
 def only_this_computer_without_key():
     """Without a key (--no-auth), answer only requests addressed to this computer.
@@ -179,31 +199,31 @@ def only_this_computer_without_key():
     host = request.host.lower()
     name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
     if name not in LOOPBACK_NAMES:
-        return jsonify({"error": "Forbidden"}), 403
+        return text_error("Forbidden: without an API key the server only answers requests "
+                          "addressed to 127.0.0.1, localhost or [::1].", 403)
     return None
 
 
 @app.errorhandler(HTTPException)
-def json_http_error(e):
-    """Every error reply is JSON, including 404, 405 and 413."""
-    response = e.get_response()
+def text_http_error(e):
+    """Every error reply other than 401 is plain text (see text_error), including 404, 405 and 413."""
+    response = e.get_response()  # keeps headers such as Allow on a 405
     if e.code == 413:
         mb = round(app.config["MAX_CONTENT_LENGTH"] / (1024 * 1024), 2)
         mb = int(mb) if mb == int(mb) else mb
-        body = {"error": f"Upload too large: the limit is {mb} MB. "
-                         "Raise it with the SYNC_MAX_UPLOAD_MB setting on the server.",
-                "limit_bytes": app.config["MAX_CONTENT_LENGTH"]}
+        message = (f"Upload too large: the limit is {mb} MB. "
+                   "Raise it with the SYNC_MAX_UPLOAD_MB setting on the server.")
     else:
-        body = {"error": e.description or e.name}
-    response.set_data(json.dumps(body))
-    response.content_type = "application/json"
+        message = f"{e.name}: {e.description}" if e.description else e.name
+    response.set_data(message.rstrip() + "\n")
+    response.mimetype = "text/plain"
     return response
 
 
 @app.errorhandler(Exception)
-def json_server_error(e):
+def text_server_error(e):
     app.logger.exception("Unhandled error on %s %s", request.method, request.path)
-    return jsonify({"error": "Server error"}), 500
+    return text_error("Server error: nothing was saved. See the server's log for details.", 500)
 
 
 class DamagedFile(Exception):
@@ -229,8 +249,8 @@ def read_existing(path):
 
 @app.errorhandler(DamagedFile)
 def damaged_file(e):
-    return jsonify({"error": "The server's saved data file is damaged, so this upload was refused "
-                             "and the file was not changed. See the server log for which file to check."}), 500
+    return text_error("The server's saved data file is damaged, so it was not read or changed "
+                      "(an upload is refused). See the server log for which file to check.", 500)
 
 
 def require_auth(f):
@@ -247,15 +267,15 @@ def require_auth(f):
 def parse_json_body(expected_keys):
     """Parse the request body as JSON and validate its shape.
 
-    Returns (data, None) on success, or (None, (response, status)) on failure.
+    Returns (data, None) on success, or (None, plain-text error response) on failure.
     """
     if not request.is_json:
-        return None, (jsonify({"error": "Content-Type must be application/json"}), 415)
+        return None, text_error("Content-Type must be application/json", 415)
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
-        return None, (jsonify({"error": "Invalid JSON body"}), 400)
+        return None, text_error("Invalid JSON body", 400)
     if not any(k in data for k in expected_keys):
-        return None, (jsonify({"error": "Missing expected keys"}), 400)
+        return None, text_error("Missing expected keys", 400)
     return data, None
 
 

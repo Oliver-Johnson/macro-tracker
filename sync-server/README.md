@@ -59,13 +59,13 @@ Write requests must be sent as `Content-Type: application/json`; anything else g
 - `POST /sync/targets` and `GET /sync/targets` store and return the day's targets in `macro_targets.json`. The app applies them when their `date` is today.
 - `GET /health` returns `{"status": "ok"}`.
 
-The files live in `~/.claude/garmin-tools/` unless you set `SYNC_DATA_DIR` to another folder (for example when the server runs as a different user or in a container, where `~` is a different place; use a folder that is kept between runs). Move the two files there if you change it, or the server starts from an empty copy. Back this folder up if the data matters to you.
+The files live in `~/.claude/garmin-tools/` unless you set `SYNC_DATA_DIR` to another folder (for example when the server runs as a different user or in a container, where `~` is a different place; use a folder that is kept between runs). Move the two files there if you change it, or the server starts from an empty copy. A relative `SYNC_DATA_DIR` is taken from the folder you start the server in, so use a full path. Back this folder up if the data matters to you.
 
-If the saved `food_log_export.json` is damaged (it will not parse), the server refuses uploads with an error and leaves the file alone; the server's log says which file to look at. Fix or replace it (see below), then sync again.
+If the saved `food_log_export.json` is damaged (it will not parse), the server refuses uploads with an error (and answers downloads with one) and leaves the file alone; starting or restarting the server does not touch it either; the server's log says which file to look at. Fix or replace it (see below), then sync again.
 
 ## Uploads that are too large
 
-Uploads up to 32 MB are accepted. A bigger one is refused with a JSON error that says it was too large and what the limit is. To change the limit, set `SYNC_MAX_UPLOAD_MB` (megabytes), for example `SYNC_MAX_UPLOAD_MB=64`.
+Uploads up to 32 MB are accepted. A bigger one is refused, before it is read, with an error that says it was too large and what the limit is; nothing is saved. To change the limit, set `SYNC_MAX_UPLOAD_MB` (megabytes), for example `SYNC_MAX_UPLOAD_MB=64`.
 
 ## Backups and restoring one
 
@@ -99,7 +99,11 @@ Restart=on-failure
 WantedBy=multi-user.target
 ```
 
-Every error reply from the server (including 404, 405, 413 and 500) is JSON of the form `{"error": "..."}`.
+## Error replies
+
+A wrong or missing key gets a 401 with the JSON body `{"error": "Unauthorized"}`. Every other error (400, 403, 404, 405, 413, 415 and 500, including a damaged data file, a full disk or a backup that could not be written) has a short plain-text body saying what happened, and nothing is saved. They are plain text on purpose: Macrolog versions up to December 2026, which stay cached on phones for a long time, show "Synced to server" for any reply to an upload that is JSON other than a 401, but treat a reply that is not JSON as a failed sync.
+
+If the backup copy cannot be written (for example the disk is full), the upload is refused and the current file is left as it was.
 
 ## Exposing via tunnel (optional)
 

@@ -17,6 +17,22 @@ KEY = "test-key-for-unit-tests"
 GOOD = {"Authorization": "Bearer " + KEY}
 
 
+def live_app_says(r):
+    """What syncFoodLog in the app live in December 2026 shows for this reply to an upload.
+
+    Its check: a 401 is "wrong API key"; otherwise it calls r.json() and shows
+    "Synced to server" for any truthy result; a body that does not parse goes to
+    its catch, which shows "Sync failed — server offline?".
+    """
+    if r.status_code == 401:
+        return "wrong key"
+    try:
+        body = json.loads(r.get_data(as_text=True))
+    except ValueError:
+        return "failed"
+    return "synced" if body else "nothing"
+
+
 class ServerTestCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -184,6 +200,41 @@ class BackupTests(ServerTestCase):
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
         self.assertEqual(self.client.get("/sync/food-log", headers=GOOD).get_json()["logs"][0]["entries"][0]["kcal"], 2)
 
+    def test_failed_backup_stops_the_write(self):
+        self.client.post("/sync/food-log", json=day_log(entry("a", kcal=1)), headers=GOOD)
+        real = server.save_backup
+
+        def disk_full(existing, now=None):
+            raise OSError(28, "No space left on device")
+        server.save_backup = disk_full
+        try:
+            with self.assertLogs(server.app.logger, "ERROR"):
+                r = self.client.post("/sync/food-log", json=day_log(entry("a", kcal=2)), headers=GOOD)
+        finally:
+            server.save_backup = real
+        self.assertEqual(r.status_code, 500)
+        self.assertEqual(live_app_says(r), "failed")
+        self.assertEqual(self.client.get("/sync/food-log", headers=GOOD).get_json()["logs"][0]["entries"][0]["kcal"], 1)
+
+    def test_write_that_fails_half_way_leaves_the_old_file(self):
+        self.client.post("/sync/food-log", json=day_log(entry("a", kcal=1)), headers=GOOD)
+        real = os.replace
+
+        def crash(src, dst):
+            if dst == server.FOOD_LOG_PATH:
+                raise OSError(5, "I/O error")
+            return real(src, dst)
+        server.os.replace = crash
+        try:
+            with self.assertLogs(server.app.logger, "ERROR"):
+                r = self.client.post("/sync/food-log", json=day_log(entry("a", kcal=2)), headers=GOOD)
+        finally:
+            server.os.replace = real
+        self.assertEqual(r.status_code, 500)
+        self.assertEqual(sorted(os.listdir(server.GARMIN_DIR)), ["backups", "food_log_export.json"])
+        self.assertEqual(self.client.get("/sync/food-log", headers=GOOD).get_json()["logs"][0]["entries"][0]["kcal"], 1)
+        self.assertEqual(len(self.backups()), 1)
+
     def test_unchanged_upload_makes_no_backup(self):
         for _ in range(3):
             self.client.post("/sync/food-log", json=day_log(entry("a", kcal=1)), headers=GOOD)
@@ -250,18 +301,21 @@ class UploadLimitTests(ServerTestCase):
         self.assertEqual(server.MAX_BODY_BYTES, 32 * 1024 * 1024)
         self.assertEqual(server.max_upload_bytes(None), 32 * 1024 * 1024)
         self.assertEqual(server.max_upload_bytes("64"), 64 * 1024 * 1024)
-        self.assertEqual(server.max_upload_bytes("nonsense"), 32 * 1024 * 1024)
+        for silly in ("nonsense", "", " ", "0", "-5", "nan", "inf", "1e309", "0.0000001"):
+            self.assertEqual(server.max_upload_bytes(silly), 32 * 1024 * 1024, silly)
+        self.assertEqual(server.max_upload_bytes("0.5"), 512 * 1024)
 
     def test_6_mb_upload_now_accepted(self):
         self.assertEqual(self.client.post("/sync/food-log", json=self.big(6), headers=GOOD).status_code, 200)
 
-    def test_too_large_upload_refused_with_json_and_limit(self):
+    def test_too_large_upload_refused_with_plain_text_and_limit(self):
         server.app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
         r = self.client.post("/sync/food-log", json=self.big(2), headers=GOOD)
         self.assertEqual(r.status_code, 413)
-        self.assertTrue(r.is_json)
-        self.assertIn("too large", r.get_json()["error"])
-        self.assertIn("1 MB", r.get_json()["error"])
+        self.assertEqual(r.mimetype, "text/plain")
+        self.assertIn("too large", r.get_data(as_text=True))
+        self.assertIn("1 MB", r.get_data(as_text=True))
+        self.assertEqual(live_app_says(r), "failed")
         self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
 
     def test_same_upload_accepted_when_limit_raised(self):
@@ -283,29 +337,33 @@ class DamagedFileTests(ServerTestCase):
             with self.assertLogs(server.app.logger, "ERROR") as logs:
                 r = self.client.post("/sync/food-log", json=day_log(entry("a")), headers=GOOD)
             self.assertEqual(r.status_code, 500, text)
-            self.assertTrue(r.is_json)
-            self.assertIn("damaged", r.get_json()["error"])
+            self.assertEqual(r.mimetype, "text/plain")
+            self.assertIn("damaged", r.get_data(as_text=True))
+            self.assertEqual(live_app_says(r), "failed")
             self.assertIn(server.FOOD_LOG_PATH, logs.output[0])
             with open(server.FOOD_LOG_PATH) as f:
                 self.assertEqual(f.read(), text)
             self.assertFalse(os.path.isdir(os.path.join(server.GARMIN_DIR, "backups")))
 
-    def test_reading_a_damaged_file_gives_json_error(self):
+    def test_reading_a_damaged_file_says_so(self):
         self.damage("{broken")
         with self.assertLogs(server.app.logger, "ERROR"):
             r = self.client.get("/sync/food-log", headers=GOOD)
         self.assertEqual(r.status_code, 500)
-        self.assertTrue(r.is_json)
+        self.assertIn("damaged", r.get_data(as_text=True))
+        self.assertEqual(self.client.post("/sync/targets", json={"kcal": 1}, headers=GOOD).status_code, 200)
+        with open(server.FOOD_LOG_PATH) as f:
+            self.assertEqual(f.read(), "{broken")
 
 
-class JsonErrorTests(ServerTestCase):
-    def test_404_405_and_500_are_json(self):
+class ErrorReplyTests(ServerTestCase):
+    def test_404_405_and_500_are_plain_text(self):
         r = self.client.get("/nope", headers=GOOD)
         self.assertEqual(r.status_code, 404)
-        self.assertTrue(r.is_json)
+        self.assertEqual(r.mimetype, "text/plain")
         r = self.client.delete("/sync/food-log", headers=GOOD)
         self.assertEqual(r.status_code, 405)
-        self.assertTrue(r.is_json)
+        self.assertEqual(r.mimetype, "text/plain")
         self.assertIn("POST", r.headers.get("Allow", ""))
         with open(os.path.join(self.tmp, "afile"), "w") as f:
             f.write("x")
@@ -315,8 +373,37 @@ class JsonErrorTests(ServerTestCase):
         with self.assertLogs(server.app.logger, "ERROR"):
             r = self.client.post("/sync/targets", json={"kcal": 1}, headers=GOOD)
         self.assertEqual(r.status_code, 500)
-        self.assertTrue(r.is_json)
-        self.assertEqual(r.get_json(), {"error": "Server error"})
+        self.assertEqual(r.mimetype, "text/plain")
+        self.assertIn("Server error", r.get_data(as_text=True))
+
+    def test_live_app_reports_every_refused_upload_as_a_failure(self):
+        # Before this, refusals were JSON, and the live app showed "Synced to server" for them.
+        body = json.dumps(day_log(entry("a")))
+        refusals = {
+            415: self.client.post("/sync/food-log", data=body, content_type="text/plain", headers=GOOD),
+            400: self.client.post("/sync/food-log", data="{nope", content_type="application/json", headers=GOOD),
+        }
+        self.assertEqual(self.client.post("/sync/food-log", json={"other": 1}, headers=GOOD).status_code, 400)
+        saved = server.app.config["MAX_CONTENT_LENGTH"]
+        server.app.config["MAX_CONTENT_LENGTH"] = 10
+        try:
+            refusals[413] = self.client.post("/sync/food-log", data=body, content_type="application/json", headers=GOOD)
+        finally:
+            server.app.config["MAX_CONTENT_LENGTH"] = saved
+        server.SYNC_API_KEY = ""
+        refusals[403] = self.client.post("/sync/food-log", data=body, content_type="application/json",
+                                         headers={"Host": "evil.example"})
+        server.SYNC_API_KEY = KEY
+        for status, r in refusals.items():
+            self.assertEqual(r.status_code, status)
+            self.assertEqual(live_app_says(r), "failed", status)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+        # 401 keeps the exact shape the app already handles, and a real save still reads as one.
+        r = self.client.post("/sync/food-log", data=body, content_type="application/json")
+        self.assertEqual((r.status_code, r.get_json()), (401, {"error": "Unauthorized"}))
+        r = self.client.post("/sync/food-log", data=body, content_type="application/json", headers=GOOD)
+        self.assertEqual((r.status_code, r.get_json()), (200, {"status": "saved"}))
+        self.assertEqual(live_app_says(r), "synced")
 
     def test_error_replies_still_carry_cors_headers(self):
         r = self.client.get("/nope", headers=dict(GOOD, Origin="https://macroslog.co.uk"))
@@ -338,6 +425,15 @@ class DataPathTests(unittest.TestCase):
         folder = os.path.join(home, ".claude", "garmin-tools")
         self.assertEqual(self.path_in_new_process(HOME=home),
                          [folder, os.path.join(folder, "food_log_export.json"), os.path.join(folder, "macro_targets.json")])
+
+    def test_default_path_is_worked_out_exactly_as_before(self):
+        # Before SYNC_DATA_DIR existed the folder was os.path.expanduser("~/.claude/garmin-tools").
+        for home in ("/srv/x/./home/", "/srv/x/../y"):
+            got = self.path_in_new_process(HOME=home)[0]
+            self.assertEqual(got, os.path.join(home.rstrip("/"), ".claude/garmin-tools"), home)
+
+    def test_relative_data_dir_is_taken_from_the_start_folder(self):
+        self.assertEqual(self.path_in_new_process(SYNC_DATA_DIR="rel")[0], os.path.join(HERE, "rel"))
 
     def test_data_dir_can_be_set(self):
         folder = os.path.join(tempfile.mkdtemp(), "elsewhere")
