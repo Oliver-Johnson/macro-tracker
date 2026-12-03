@@ -2386,3 +2386,51 @@ test.describe('phone fields', () => {
     expect(await page.locator('meta[name=viewport]').getAttribute('content')).not.toMatch(/maximum-scale|user-scalable/);
   });
 });
+
+test.describe('phone safe areas', () => {
+  // Chromium has no notch, so the page's inset variables stand in for one.
+  test('content keeps clear of the notch and side insets, and nothing moves without them', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedReturningUser(page);
+    await page.goto('/');
+    const measure = () => page.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      document.getElementById('weight-modal').classList.add('open');
+      const m = { title: r('#today-date-label'), nav: r('nav button'), navLast: r('nav button:last-child'), view: r('#view-today .section-header'),
+        sheetTitle: r('#weight-modal .modal-title'), sheetBtn: r('#weight-modal .btn-primary') };
+      document.getElementById('weight-modal').classList.remove('open');
+      document.getElementById('view-history').classList.add('open');
+      m.hist = r('.history-header .history-back');
+      document.getElementById('view-history').classList.remove('open');
+      const o = {};
+      for (const k in m) o[k] = { left: Math.round(m[k].left), top: Math.round(m[k].top), right: Math.round(m[k].right) };
+      return o;
+    });
+    const setInsets = (t, l, r) => page.evaluate(([t, l, r]) => {
+      const s = document.documentElement.style;
+      s.setProperty('--safe-top', t + 'px'); s.setProperty('--safe-left', l + 'px'); s.setProperty('--safe-right', r + 'px');
+    }, [t, l, r]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const plain = await measure();
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('app')).padding)).toBe('0px');
+    await setInsets(47, 0, 0);
+    const notch = await measure();
+    expect(notch.title.top, 'Today title starts below the status bar').toBeGreaterThanOrEqual(47);
+    expect(notch.title.top - plain.title.top).toBe(47);
+    expect(notch.hist.top, 'History back button starts below the status bar').toBeGreaterThanOrEqual(47);
+
+    await setInsets(0, 0, 0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const plainSide = await measure();
+    await setInsets(0, 59, 59);
+    const side = await measure();
+    for (const k of ['title', 'nav', 'sheetTitle', 'hist']) expect(side[k].left, `${k} is clear of the left inset`).toBeGreaterThanOrEqual(59);
+    expect(side.navLast.right, 'nav is clear of the right inset').toBeLessThanOrEqual(844 - 59);
+    expect(side.sheetBtn.right, 'sheet button is clear of the right inset').toBeLessThanOrEqual(844 - 59);
+    await setInsets(0, 0, 0);
+    const back = await measure();
+    expect(back).toEqual(plainSide);
+    expect(back.nav.left).toBe(0);
+  });
+});
