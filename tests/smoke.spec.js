@@ -2434,3 +2434,42 @@ test.describe('phone safe areas', () => {
     expect(back.nav.left).toBe(0);
   });
 });
+
+test.describe('phone tap targets', () => {
+  test('Edit and Delete on a logged food, an exercise and a weigh-in are 44px with a clear gap, in rows no taller than before', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    const f = (name, extra) => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, ...extra });
+    await seedWith(page, {
+      mt_logs: [{ date: today, entries: [f('Apple'), f('A very long name that has to be shortened because it is far wider than the screen allows', { weight: 150 })] }],
+      mt_exercise_log: [{ id: 'one', date: today, name: 'Run', duration_min: 10, kcal_burned: 100 }],
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }],
+    });
+    await page.goto('/');
+    const sizes = async sel => page.locator(sel).evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), l: r.left, r: r.right }; }));
+    for (const title of ['Edit', 'Delete']) {
+      for (const b of await sizes(`#food-log-list .log-entry [title="${title}"]`)) {
+        expect(b.w, `${title} width`).toBeGreaterThanOrEqual(44);
+        expect(b.h, `${title} height`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    const pair = await page.locator('#food-log-list .log-entry').first().evaluate(row => {
+      const e = row.querySelector('[title=Edit]').getBoundingClientRect(), d = row.querySelector('[title=Delete]').getBoundingClientRect();
+      return { gap: d.left - e.right, row: row.getBoundingClientRect().height };
+    });
+    expect(pair.gap, 'gap between Edit and Delete').toBeGreaterThanOrEqual(8);
+    expect(pair.row, 'row height (was about 56)').toBeLessThanOrEqual(60);
+    // the name still shows its start and the weight is kept on screen (see MOB-15)
+    await expectNoHorizontalOverflow(page);
+    // exercise delete
+    const ex = await sizes('#exercise-list [title=Delete], .exercise-entry [title=Delete]');
+    expect(ex.length).toBeGreaterThan(0);
+    for (const b of ex) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+    // weigh-in delete
+    await page.evaluate(() => openWeightHistory());
+    const wd = await sizes('#weight-history-list [title=Delete]');
+    expect(wd.length).toBe(2);
+    for (const b of wd) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+    const rowH = await page.locator('#weight-history-list > div').first().evaluate(e => e.getBoundingClientRect().height);
+    expect(rowH, 'weigh-in row height (was about 40)').toBeLessThanOrEqual(44);
+  });
+});
