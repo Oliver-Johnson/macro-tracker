@@ -3882,3 +3882,40 @@ test.describe('speed: what is shown is always what is stored', () => {
     await expect(page.locator('#trends-table tbody tr')).toHaveCount(3);
   });
 });
+
+test.describe('speed: storage meter', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  test('Settings says how much room the saved data takes, calmly, and stores nothing', async ({ page }) => {
+    // A year of logging at about 3,500 characters a day
+    await seedWith(page, {});
+    await page.addInitScript(() => {
+      if (localStorage.getItem('mt_logs')) return;
+      const days = [];
+      for (let i = 364; i >= 0; i--) {
+        const d = new Date(2026, 11, 1 - i);
+        const date = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        days.push({ date, entries: [{ id: 'e' + i, name: 'x'.repeat(3400), meal: 'Lunch', kcal: 1, protein: 0, carbs: 0, fat: 0, fibre: 0 }] });
+      }
+      localStorage.setItem('mt_logs', JSON.stringify(days));
+    });
+    await page.goto('/');
+    const before = await allStorage(page);
+    await openDataSection(page);
+    const line = page.locator('#storage-used-line');
+    const used = await page.evaluate(() => { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + localStorage.getItem(k).length; } return n; });
+    await expect(line).toHaveText(`Macrolog's saved data uses ${(used / 1048576).toFixed(1)} MB of the roughly 5 MB a browser lets a website keep (${Math.round(used / 5242880 * 100)}%). At the rate you've been logging, there's room for about 3 more years.`);
+    expect(await allStorage(page)).toEqual(before);
+    // The wording at other sizes
+    const say = (...a) => page.evaluate(a => storageMeterText(...a), a);
+    expect(await say(2000, null, '2026-12-01', false)).toBe('Macrolog\'s saved data uses less than 0.1 MB of the roughly 5 MB a browser lets a website keep (under 1%). Plenty of room left.');
+    expect(await say(10000, '2026-10-01', '2026-12-01', false)).toContain('room for well over 20 more years.');
+    expect(await say(3000000, '2025-06-01', '2026-12-01', false)).toContain('(57%). At the rate you\'ve been logging, there\'s room for about another year. Exporting a backup now and then keeps your history safe.');
+    expect(await say(4300000, '2023-12-01', '2026-12-01', false)).toContain('(82%). Space is running low: export a backup now');
+    expect(await say(2000, null, '2026-12-01', true)).toContain('This device is also low on free space');
+  });
+});
