@@ -724,7 +724,7 @@
       <div style="flex:1;"></div>
       <div style="display:flex; align-items:center; gap:6px; background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:6px 10px; cursor:text;" onclick="document.getElementById('weight-today-input').focus()">
         <span style="font-size:11px; color:var(--muted); white-space:nowrap;">Body weight</span>
-        <input type="number" id="weight-today-input" placeholder="—" min="20" max="300" step="0.1"
+        <input type="number" inputmode="decimal" enterkeyhint="done" id="weight-today-input" placeholder="—" min="20" max="300" step="0.1"
           style="width:54px; background:transparent; border:none; color:var(--text); padding:0; font-size:15px; font-weight:700; outline:none; text-align:right;"
           onchange="logWeightToday(this.value)">
         <span style="font-size:12px; color:var(--muted); font-weight:600;">kg</span>
@@ -759,7 +759,7 @@
         <button class="water-btn" onclick="toggleWaterCustom()" style="color:var(--muted);flex:0 0 auto;padding:7px 10px;">+ml</button>
       </div>
       <div class="water-custom-row" id="water-custom-row">
-        <input type="number" id="water-custom-input" placeholder="ml" min="1" max="2000" style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:14px;outline:none;" onkeydown="if(event.key==='Enter')addWaterCustom()">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="water-custom-input" placeholder="ml" min="1" max="2000" style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:14px;outline:none;" onkeydown="if(event.key==='Enter')addWaterCustom()">
         <button class="btn btn-primary btn-sm" onclick="addWaterCustom()">Add</button>
       </div>
     </div>
@@ -875,19 +875,19 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="manual-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="manual-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="manual-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -897,32 +897,32 @@
         <div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Dietary Fibre (g)</label>
-          <input type="number" id="manual-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sugars (g)</label>
-          <input type="number" id="manual-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Saturated Fat (g)</label>
-          <input type="number" id="manual-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
       <div style="display:flex; gap:8px; margin-top:16px; margin-bottom: 12px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="logManualFood()">Log Only</button>
+        <button class="btn btn-secondary" style="flex:1;" data-enter onclick="logManualFood()">Log Only</button>
         <button class="btn btn-primary" style="flex:1;" onclick="saveAndLogManual()">Save to DB &amp; Log</button>
       </div>
     </div>
@@ -937,19 +937,19 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="qa-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="qa-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="qa-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -959,27 +959,27 @@
         <div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Dietary Fibre (g)</label>
-          <input type="number" id="qa-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sugars (g)</label>
-          <input type="number" id="qa-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Saturated Fat (g)</label>
-          <input type="number" id="qa-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
@@ -989,7 +989,7 @@
         <button class="meal-pill" onclick="selectQAMeal('Dinner',this)">Dinner</button>
         <button class="meal-pill" onclick="selectQAMeal('Snacks',this)">Snacks</button>
       </div>
-      <button class="btn btn-primary" onclick="confirmQuickAdd()">Add to Log</button>
+      <button class="btn btn-primary" data-enter onclick="confirmQuickAdd()">Add to Log</button>
     </div>
 
     <!-- AI Describe -->
@@ -1010,27 +1010,27 @@
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;color:var(--muted);">Est. weight (g)</label>
-            <input type="number" id="ai-res-weight" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-weight" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Calories (kcal)</label>
-            <input type="number" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="numeric" enterkeyhint="done" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Protein (g)</label>
-            <input type="number" id="ai-res-protein" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-protein" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Carbs (g)</label>
-            <input type="number" id="ai-res-carbs" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-carbs" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Fat (g)</label>
-            <input type="number" id="ai-res-fat" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-fat" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;color:var(--muted);">Fibre (g)</label>
-            <input type="number" id="ai-res-fibre" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-fibre" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
         </div>
         <div id="ai-assumptions" style="font-size:12px;color:var(--muted);margin-top:10px;padding:8px 10px;background:var(--bg2);border-radius:8px;border:1px solid var(--border);"></div>
@@ -1055,35 +1055,35 @@
       <div class="card-title">Daily Targets</div>
       <div class="field">
         <label>Calories (kcal)</label>
-        <input type="number" id="set-kcal" placeholder="2500">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="set-kcal" placeholder="2500">
       </div>
       <div class="field-row">
         <div class="field">
           <label>Protein (g)</label>
-          <input type="number" id="set-protein" placeholder="60" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-protein" placeholder="60" oninput="recalcKcal()">
         </div>
         <div class="field">
           <label>Carbs (g)</label>
-          <input type="number" id="set-carbs" placeholder="310" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-carbs" placeholder="310" oninput="recalcKcal()">
         </div>
       </div>
       <div class="field-row">
         <div class="field">
           <label>Fat (g)</label>
-          <input type="number" id="set-fat" placeholder="85" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-fat" placeholder="85" oninput="recalcKcal()">
         </div>
         <div class="field">
           <label>Fibre (g)</label>
-          <input type="number" id="set-fibre" placeholder="30">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-fibre" placeholder="30">
         </div>
       </div>
       <div class="setting-row">
         <label for="set-sugar-limit">Sugar limit (g/day)</label>
-        <input type="number" id="set-sugar-limit" placeholder="60" min="0">
+        <input type="number" inputmode="decimal" enterkeyhint="done" id="set-sugar-limit" placeholder="60" min="0">
       </div>
       <div class="field" style="max-width:50%;">
         <label>Water target (ml)</label>
-        <input type="number" id="set-water" placeholder="2000" min="500" max="5000" step="250">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="set-water" placeholder="2000" min="500" max="5000" step="250">
       </div>
       <button class="btn btn-primary" onclick="saveSettings()">Save Targets</button>
       <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
@@ -1395,7 +1395,7 @@
         <div class="field-row">
           <div class="field">
             <label>Fast hours</label>
-            <input type="number" id="if-custom-hours" min="1" max="23" placeholder="16" oninput="ifCustomChanged()">
+            <input type="number" inputmode="numeric" enterkeyhint="done" id="if-custom-hours" min="1" max="23" placeholder="16" oninput="ifCustomChanged()">
           </div>
         </div>
       </div>
@@ -1534,9 +1534,9 @@
           <button id="ob-sex-female" class="btn btn-secondary" style="flex:1;" onclick="obSetSex('female')">Female</button>
         </div>
       </div>
-      <div class="field"><label>Weight (kg)</label><input type="number" id="ob-weight" placeholder="e.g. 80" min="30" max="300" step="0.1"></div>
-      <div class="field"><label>Height (cm)</label><input type="number" id="ob-height" placeholder="e.g. 178" min="100" max="250" step="1"></div>
-      <div class="field"><label>Age</label><input type="number" id="ob-age" placeholder="e.g. 25" min="10" max="100" step="1"></div>
+      <div class="field"><label>Weight (kg)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ob-weight" placeholder="e.g. 80" min="30" max="300" step="0.1"></div>
+      <div class="field"><label>Height (cm)</label><input type="number" inputmode="numeric" enterkeyhint="done" id="ob-height" placeholder="e.g. 178" min="100" max="250" step="1"></div>
+      <div class="field"><label>Age</label><input type="number" inputmode="numeric" enterkeyhint="done" id="ob-age" placeholder="e.g. 25" min="10" max="100" step="1"></div>
       <button class="btn btn-primary" style="margin-top:8px;" onclick="obNext(1)">Next</button>
     </div>
 
@@ -1693,7 +1693,7 @@
     </div>
     <div class="field">
       <label>Weight (grams)</label>
-      <input type="number" id="weight-input" placeholder="100" min="1">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="weight-input" placeholder="100" min="1">
     </div>
     <div style="margin-bottom:12px;">
       <button type="button" onclick="togglePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
@@ -1703,16 +1703,16 @@
         <div class="field-row" style="margin-bottom:0;">
           <div class="field" style="margin-bottom:0;">
             <label>Empty pan (g)</label>
-            <input type="number" id="pan-empty" placeholder="0" min="0" oninput="calcPanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="pan-empty" placeholder="0" min="0" oninput="calcPanWeight()">
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Pan + food (g)</label>
-            <input type="number" id="pan-full" placeholder="0" min="0" oninput="calcPanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="pan-full" placeholder="0" min="0" oninput="calcPanWeight()">
           </div>
         </div>
       </div>
     </div>
-    <button class="btn btn-primary" onclick="confirmLogFood()">Add to Log</button>
+    <button class="btn btn-primary" data-enter onclick="confirmLogFood()">Add to Log</button>
   </div>
 </div>
 
@@ -1729,14 +1729,14 @@
       <button class="meal-pill" onclick="selectEditMeal('Snacks',this)">Snacks</button>
     </div>
     <div class="field"><label>Name</label><input type="text" id="edit-name"></div>
-    <div class="field"><label>Weight (g)</label><input type="number" id="edit-weight" min="1" oninput="rescaleEditEntry()"></div>
+    <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-weight" min="1" oninput="rescaleEditEntry()"></div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-      <div class="field" style="margin-bottom:0;"><label>Calories</label><input type="number" id="edit-kcal" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Protein (g)</label><input type="number" id="edit-protein" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Carbs (g)</label><input type="number" id="edit-carbs" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Fat (g)</label><input type="number" id="edit-fat" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Calories</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-kcal" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Protein (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-protein" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Carbs (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-carbs" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Fat (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-fat" min="0" step="0.1"></div>
     </div>
-    <button class="btn btn-primary" onclick="confirmEditEntry()">Update</button>
+    <button class="btn btn-primary" data-enter onclick="confirmEditEntry()">Update</button>
     <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Save to My Foods</button>
   </div>
 </div>
@@ -1760,9 +1760,9 @@
     </div>
     <div class="field">
       <label>Or custom weight (grams)</label>
-      <input type="number" id="recipe-weight-input" placeholder="" min="1" oninput="clearPortionActive()">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-weight-input" placeholder="" min="1" oninput="clearPortionActive()">
     </div>
-    <button class="btn btn-primary" onclick="confirmLogRecipe()">Add to Log</button>
+    <button class="btn btn-primary" data-enter onclick="confirmLogRecipe()">Add to Log</button>
   </div>
 </div>
 
@@ -1785,11 +1785,11 @@
     </div>
     <div class="field">
       <label>Total cooked weight (grams)</label>
-      <input type="number" id="recipe-total-weight" placeholder="e.g. 800" min="0" oninput="saveRecipeDraft()">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-total-weight" placeholder="e.g. 800" min="0" oninput="saveRecipeDraft()">
     </div>
     <div class="field">
       <label>Servings (optional)</label>
-      <input type="number" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
+      <input type="number" inputmode="numeric" enterkeyhint="done" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
     </div>
     <div style="margin-bottom:12px;">
       <button type="button" onclick="toggleRecipePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
@@ -1799,11 +1799,11 @@
         <div class="field-row" style="margin-bottom:0;">
           <div class="field" style="margin-bottom:0;">
             <label>Empty pan (g)</label>
-            <input type="number" id="recipe-pan-empty" placeholder="0" min="0" oninput="calcRecipePanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-pan-empty" placeholder="0" min="0" oninput="calcRecipePanWeight()">
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Pan + food (g)</label>
-            <input type="number" id="recipe-pan-full" placeholder="0" min="0" oninput="calcRecipePanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-pan-full" placeholder="0" min="0" oninput="calcRecipePanWeight()">
           </div>
         </div>
       </div>
@@ -1846,21 +1846,21 @@
     <div class="modal-title">Edit Targets</div>
     <div class="field">
       <label class="field-label">Protein (g)</label>
-      <input type="number" id="tgt-protein" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-protein" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Carbs (g)</label>
-      <input type="number" id="tgt-carbs" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-carbs" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Fat (g)</label>
-      <input type="number" id="tgt-fat" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-fat" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Calories (kcal)</label>
-      <input type="number" id="tgt-kcal" class="field-input" min="0">
+      <input type="number" inputmode="numeric" enterkeyhint="done" id="tgt-kcal" class="field-input" min="0">
     </div>
-    <button class="btn btn-primary" onclick="saveEditTargets()">Save</button>
+    <button class="btn btn-primary" data-enter onclick="saveEditTargets()">Save</button>
   </div>
 </div>
 
@@ -1876,14 +1876,14 @@
     <div class="field-row">
       <div class="field">
         <label>Duration (min)</label>
-        <input type="number" id="ex-duration" placeholder="30" min="1" max="600">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="ex-duration" placeholder="30" min="1" max="600">
       </div>
       <div class="field">
         <label>Calories burned</label>
-        <input type="number" id="ex-kcal" placeholder="250" min="0" max="5000">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="ex-kcal" placeholder="250" min="0" max="5000">
       </div>
     </div>
-    <button class="btn btn-primary" onclick="confirmAddExercise()">Add Exercise</button>
+    <button class="btn btn-primary" data-enter onclick="confirmAddExercise()">Add Exercise</button>
   </div>
 </div>
 
@@ -3833,7 +3833,7 @@ function renderRecipeIngredients() {
   el.innerHTML = editingRecipeIngredients.map((ing, i) => `
     <div class="ingredient-row">
       <div style="flex:1;">
-        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
+        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" inputmode="numeric" enterkeyhint="done" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
       <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
@@ -4042,13 +4042,13 @@ function addRecipeIngredient(mode) {
     content.innerHTML = `
       <div class="field"><label>Name</label><input type="text" id="ing-name" placeholder="Ingredient name"></div>
       <div class="field-row-4">
-        <div class="field"><label>Kcal/100g</label><input type="number" id="ing-kcal" placeholder="0" min="0"></div>
-        <div class="field"><label>Protein</label><input type="number" id="ing-prot" placeholder="0" min="0"></div>
-        <div class="field"><label>Carbs</label><input type="number" id="ing-carb" placeholder="0" min="0"></div>
-        <div class="field"><label>Fat</label><input type="number" id="ing-fat" placeholder="0" min="0"></div>
+        <div class="field"><label>Kcal/100g</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-kcal" placeholder="0" min="0"></div>
+        <div class="field"><label>Protein</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-prot" placeholder="0" min="0"></div>
+        <div class="field"><label>Carbs</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-carb" placeholder="0" min="0"></div>
+        <div class="field"><label>Fat</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-fat" placeholder="0" min="0"></div>
       </div>
-      <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight" placeholder="100" min="0"></div>
-      <button class="btn btn-primary" onclick="addManualIngredient()">Add</button>`;
+      <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight" placeholder="100" min="0"></div>
+      <button class="btn btn-primary" data-enter onclick="addManualIngredient()">Add</button>`;
     openModal('ingredient-modal');
     return;
   }
@@ -4101,8 +4101,8 @@ function showIngredientWeight(food) {
   content.innerHTML = `
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;">${esc(food.name)}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
-    <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight-final" value="100" min="1"></div>
-    <button class="btn btn-primary" onclick="confirmIngredient()">Add to Recipe</button>`;
+    <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight-final" value="100" min="1"></div>
+    <button class="btn btn-primary" data-enter onclick="confirmIngredient()">Add to Recipe</button>`;
 }
 
 function confirmIngredient() {
@@ -5112,6 +5112,25 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   if (t && (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && /^(date|time|datetime-local|month|week)$/.test(t.type)))) return;
   closeTopOverlay();
+});
+
+// Enter / Go / Done in a sheet's field does what its main button does, by
+// clicking that button, so every check on the button still runs. Fields that
+// handle Enter themselves (the search boxes) and the recipe builder are left alone.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.repeat || e.isComposing || e.defaultPrevented) return;
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('input') || t.hasAttribute('onkeydown')) return;
+  if (/^(checkbox|radio|button|submit|file|range)$/.test(t.type) || /pan-/.test(t.id)) return;
+  const scope = t.closest('.modal, #log-manual, #log-quickadd');
+  const btn = scope && scope.querySelector('[data-enter]');
+  if (!btn) return;
+  e.preventDefault();
+  if (btn.disabled || btn.offsetParent === null) return;
+  // One press, one action: ignore a second Enter while the first is still being handled
+  if (Date.now() - (btn._enterAt || 0) < 400) return;
+  btn._enterAt = Date.now();
+  btn.click();
 });
 
 // Close modals on backdrop click

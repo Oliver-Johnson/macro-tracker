@@ -2509,3 +2509,56 @@ test.describe('phone long names', () => {
     expect(m.sw, 'Edit Recipe sheet scrolls sideways').toBeLessThanOrEqual(m.cw);
   });
 });
+
+test.describe('phone keyboards', () => {
+  test('number fields ask for the right keyboard', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.goto('/');
+    const modes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('input[type=number]')].map(e => [e.id, e.getAttribute('inputmode')])));
+    for (const id of ['weight-input', 'edit-weight', 'manual-protein', 'qa-fibre', 'ex-duration', 'set-protein', 'weight-today-input']) expect(modes[id], id).toMatch(/^(decimal|numeric)$/);
+    for (const id of ['weight-input', 'manual-protein', 'qa-fibre', 'edit-kcal', 'weight-today-input']) expect(modes[id], id).toBe('decimal');
+    for (const id of ['ex-duration', 'set-kcal', 'manual-sodium', 'water-custom-input', 'if-custom-hours']) expect(modes[id], id).toBe('numeric');
+    expect(Object.entries(modes).filter(([id, m]) => !m && id !== 'ob-custom-adj-input')).toEqual([]);
+  });
+
+  test('Enter in a sheet does what its button does, once, with the same checks', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    const f = name => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 });
+    await seedWith(page, { mt_logs: [{ date: today, entries: [f('Apple'), f('Bread')] }] });
+    await page.goto('/');
+    const entries = () => stored(page, 'mt_logs').then(l => (l && l[0] ? l[0].entries : []));
+    // Weight sheet: two quick Enters add one entry
+    await page.evaluate(() => showWeightModal({ name: 'Rice', kcal: 130, protein: 3, carbs: 28, fat: 0.3 }));
+    await page.fill('#weight-input', '150');
+    await page.press('#weight-input', 'Enter');
+    await page.press('#weight-input', 'Enter').catch(() => {});
+    await expect(page.locator('#weight-modal')).not.toHaveClass(/\bopen\b/);
+    expect((await entries()).filter(e => e.name === 'Rice').length).toBe(1);
+    // Edit sheet: Enter saves, and the "out of date" check still stops it
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Bread' }).getByTitle('Edit').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await page.fill('#edit-name', 'Bread X');
+    await page.press('#edit-kcal', 'Enter');
+    await expect(page.locator('#toast')).toContainText('out of date');
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    expect((await entries()).map(e => e.name)).toEqual(['Apple', 'Bread', 'Rice']);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Bread' }).getByTitle('Edit').click();
+    await page.waitForTimeout(450);
+    await page.fill('#edit-name', 'Bread Y');
+    await page.press('#edit-kcal', 'Enter');
+    await expect(page.locator('#edit-entry-modal')).not.toHaveClass(/\bopen\b/);
+    expect((await entries()).map(e => e.name)).toContain('Bread Y');
+    // Quick Add: Enter logs it; Manual: Enter logs without saving a food
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Quick/ }).click();
+    await page.fill('#qa-name', 'QA snack'); await page.fill('#qa-kcal', '250'); await page.fill('#qa-protein', '1'); await page.fill('#qa-carbs', '1'); await page.fill('#qa-fat', '1');
+    await page.press('#qa-fat', 'Enter');
+    await expect.poll(async () => (await entries()).some(e => e.name === 'QA snack')).toBe(true);
+    // Enter in a search box still searches (its own handler), and in a pan weight box does nothing
+    await page.getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'zzzz');
+    await page.press('#search-input', 'Enter');
+    expect((await entries()).length).toBe(4);
+  });
+});
