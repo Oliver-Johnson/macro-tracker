@@ -2465,6 +2465,7 @@ function switchView(name, btn) {
   // Leaving a screen releases its camera
   if (name !== 'log' && scanActive) stopScan();
   if (name !== 'recipes') stopIngredientScan();
+  if (name !== 'log') stopOcrWorker();
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
@@ -5591,38 +5592,71 @@ function setOcrProgress(ratio) {
   }
 }
 
+// One label reader is kept while Log Food is on screen, so later scans start at once. It is shut
+// down when a scan fails, on leaving Log Food, and after OCR_IDLE_MS without a scan. (Not when the
+// app is hidden: taking the photo hides it.)
+const OCR_IDLE_MS = 3 * 60 * 1000;
+let ocrWorkerPromise = null, ocrIdleTimer = null;
+let ocrGen = 0; // bumped by stopOcrWorker: a scan that was running then says nothing
+function ocrLogger(m) {
+  const p = typeof m.progress === 'number' ? m.progress : 0;
+  // Loading steps fill the bar in turn (the first use downloads about 4.5 MB)
+  if (m.status === 'loading tesseract core') { setOcrStatus('Loading label reader…'); setOcrProgress(0.05 + 0.45 * p); }
+  else if (m.status === 'loading language traineddata') { setOcrStatus('Loading label reader… (English data)'); setOcrProgress(0.5 + 0.4 * p); }
+  else if (m.status === 'initializing api' || m.status === 'initializing tesseract') { setOcrStatus('Starting label reader…'); setOcrProgress(0.95); }
+  else if (m.status === 'recognizing text') { setOcrStatus('Scanning… ' + Math.round(p * 100) + '%'); setOcrProgress(p); }
+}
+function getOcrWorker() {
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = (async () => {
+      await ensureTesseract();
+      const worker = await Tesseract.createWorker('eng', 1, {
+        workerPath: tesseractFile('worker.min.js'),
+        corePath: tesseractFile('core'),
+        langPath: tesseractFile('lang'),
+        logger: ocrLogger,
+        errorHandler: () => {} // failures still reach runOcr; without this the library also throws them
+      });
+      // PSM 6 (single block) — forces row-by-row reading, which keeps labels and values on
+      // the same line for multi-column tables
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      return worker;
+    })();
+    ocrWorkerPromise.catch(() => {});
+  }
+  return ocrWorkerPromise;
+}
+function stopOcrWorker() {
+  ocrGen++;
+  clearTimeout(ocrIdleTimer);
+  const p = ocrWorkerPromise;
+  ocrWorkerPromise = null;
+  if (p) p.then(w => w.terminate()).catch(() => {});
+}
+
 async function runOcr(file) {
-  setOcrStatus('Loading OCR engine…');
+  const gen = ocrGen;
+  clearTimeout(ocrIdleTimer);
+  setOcrStatus('Loading label reader…');
   setOcrProgress(0);
   try {
-    await ensureTesseract();
-    // Use worker API to set PSM 6 (single block) — forces row-by-row reading
-    // which keeps labels and values on the same line for multi-column tables
-    const worker = await Tesseract.createWorker('eng', 1, {
-      workerPath: tesseractFile('worker.min.js'),
-      corePath: tesseractFile('core'),
-      langPath: tesseractFile('lang'),
-      logger: m => {
-        if (m.status === 'recognizing text') {
-          setOcrStatus('Scanning… ' + Math.round(m.progress * 100) + '%');
-          setOcrProgress(m.progress);
-        } else if (m.status === 'loading tesseract core' || m.status === 'initializing tesseract') {
-          setOcrStatus('Loading…');
-        }
-      }
-    });
-    await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    const worker = await getOcrWorker();
+    if (gen !== ocrGen) return;
     const result = await worker.recognize(file);
-    await worker.terminate();
+    if (gen !== ocrGen) return;
+    ocrIdleTimer = setTimeout(stopOcrWorker, OCR_IDLE_MS);
     setOcrProgress(null);
+    setOcrStatus('');
     const rawText = result.data.text;
     document.getElementById('ocr-raw-text').value = rawText;
     document.getElementById('ocr-raw-output').style.display = 'block';
     const nutrition = parseNutritionTable(rawText);
     prefillManualForm(nutrition);
   } catch(e) {
+    if (gen !== ocrGen) { setOcrProgress(null); return; } // the user left; nothing to report
+    stopOcrWorker();
     setOcrProgress(null);
-    setOcrStatus('OCR failed: ' + e.message);
+    setOcrStatus('Label scan failed: ' + String(e && e.message ? e.message : e).replace(/^(Error:\s*)+/, ''));
     console.error('OCR error', e);
   }
 }
