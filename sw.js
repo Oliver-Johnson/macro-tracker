@@ -1,12 +1,16 @@
 const CACHE_NAME = 'macro-tracker-2026-12-03.2';
 const APP_VERSION = '2026-12-03.2';
-// "/" and "/index.html" are the same page: it is downloaded and stored once, under "/"
+// Paths are relative to this file, so the app also works from a sub-folder (BASE is "/" on
+// macroslog.co.uk and the beta site, "/<folder>/" elsewhere).
+const BASE = new URL('./', self.location.href).pathname;
+const APP_KEY = self.location.origin + BASE;
+// "./" and "./index.html" are the same page: it is downloaded and stored once, under "./"
 const STATIC_ASSETS = [
-  '/',
-  '/manifest.json'
+  './',
+  './manifest.json'
 ];
 // Home-screen icons are stored too, but one that fails to download never stops the install
-const ICONS = ['/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
+const ICONS = ['./icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 // The libraries in vendor/ (barcode and label readers) are not downloaded at install. Each is
 // kept, once fetched, in its own cache named after its folder (which carries its version), so an
@@ -36,10 +40,10 @@ self.addEventListener('activate', e => {
   );
 });
 
-// The cache for a same-origin /vendor/<library>/... path, or null
+// The cache for a same-origin vendor/<library>/... path, or null
 function libCacheFor(url) {
-  if (url.origin !== self.location.origin) return null;
-  const m = url.pathname.match(/^\/vendor\/([^/]+)\//);
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return null;
+  const m = url.pathname.slice(BASE.length).match(/^vendor\/([^/]+)\//);
   return m && LIBRARIES.includes(m[1]) ? LIB_CACHE_PREFIX + m[1] : null;
 }
 
@@ -59,7 +63,7 @@ function fetchAndStore(e, cacheName, key) {
 // must not leave a blank screen). A late answer is still stored for next time. An error page is
 // never stored, and the stored copy is used instead of it.
 function appPage(e, url) {
-  const key = url.origin + '/'; // the same page for "/" and "/index.html", whatever is after the "?"
+  const key = APP_KEY; // the same page for "./" and "./index.html", whatever is after the "?"
   const stored = () => caches.match(key);
   const net = fetchAndStore(e, CACHE_NAME, key);
   const fresh = net.then(res => res.ok ? res : stored().then(r => r || res), () => stored().then(r => r || Response.error()));
@@ -87,7 +91,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   // Never intercept docs pages — let them load fresh from the network
-  if (url.pathname.startsWith('/docs/')) {
+  if (url.pathname.startsWith(BASE + 'docs/')) {
     return;
   }
 
@@ -109,7 +113,7 @@ self.addEventListener('fetch', e => {
   const sameOrigin = url.origin === self.location.origin;
 
   // Network-first (with a time limit) for the main HTML so updates are always picked up
-  if (sameOrigin && (url.pathname === '/' || url.pathname === '/index.html')) {
+  if (sameOrigin && (url.pathname === BASE || url.pathname === BASE + 'index.html')) {
     // "Check for update" in Settings asks for a fresh copy with no-store: that goes straight out
     if (e.request.cache === 'no-store') return;
     e.respondWith(appPage(e, url));
@@ -118,7 +122,7 @@ self.addEventListener('fetch', e => {
 
   // Any other page of the app that cannot be reached (offline) opens the stored app
   if (sameOrigin && e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).catch(() => caches.match('/').then(r => r || Response.error())));
+    e.respondWith(fetch(e.request).catch(() => caches.match(APP_KEY).then(r => r || Response.error())));
     return;
   }
 

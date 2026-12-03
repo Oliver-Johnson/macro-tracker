@@ -2715,7 +2715,7 @@ test.describe('keeping data and installing', () => {
       await page.goto('/');
       const notice = page.locator('#ios-storage-notice');
       await expect(notice).toBeVisible();
-      await expect(notice).toContainText('Safari can delete a website\'s saved data if you don\'t open it for 7 days.');
+      await expect(notice).toContainText('Safari can delete a website\'s saved data if you use Safari for 7 days without using that website.');
       await expect(notice).toContainText('may open empty');
       // Shown once: not on the next launch, even without a tap on Dismiss
       await page.reload();
@@ -2791,11 +2791,12 @@ test.describe('keeping data and installing', () => {
       await seedWith(page, REAL_DATA());
       await page.goto('/');
       await openDataSection(page);
-      await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space. Safari can also delete it if you don\'t open Macrolog for 7 days.');
+      await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space. Safari can also delete it if you use Safari for 7 days without using Macrolog.');
       await expect(page.locator('#storage-backup-line')).toHaveText('No backup recorded yet on this device.');
       // Asking from Settings is the person's own choice; here the browser agrees
-      await page.getByRole('button', { name: 'Ask browser to keep data' }).click();
-      await expect(page.locator('#storage-keep-line')).toHaveText(/^Your browser has agreed to keep Macrolog's data on this device\./);
+      expect((await page.getByRole('button', { name: 'Ask browser to keep data' }).boundingBox()).height, 'a full-size tap target').toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Ask browser to keep data' }).click();
+      await expect(page.locator('#storage-keep-line')).toHaveText('Your browser has agreed to keep Macrolog\'s data on this device. Even so, Safari can also delete it if you use Safari for 7 days without using Macrolog.');
       await expect(page.getByRole('button', { name: 'Ask browser to keep data' })).toBeHidden();
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
       await download.saveAs(testInfo.outputPath('settings-backup.json'));
@@ -2922,6 +2923,32 @@ test.describe('keeping data and installing', () => {
     expect(await page.evaluate(() => window.__persistCalls), 'a no is not asked again').toBe(0);
     await openDataSection(page);
     await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.');
+  });
+
+  test('a no given in the browser tab does not stop the installed app asking once', async ({ page }) => {
+    await mockKeepData(page, false, false);
+    await mockStandalone(page);
+    await seedReturningUser(page);
+    await page.addInitScript(() => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', 'denied'); } });
+    await page.goto('/');
+    await quickAdd(page, SNACK);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
+    expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
+    await page.reload();
+    await quickAdd(page, { ...SNACK, name: 'Second snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
+  });
+
+  test.describe('in Safari on a Mac', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15' });
+    test('Settings names Add to Dock and shows no Safari notice', async ({ page }) => {
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await openDataSection(page);
+      await expect(page.locator('#install-row')).toHaveText('To install in Safari on a Mac (macOS Sonoma or later), choose File › Add to Dock.');
+      expect(await noticeShown(page)).toBe(false);
+    });
   });
 
   test('the new flags are device preferences: a new user is still new, export leaves them out, Clear All Data removes them', async ({ page }, testInfo) => {

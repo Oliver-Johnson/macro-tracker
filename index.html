@@ -706,7 +706,7 @@
     <!-- Safari on iPhone/iPad: storage can be cleared (shown once, see maybeShowIOSStorageNotice) -->
     <div class="card" id="ios-storage-notice" role="note" style="display:none; border:1px solid var(--accent); font-size:13px; line-height:1.5;">
       <div style="font-weight:700; margin-bottom:4px;">Keep your data safe on this device</div>
-      <div>Safari can delete a website's saved data if you don't open it for 7 days. Adding Macrolog to your Home Screen avoids this.</div>
+      <div>Safari can delete a website's saved data if you use Safari for 7 days without using that website. Adding Macrolog to your Home Screen avoids this.</div>
       <div style="margin-top:6px;">The Home Screen app keeps its own separate storage, so it may open empty. Export a backup here first, then use Import JSON in the Home Screen app's Settings.</div>
       <div style="margin-top:6px; color:var(--muted);">To add it: tap the Share button, then &ldquo;Add to Home Screen&rdquo;.</div>
       <div style="display:flex; gap:8px; margin-top:10px;">
@@ -1332,7 +1332,7 @@
         <div id="storage-status" style="font-size:12px; color:var(--muted); margin-top:10px; line-height:1.5;">
           <div id="storage-keep-line"></div>
           <div id="storage-backup-line" style="margin-top:4px;"></div>
-          <button id="storage-keep-btn" class="btn btn-secondary btn-sm" style="margin-top:6px; display:none;" onclick="askToKeepData(true)">Ask browser to keep data</button>
+          <button id="storage-keep-btn" class="btn btn-secondary btn-sm" style="margin-top:6px; min-height:44px; display:none;" onclick="askToKeepData(true)">Ask browser to keep data</button>
         </div>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
         <div style="font-size:12px; color:var(--muted); margin-top:4px;">The backup has your logs, recipes, foods and settings. API keys and sync settings are not included.</div>
@@ -7803,13 +7803,17 @@ function isIOSSafariTab() {
 }
 
 // Asks the browser once, automatically, to keep the data: only after something real was saved,
-// in answer to a tap or key press (some browsers ask the person), and never again after a no.
+// in answer to a tap or key press (some browsers ask the person), and never again after a no,
+// except once more in the installed app: on Android it shares the browser tab's storage, and
+// Chrome agrees for installed apps, so a no given in the tab must not stop the app asking.
 // (Saves made while the app starts up are never in answer to a tap, so they stop at the first line.)
 function maybeAskToKeepData() {
   if (!navigator.userActivation || !navigator.userActivation.isActive) return;
   if (!navigator.storage || !navigator.storage.persist) return;
   try {
-    if (readPref(PERSIST_ASKED_KEY) || localStorage.getItem(TOUR_DEMO_KEY)) return;
+    const asked = readPref(PERSIST_ASKED_KEY);
+    if (asked && !(asked === 'denied' && isStandaloneApp())) return;
+    if (localStorage.getItem(TOUR_DEMO_KEY) || document.getElementById('tour-overlay').classList.contains('active')) return;
     askToKeepData(false);
   } catch (e) {}
 }
@@ -7817,7 +7821,7 @@ function askToKeepData(fromButton) {
   if (!navigator.storage || !navigator.storage.persist) return;
   navigator.storage.persist().then(granted => {
     keepDataState = !!granted;
-    writePref(PERSIST_ASKED_KEY, granted ? 'granted' : 'denied');
+    writePref(PERSIST_ASKED_KEY, granted ? 'granted' : isStandaloneApp() ? 'denied-app' : 'denied');
     if (fromButton) toast(granted ? 'Your browser will keep Macrolog\'s data' : 'Your browser didn\'t agree this time. Keep exporting backups.');
     renderStorageStatus();
   }).catch(() => {});
@@ -7831,9 +7835,9 @@ function renderStorageStatus() {
     let text = state === true ? 'Your browser has agreed to keep Macrolog\'s data on this device.'
       : state === false ? 'Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.'
       : 'This browser doesn\'t say whether it will keep Macrolog\'s data.';
-    if (isIOSSafariTab()) text += ' Safari can also delete it if you don\'t open Macrolog for 7 days.';
+    if (isIOSSafariTab()) text += (state === true ? ' Even so, Safari' : ' Safari') + ' can also delete it if you use Safari for 7 days without using Macrolog.';
     keepEl.textContent = text;
-    btn.style.display = state === false ? '' : 'none';
+    btn.style.display = state === false && navigator.storage.persist ? '' : 'none';
   };
   if (navigator.storage && navigator.storage.persisted) {
     navigator.storage.persisted().then(p => { keepDataState = !!p; show(keepDataState); }, () => show(null));
@@ -7927,6 +7931,10 @@ function installHelpHtml() {
     return 'To install on iPhone or iPad: tap the <strong>Share</strong> button, then choose <strong>&ldquo;Add to Home Screen&rdquo;</strong>.' +
       (isIOSSafariTab() ? '' : ' If you don\'t see it, open this page in Safari and try there.') +
       '<br>The Home Screen app keeps its own separate storage, so it may open empty. If you have logged anything here, export a backup first (Export JSON below), then use Import JSON in the Home Screen app.';
+  }
+  const ua = navigator.userAgent;
+  if (/Macintosh/.test(ua) && /Version\/[\d.]+ Safari\//.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua)) {
+    return 'To install in Safari on a Mac (macOS Sonoma or later), choose <strong>File &rsaquo; Add to Dock</strong>.';
   }
   return 'To install, open your browser\'s menu and look for &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;. Not every browser offers this.';
 }
