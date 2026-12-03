@@ -766,7 +766,7 @@
           <span style="color:#22c55e; font-size:13px; font-weight:700;">&#10003;</span>
           <span id="weight-saved-val" style="color:#22c55e; font-size:12px; font-weight:700;"></span>
         </span>
-        <button onclick="event.stopPropagation(); openWeightHistory()" style="background:none; border:none; color:var(--muted); font-size:11px; cursor:pointer; padding:0; line-height:1;" title="Weight history">&#128202;</button>
+        <button onclick="event.stopPropagation(); openWeightHistory()" style="background:none; border:none; color:var(--muted); font-size:11px; cursor:pointer; padding:0; line-height:1;" title="Weight history" aria-label="Weight history">&#128202;</button>
       </div>
     </div>
 
@@ -843,7 +843,7 @@
         <div class="kofi-mc-title">Enjoying Macrolog?</div>
         <a class="kofi-mc-link" href="https://ko-fi.com/oliver_johnson" target="_blank" rel="noopener">Buy me a coffee &#9749;</a>
       </div>
-      <button class="kofi-mc-close" onclick="dismissKofi()" title="Dismiss">&times;</button>
+      <button class="kofi-mc-close" onclick="dismissKofi()" title="Dismiss" aria-label="Dismiss">&times;</button>
     </div>
   </div>
 
@@ -1496,27 +1496,27 @@
   <!-- ─── Bottom nav ─── -->
   <nav aria-label="Main">
     <button class="active" aria-current="page" onclick="switchView('today', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       Today
     </button>
     <button onclick="switchView('log', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
       Log Food
     </button>
     <button onclick="switchView('recipes', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h7"/><path d="M17 18l2 2 4-4"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h7"/><path d="M17 18l2 2 4-4"/></svg>
       Recipes
     </button>
     <button onclick="switchView('settings', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
       Settings
     </button>
     <button onclick="switchView('trends', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       Trends
     </button>
     <button onclick="switchView('fasting', this)">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       Fasting
     </button>
   </nav>
@@ -1555,7 +1555,7 @@
 <!-- ─── TDEE Onboarding Wizard modal (Feature 1) ─── -->
 <div id="onboarding-backdrop" onclick="obBackdropClick(event)">
   <div class="onboarding-modal">
-    <button class="ob-close-btn" onclick="closeTDEEWizard()" title="Close">✕</button>
+    <button class="ob-close-btn" onclick="closeTDEEWizard()" title="Close" aria-label="Close">✕</button>
     <div class="onboarding-progress">
       <div class="onboarding-dot done" id="ob-dot-1"></div>
       <div class="onboarding-dot" id="ob-dot-2"></div>
@@ -1711,7 +1711,7 @@
 
 <!-- ─── Ko-fi overlay (desktop) ─── -->
 <div id="kofi-overlay">
-  <button class="kofi-close" onclick="dismissKofi()" title="Dismiss">&times;</button>
+  <button class="kofi-close" onclick="dismissKofi()" title="Dismiss" aria-label="Dismiss">&times;</button>
   <span class="kofi-icon">&#9749;</span>
   <div class="kofi-title">Buy me a coffee</div>
   <div class="kofi-sub">Free, no ads, no accounts</div>
@@ -1721,7 +1721,7 @@
 <!-- ─── Weight entry modal ─── -->
 <div class="modal-backdrop" id="weight-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('weight-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('weight-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2" id="weight-modal-title">Log Food</div>
     <div id="weight-modal-macros" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
     <div id="weight-modal-warning" style="display:none;background:#3d1f1f;border:1px solid #7a2e2e;border-radius:8px;padding:10px 12px;font-size:12px;color:#f87171;margin-bottom:12px;">⚠️ Nutritional data missing for this product — edit before logging</div>
@@ -1759,7 +1759,7 @@
 <!-- ─── Edit log entry modal ─── -->
 <div class="modal-backdrop" id="edit-entry-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('edit-entry-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('edit-entry-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2">Edit Entry</div>
     <div class="field" style="margin-bottom:10px;"><label for="edit-date">Date</label><input type="date" id="edit-date"></div>
     <div class="meal-pills" id="edit-meal-pills">
@@ -1784,7 +1784,7 @@
 <!-- ─── Recipe log modal ─── -->
 <div class="modal-backdrop" id="recipe-log-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('recipe-log-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('recipe-log-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2" id="recipe-log-title">Log Recipe</div>
     <div id="recipe-log-info" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
     <div class="meal-pills" id="recipe-meal-pills">
@@ -1809,7 +1809,7 @@
 <!-- ─── Create/Edit Recipe modal ─── -->
 <div class="modal-backdrop" id="recipe-edit-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('recipe-edit-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('recipe-edit-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2" id="recipe-edit-title">New Recipe</div>
     <div class="field">
       <label for="recipe-name-input">Recipe name</label>
@@ -1858,7 +1858,7 @@
 <!-- ─── Add ingredient sub-modal ─── -->
 <div class="modal-backdrop" id="ingredient-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('ingredient-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('ingredient-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2">Add Ingredient</div>
     <div id="ingredient-modal-content"></div>
   </div>
@@ -1867,12 +1867,12 @@
 <!-- ─── Calendar Picker modal ─── -->
 <div class="modal-backdrop" id="date-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('date-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('date-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2">History</div>
     <div class="cal-header">
-      <button class="cal-nav-btn" onclick="calNavigate(-1)">&#8249;</button>
+      <button class="cal-nav-btn" aria-label="Previous month" onclick="calNavigate(-1)">&#8249;</button>
       <span class="cal-month-label" id="cal-month-label"></span>
-      <button class="cal-nav-btn" onclick="calNavigate(1)">&#8250;</button>
+      <button class="cal-nav-btn" aria-label="Next month" onclick="calNavigate(1)">&#8250;</button>
     </div>
     <div class="cal-grid" id="cal-grid"></div>
     <button class="cal-today-btn" onclick="calGoToday()">Jump to Today</button>
@@ -1882,7 +1882,7 @@
 <!-- ─── Edit targets modal ─── -->
 <div class="modal-backdrop" id="edit-targets-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('edit-targets-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('edit-targets-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2">Edit Targets</div>
     <div class="field">
       <label for="tgt-protein" class="field-label">Protein (g)</label>
@@ -1907,7 +1907,7 @@
 <!-- ─── Exercise modal ─── -->
 <div class="modal-backdrop" id="exercise-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('exercise-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('exercise-modal')">✕</button>
     <div class="modal-title" role="heading" aria-level="2">Log Exercise</div>
     <div class="field">
       <label for="ex-name">Activity name</label>
@@ -1930,7 +1930,7 @@
 <!-- Weight History Modal -->
 <div class="modal-backdrop" id="weight-history-modal">
   <div class="modal" style="max-height:80vh;overflow-y:auto;">
-    <button class="modal-close" onclick="closeModal('weight-history-modal')">&#10005;</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('weight-history-modal')">&#10005;</button>
     <div class="modal-title" role="heading" aria-level="2">Weight History</div>
     <div id="weight-history-list" style="margin-top:4px;"></div>
   </div>
@@ -2653,11 +2653,11 @@ function renderToday() {
             <div class="log-macros">${e.weight ? `<span style="color:var(--text);">${num(e.weight)}g</span> · ` : ''}P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
           </div>
           <span class="log-kcal">${Math.round(e.kcal)}</span>
-          <button class="btn-icon" onclick="openEditEntry('${viewingDate}', ${e._idx})" title="Edit" style="color:var(--muted);">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          <button class="btn-icon" onclick="openEditEntry('${viewingDate}', ${e._idx})" title="Edit" aria-label="Edit ${esc(e.name)}" style="color:var(--muted);">
+            <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           </button>
-          <button class="btn-icon" onclick="deleteEntry('${viewingDate}', ${e._idx})" title="Delete">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          <button class="btn-icon" onclick="deleteEntry('${viewingDate}', ${e._idx})" title="Delete" aria-label="Delete ${esc(e.name)}">
+            <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
           </button>
         </div>`).join('');
     });
@@ -3891,7 +3891,7 @@ function renderRecipeIngredients() {
         <div style="font-size:13px;">${esc(ing.name)} — <input type="number" inputmode="decimal" enterkeyhint="done" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
-      <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
+      <button class="btn-icon" onclick="removeIngredient(${i})" aria-label="Remove ${esc(ing.name)}">✕</button>
     </div>`).join('');
   updateRecipePreview();
 }
@@ -4274,7 +4274,7 @@ function renderCustomFoodsList() {
         <div class="log-name">${esc(f.name)}</div>
         <div class="log-macros">Per 100g: ${num(f.kcal)} kcal · P ${num(f.protein)}g · C ${num(f.carbs)}g · F ${num(f.fat)}g</div>
       </div>
-      <button class="btn-icon" onclick="deleteCustomFood(${i})">✕</button>
+      <button class="btn-icon" onclick="deleteCustomFood(${i})" aria-label="Delete ${esc(f.name)}">✕</button>
     </div>`).join('');
 }
 
@@ -5529,7 +5529,7 @@ function openWeightHistory() {
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
-          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;" title="Delete">&#128465;</button>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;" title="Delete" aria-label="Delete weigh-in, ${label}">&#128465;</button>
         </div>
       </div>`;
     }).join('');
@@ -6613,7 +6613,7 @@ function showBreakdownModal(displayName, unit, items, total) {
       <div style="background:var(--bg2);border-radius:16px;width:100%;max-width:380px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--bg3);">
           <h3 style="margin:0;font-size:17px;font-weight:600;">${displayName} Breakdown</h3>
-          <button onclick="closeMacroBreakdown()" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px;">✕</button>
+          <button onclick="closeMacroBreakdown()" aria-label="Close" style="background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px;">✕</button>
         </div>
         <div style="overflow-y:auto;flex:1;padding:4px 0;">${noItems || rows}</div>
         <div style="padding:12px 16px;border-top:1px solid var(--bg3);font-size:14px;font-weight:600;display:flex;justify-content:space-between;">
@@ -7485,8 +7485,8 @@ function renderExerciseCard() {
           <div class="exercise-meta">${e.duration_min ? num(e.duration_min) + ' min' : 'Duration not set'}</div>
         </div>
         <span class="exercise-kcal">-${num(e.kcal_burned)} kcal</span>
-        <button class="btn-icon" onclick="deleteExercise(${row})" title="Delete">
-          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        <button class="btn-icon" onclick="deleteExercise(${row})" title="Delete" aria-label="Delete ${esc(e.name)}">
+          <svg aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>`).join('');
     if (netEl) {

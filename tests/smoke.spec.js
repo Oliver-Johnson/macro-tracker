@@ -3146,6 +3146,36 @@ test.describe('keyboard and screen readers', () => {
     await expect(page.locator('#manual-kcal')).toHaveAttribute('aria-required', 'true');
   });
 
+  test('Edit and Delete say which food, and symbol buttons have names', async ({ page }) => {
+    const log = page.locator('#food-log-list');
+    for (const name of ['Porridge oats', 'Banana']) {
+      await expect(log.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(1);
+      await expect(log.getByRole('button', { name: `Delete ${name}`, exact: true })).toHaveCount(1);
+    }
+    await page.evaluate(() => showDatePicker());
+    for (const name of ['Close', 'Previous month', 'Next month']) await expect(page.locator('#date-modal').getByRole('button', { name, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    // Nothing on screen is a button with no name
+    const unnamed = await page.evaluate(() => Array.from(document.querySelectorAll('button, [role="button"]'))
+      .filter(b => b.getClientRects().length && !(b.getAttribute('aria-label') || b.textContent).trim()).map(b => b.outerHTML.slice(0, 80)));
+    expect(unnamed).toEqual([]);
+    // Today is the current page in the nav, headings and landmarks are there
+    await expect(page.locator('nav[aria-label="Main"] button[aria-current="page"]')).toHaveText('Today');
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
+    await openView(page, 'Recipes');
+    await expect(page.locator('nav button[aria-current="page"]')).toHaveText('Recipes');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recipes');
+  });
+
+  test('choosing a page from the keyboard moves focus to its heading; with a tap it is read out', async ({ page }) => {
+    await navButton(page, 'Trends').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-trends [aria-level="1"]')).toBeFocused();
+    await navButton(page, 'Settings').click();
+    await expect(page.locator('#a11y-status')).toHaveText('Settings');
+  });
+
   test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
