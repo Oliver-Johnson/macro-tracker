@@ -686,6 +686,8 @@ test.describe('backups and damaged data', () => {
     });
     await page.goto('/');
     await quickAdd(page, SNACK); // one entry made by the live code path
+    // That save asks the browser once to keep the data; wait for its answer to be stored
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).not.toBeNull();
     await page.evaluate(() => {
       localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
       localStorage.setItem('syncApiKey', 'secret-sync-key');
@@ -710,6 +712,10 @@ test.describe('backups and damaged data', () => {
     expect(Object.keys(backup.barcodeCache)).toEqual(['5011']);
     expect(backup.aiDailySummary).toHaveProperty('2026-11-30');
     for (const secret of ['sk-secret-ai-key', 'secret-sync-key', '127.0.0.1:9']) expect(text).not.toContain(secret);
+    // Device preferences written meanwhile (export time, the browser's answer about keeping data)
+    // are not in the backup, and importing leaves them as they are.
+    const prefs = await page.evaluate(() => [localStorage.getItem('mt_last_export'), localStorage.getItem('mt_persist_asked')]);
+    expect(prefs[0]).not.toBeNull();
 
     // Change things, then restore the file over them.
     await page.evaluate(() => {
@@ -727,7 +733,10 @@ test.describe('backups and damaged data', () => {
     expect(confirmText).toContain('1 recipe');
     expect(confirmText).toContain('1 saved food');
     expect(confirmText).not.toContain('left out');
-    expect(await allStorage(page)).toEqual(before);
+    const after = await allStorage(page);
+    expect([after.mt_last_export || null, after.mt_persist_asked || null]).toEqual(prefs);
+    for (const k of ['mt_last_export', 'mt_persist_asked']) { delete after[k]; delete before[k]; }
+    expect(after).toEqual(before);
     await expect(page.locator('#data-problem-notice')).toBeHidden();
   });
 
