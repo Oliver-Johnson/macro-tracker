@@ -3346,6 +3346,8 @@ const LAYOUT_PROBLEMS = String.raw`
       const el = n.parentElement;
       if (!el || el.closest('script,style,svg,.sr-only,.sr-only-focusable,[hidden]')) continue;
       if (!vis(el)) continue;
+    const closed = el.closest('details:not([open])'); if (closed && !el.closest('summary')) continue;
+    if (el.closest('.chart-table-scroll')) continue; // a table that scrolls inside its own box
       // must be inside active scope
       if (!scope.some(s => s.contains(el)) && !(!top && el.closest('nav'))) continue;
       let hid = false; for (let p = el; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') { hid = true; break; } }
@@ -3439,6 +3441,7 @@ test.describe('seeing: text size', () => {
       'Recipes': () => switchView('recipes', document.querySelectorAll('nav button')[2]),
       'Settings': () => { switchView('settings', document.querySelectorAll('nav button')[3]); toggleAppearance(); toggleData(); },
       'Trends': () => switchView('trends', document.querySelectorAll('nav button')[4]),
+      'Trends, table open': () => { switchView('trends', document.querySelectorAll('nav button')[4]); document.querySelector('#trends-table details').open = true; },
       'Fasting': () => switchView('fasting', document.querySelectorAll('nav button')[5]),
       'History': () => { switchView('today', document.querySelectorAll('nav button')[0]); openHistoryScreen(); },
       'Edit targets': () => { openEditTargets(); },

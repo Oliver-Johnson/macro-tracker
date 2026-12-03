@@ -144,8 +144,9 @@
   .sw-f { background-image: radial-gradient(var(--bg) 0.8px, transparent 1.1px); background-size: 4px 4px; }
   .chart-table { margin-top: 4px; font-size: 0.75rem; color: var(--muted); }
   .chart-table summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; padding: 0 4px; }
-  .chart-table table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  .chart-table th, .chart-table td { text-align: right; padding: 4px 6px; border-top: 1px solid var(--border); font-weight: 400; }
+  .chart-table-scroll { overflow-x: auto; margin-bottom: 8px; }
+  .chart-table table { width: 100%; border-collapse: collapse; }
+  .chart-table th, .chart-table td { text-align: right; padding: 4px 4px; border-top: 1px solid var(--border); font-weight: 400; }
   .chart-table thead th { font-weight: 600; border-top: none; }
   .chart-table th:first-child { text-align: left; color: var(--text); }
   .ch-t { fill: var(--muted); } .ch-i { font-style: italic; } .ch-a { fill: var(--accent2); } .ch-w { fill: var(--accent2); } .ch-k { fill: var(--kcal); }
@@ -6397,7 +6398,7 @@ const CHART_PATTERNS = (p) => `<defs><pattern id="${p}-c" width="6" height="6" p
 // A "Show as table" section holding the chart's numbers: readable by a screen reader and reachable with the keyboard
 function chartTableHtml(caption, headers, rows, open) {
   if (!rows.length) return '';
-  return `<details class="chart-table"${open ? ' open' : ''}><summary>Show as table</summary><table><caption class="sr-only">${esc(caption)}</caption><thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${esc(String(r[0]))}</th>${r.slice(1).map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
+  return `<details class="chart-table"${open ? ' open' : ''}><summary>Show as table</summary><div class="chart-table-scroll" role="region" tabindex="0" aria-label="${esc(caption)}"><table><caption class="sr-only">${esc(caption)}</caption><thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${esc(String(r[0]))}</th>${r.slice(1).map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
 function renderChartTable(id, caption, headers, rows) {
   const el = document.getElementById(id);
