@@ -3112,6 +3112,40 @@ test.describe('keyboard and screen readers', () => {
     expect(await page.evaluate(() => obActivityMult)).toBe(1.55);
   });
 
+  test('every field on every view and sheet has a name of its own, not just a placeholder', async ({ page }) => {
+    const unnamed = new Set(), seen = new Set();
+    const steps = [
+      () => openView(page, 'Log Food'),
+      () => page.evaluate(() => ['scan', 'search', 'manual', 'quickadd', 'ai'].forEach((t, i) => switchLogTab(t, document.querySelectorAll('#view-log .tab')[i]))),
+      () => page.evaluate(() => { switchView('settings'); toggleSavedFoods(); toggleAppearance(); toggleData(); }),
+      () => page.evaluate(() => { switchView('fasting'); openTDEEWizard(); }),
+      () => page.evaluate(() => { closeTDEEWizard(); openEditEntry(todayKey(), 0); }),
+      () => page.evaluate(() => { closeModal('edit-entry-modal'); openEditTargets(); }),
+      () => page.evaluate(() => { closeModal('edit-targets-modal'); openExerciseModal(); }),
+      () => page.evaluate(() => { closeModal('exercise-modal'); showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }); }),
+      () => page.evaluate(() => { closeModal('weight-modal'); showRecipeOptions(0); }),
+      () => page.evaluate(() => { closeModal('recipe-log-modal'); openCreateRecipe(); addRecipeIngredient('manual'); }),
+    ];
+    for (const step of [async () => {}, ...steps]) {
+      await step();
+      const fields = await page.evaluate(() => Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea')).map(el => {
+        const by = (el.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean).map(i => (document.getElementById(i) || {}).textContent || '').join(' ');
+        const name = (el.getAttribute('aria-label') || by || Array.from(el.labels || []).map(l => l.textContent).join(' ')).trim();
+        return [el.id || el.outerHTML.slice(0, 60), name];
+      }));
+      for (const [id, name] of fields) { seen.add(id); if (name) unnamed.delete(id); else unnamed.add(id); }
+    }
+    expect(seen.size, 'fields checked').toBeGreaterThan(90);
+    expect([...unnamed], 'fields with no name').toEqual([]);
+    // A visible label now goes with its field: tapping it puts the cursor there
+    await page.evaluate(() => { closeModal('ingredient-modal'); closeModal('recipe-edit-modal'); });
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]));
+    await page.locator('label[for="manual-kcal"]').click();
+    await expect(page.locator('#manual-kcal')).toBeFocused();
+    await expect(page.locator('#manual-kcal')).toHaveAttribute('aria-required', 'true');
+  });
+
   test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
