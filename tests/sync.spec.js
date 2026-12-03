@@ -533,8 +533,19 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await ps; await settle(phone); await sync(phone); await sync(desk);
   expect(await has(phone, 'mid-sync')).toBe(true);
   expect(await has(desk, 'mid-sync')).toBe(true);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 310);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 310);
+
+  // 14. An entry deleted with the delete button while an upload is in flight stays deleted
+  await hold(phone, 'h14');
+  await phone.evaluate(() => addWater(5)); await noTimer(phone);
+  const ps14 = phone.evaluate(() => syncNow());
+  await phone.waitForFunction(() => !!window.h14Release, null, { timeout: 10000 });
+  await phone.evaluate(() => { const d = getLogs().find(x => x.entries.some(e => e.id === 'mid-sync')); deleteEntry(d.date, d.entries.findIndex(e => e.id === 'mid-sync')); });
+  await phone.evaluate(() => window.h14Release());
+  await ps14; await settle(phone); await sync(phone); await sync(desk);
+  expect(await has(phone, 'mid-sync')).toBe(false);
+  expect(await has(desk, 'mid-sync')).toBe(false);
+  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 315);
+  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 315);
   expect(await diff(phone, desk)).toEqual([]);
   noErrors(phone, desk);
 });

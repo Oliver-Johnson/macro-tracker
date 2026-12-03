@@ -5428,7 +5428,9 @@ async function syncRun(url, quiet, opts = {}) {
     let changedMeanwhile = false;
     if (JSON.stringify(getSyncableData()) !== localJson) {
       const now = syncToRecords(getSyncableData());
-      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base', null).records);
+      // Deletions made with a delete button meanwhile stay deleted (their notes are kept for the next sync)
+      const uiNow = syncUiNotes((LS.get(SYNC_BASE_KEY, null) || {}).ui);
+      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base', null, { ui: uiNow }).records);
       changedMeanwhile = true;
     }
     try {
