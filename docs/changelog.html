@@ -224,13 +224,42 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-01.7 (Undo, Back button and camera) ── -->
+    <!-- ── v2026-12-01.8 (Offline and scanner) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-01.7</span>
+        <span class="release-version">v2026-12-01.8</span>
         <span class="release-date">2 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>No more surprise reloads</strong> — the app no longer reloads itself a few seconds after you open it for the first time (which could close the targets wizard while you were typing), or when a new version comes out. When a new version is ready while the app is open, a small "A new version is ready. Tap to update." notice appears at the top; it updates only when you tap it, and otherwise the new version simply loads the next time you open the app</li>
+            <li><strong>The barcode and label readers come from Macrolog itself</strong> — they used to be downloaded from outside websites on every visit, whatever version those sites had that day. Macrolog now carries one fixed, checked copy of each and loads it only when it is needed, so the app starts faster, and phones that read barcodes by themselves never download the barcode reader at all</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Opening the app on a weak signal</strong> — with one bar of signal or on Wi-Fi that lets nothing through, the app now opens from its saved copy after about two and a half seconds instead of showing a blank screen for half a minute. The fresh copy is still saved for next time when it arrives</li>
+            <li><strong>Opening the app offline from any link</strong> — links with extra bits after the address (such as ones shared from messaging apps) and mistyped addresses now open the app when you are offline, instead of "This site can't be reached"</li>
+            <li><strong>An error page is never kept</strong> — if the site or a food database answers with an error, the app no longer saves that error and shows it again later; it keeps the last good copy</li>
+            <li><strong>Barcode scanning offline on iPhone and Firefox</strong> — on browsers that need the barcode reader, it is now saved for offline use in the background shortly after the app opens, and kept across app updates</li>
+            <li><strong>Phones whose built-in barcode reader does not work</strong> — the scanner now notices after a moment and switches to Macrolog's own reader. If no reader can be used, it says so plainly and suggests Search or Manual, instead of "ZXing not loaded" or a camera that never scans. The camera is always switched off when scanning fails</li>
+            <li><strong>Label scanning works offline after its first use</strong> — the label reader and its English data are saved the first time you use it</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.7 (Undo, Back button and camera) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.7</span>
+        <span class="release-date">2 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">

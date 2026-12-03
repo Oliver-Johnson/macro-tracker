@@ -1969,7 +1969,14 @@ test.describe('camera', () => {
       window.__detects = 0;
       window.__streams = [];
       // Stand-in for the platform detector (headless Chromium has none); __code is "in view"
-      window.BarcodeDetector = class { detect() { window.__detects++; return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []); } };
+      window.BarcodeDetector = class {
+        static getSupportedFormats() { return Promise.resolve(window.__formats || ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code']); }
+        detect() {
+          window.__detects++;
+          if (window.__detectFails) return Promise.reject(new DOMException('Barcode detection service unavailable.', 'NotSupportedError'));
+          return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []);
+        }
+      };
       const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async c => {
         if (window.__slowCamera) await new Promise(r => setTimeout(r, 400));

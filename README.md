@@ -61,7 +61,7 @@ All data lives in the browser's `localStorage`. There is no server copy unless y
 - Plain HTML, CSS and JavaScript in a single `index.html`: no npm dependencies, no build step
 - Service worker (`sw.js`) for offline use and installation
 - [Open Food Facts](https://world.openfoodfacts.org/) and [USDA FoodData Central](https://fdc.nal.usda.gov/) for food data, no API key needed
-- [ZXing](https://github.com/zxing-js/library) for barcode decoding and [Tesseract.js](https://github.com/naptha/tesseract.js) for label OCR, both from CDNs
+- [ZXing](https://github.com/zxing-js/library) for barcode decoding and [Tesseract.js](https://github.com/naptha/tesseract.js) for label OCR, both pinned copies in `vendor/` (see `vendor/README.md`), loaded only when needed
 - Hosted on GitHub Pages
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved.

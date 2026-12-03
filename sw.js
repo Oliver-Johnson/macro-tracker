@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-01.7';
-const APP_VERSION = '2026-12-01.7';
+const CACHE_NAME = 'macro-tracker-2026-12-01.8';
+const APP_VERSION = '2026-12-01.8';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -8,22 +8,80 @@ const STATIC_ASSETS = [
   '/icon-512.svg'
 ];
 
+// The libraries in vendor/ (barcode and label readers) are not downloaded at install. Each is
+// kept, once fetched, in its own cache named after its folder (which carries its version), so an
+// app update does not throw them away. List every current folder here.
+const LIBRARIES = ['zxing-0.23.0', 'tesseract-5.1.1'];
+const LIB_CACHE_PREFIX = 'macro-tracker-lib-';
+const KEEP_CACHES = [CACHE_NAME, ...LIBRARIES.map(l => LIB_CACHE_PREFIX + l)];
+
+// How long opening the app waits for the network before using the stored copy
+const APP_OPEN_WAIT_MS = 2500;
+
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
   );
-  self.skipWaiting(); // activate immediately, don't wait for tabs to close
+  self.skipWaiting(); // activate immediately; open pages offer "Tap to update" instead of reloading
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      // Old app caches and old library caches only
+      Promise.all(keys.filter(k => k.startsWith('macro-tracker-') && !KEEP_CACHES.includes(k)).map(k => caches.delete(k)))
     ).then(() => self.clients.claim()) // take control of all open pages
   );
 });
 
+// The cache for a same-origin /vendor/<library>/... path, or null
+function libCacheFor(url) {
+  if (url.origin !== self.location.origin) return null;
+  const m = url.pathname.match(/^\/vendor\/([^/]+)\//);
+  return m && LIBRARIES.includes(m[1]) ? LIB_CACHE_PREFIX + m[1] : null;
+}
+
+// Fetches the request and stores a copy only if it is a success. The write is tied to the event,
+// so the worker is not stopped before it is finished.
+function fetchAndStore(e, cacheName, key) {
+  const net = fetch(e.request);
+  e.waitUntil(net.then(res => {
+    if (!res.ok) return;
+    const copy = res.clone();
+    return caches.open(cacheName).then(cache => cache.put(key || e.request, copy));
+  }).catch(() => {}));
+  return net;
+}
+
+// The app's page: the network gets APP_OPEN_WAIT_MS, then the stored copy is used (a weak signal
+// must not leave a blank screen). A late answer is still stored for next time. An error page is
+// never stored, and the stored copy is used instead of it.
+function appPage(e, url) {
+  const key = url.origin + url.pathname; // the same page whatever is after the "?"
+  const stored = () => caches.match(key, { ignoreSearch: true }).then(r => r || caches.match('/'));
+  const net = fetchAndStore(e, CACHE_NAME, key);
+  const fresh = net.then(res => res.ok ? res : stored().then(r => r || res), () => stored().then(r => r || Response.error()));
+  const timer = new Promise(r => setTimeout(r, APP_OPEN_WAIT_MS)).then(stored).then(r => r || fresh);
+  return Promise.race([fresh, timer]);
+}
+
+self.addEventListener('message', e => {
+  const d = e.data || {};
+  // A page asks which version is in charge, to offer "Tap to update" when it is older
+  if (d.type === 'version' && e.source) e.source.postMessage({ type: 'version', version: APP_VERSION });
+  // A page asks for a library to be kept for offline use (only files in vendor/)
+  if (d.type === 'cache-library' && typeof d.url === 'string') {
+    const url = new URL(d.url, self.location.href);
+    const lib = libCacheFor(url);
+    if (!lib) return;
+    e.waitUntil(caches.open(lib).then(cache => cache.match(url.href).then(hit => hit || fetch(url.href).then(res => {
+      if (res.ok) return cache.put(url.href, res);
+    }))).catch(() => {}));
+  }
+});
+
 self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return; // nothing else is ever stored
   const url = new URL(e.request.url);
 
   // Never intercept docs pages — let them load fresh from the network
@@ -32,58 +90,31 @@ self.addEventListener('fetch', e => {
   }
 
   // Network-first for Open Food Facts API and USDA
-  if (url.hostname.includes('api.nal.usda.gov')) {
+  if (url.hostname.includes('api.nal.usda.gov') || url.hostname.includes('openfoodfacts.org')) { // OFF: en., uk., world., etc.
+    e.respondWith(fetchAndStore(e, CACHE_NAME).catch(() => caches.match(e.request)));
+    return;
+  }
+
+  // Libraries in vendor/: cache-first, stored on first use in their own cache
+  const lib = libCacheFor(url);
+  if (lib) {
     e.respondWith(
-      fetch(e.request)
-        .then(res => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          return res;
-        })
-        .catch(() => caches.match(e.request))
+      caches.open(lib).then(cache => cache.match(e.request)).then(hit => hit || fetchAndStore(e, lib))
     );
     return;
   }
 
-  if (url.hostname.includes('openfoodfacts.org')) { // covers en., uk., world., etc.
-    e.respondWith(
-      fetch(e.request)
-        .then(res => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          return res;
-        })
-        .catch(() => caches.match(e.request))
-    );
+  const sameOrigin = url.origin === self.location.origin;
+
+  // Network-first (with a time limit) for the main HTML so updates are always picked up
+  if (sameOrigin && (url.pathname.endsWith('/') || url.pathname.endsWith('index.html'))) {
+    e.respondWith(appPage(e, url));
     return;
   }
 
-  // Cache-first for ZXing CDN
-  if (url.hostname === 'unpkg.com') {
-    e.respondWith(
-      caches.match(e.request).then(cached => {
-        if (cached) return cached;
-        return fetch(e.request).then(res => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          return res;
-        });
-      })
-    );
-    return;
-  }
-
-  // Network-first for the main HTML so updates are always picked up
-  if (url.pathname.endsWith('/') || url.pathname.endsWith('index.html')) {
-    e.respondWith(
-      fetch(e.request)
-        .then(res => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(e.request, clone));
-          return res;
-        })
-        .catch(() => caches.match(e.request))
-    );
+  // Any other page of the app that cannot be reached (offline) opens the stored app
+  if (sameOrigin && e.request.mode === 'navigate') {
+    e.respondWith(fetch(e.request).catch(() => caches.match('/').then(r => r || Response.error())));
     return;
   }
 
