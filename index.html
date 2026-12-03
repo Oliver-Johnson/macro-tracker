@@ -115,6 +115,15 @@
     -webkit-appearance: none;
   }
   input:focus, select:focus { border-color: var(--accent); }
+  /* Keyboard focus: a clear ring once the Tab key has been used; a mouse click or a touch hides it again */
+  html.kbd-nav :focus { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+  html.kbd-nav input:focus, html.kbd-nav select:focus, html.kbd-nav textarea:focus { outline-offset: -2px; }
+  html.kbd-nav .toggle-switch input:focus + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+  html.kbd-nav .a11y-quiet:focus, .a11y-quiet:focus { outline: none !important; }
+  /* Read out by screen readers, never shown */
+  .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  /* A clickable row made reachable by keyboard looks exactly as before */
+  button.btn-reset { background: none; border: none; color: inherit; font: inherit; text-align: inherit; padding: 0; margin: 0; width: 100%; display: block; cursor: pointer; -webkit-appearance: none; appearance: none; }
   label { font-size: 12px; color: var(--muted); margin-bottom: 4px; display: block; }
   .field { margin-bottom: 12px; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -157,9 +166,13 @@
   .ingredient-row:last-child { border-bottom: none; }
 
   /* ─── Toast ─── */
-  #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + var(--safe-top)); left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right)); max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  /* The two notices share one place at the top; if both are showing, one sits under the other */
+  #notice-stack { position: fixed; top: calc(8px + var(--safe-top)); left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right)); z-index: 9500; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #data-problem-notice, #storage-full-notice { pointer-events: auto; width: 100%; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.toast-top { top: calc(8px + var(--safe-top)); bottom: auto; transform: translateX(-50%) translateY(-20px); }
+  #toast.toast-top.show { transform: translateX(-50%) translateY(0); }
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
   .toast-action { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 700; margin: -8px -8px -8px 10px; padding: 8px; cursor: pointer; }
   #toast.show .toast-action { pointer-events: auto; }
@@ -310,6 +323,8 @@
     pointer-events: none;
   }
   #view-history.open { transform: translateX(0); pointer-events: auto; }
+  /* Closed, it is also out of the Tab order (hidden only once it has slid away) */
+  #view-history:not(.open) { visibility: hidden; transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94), visibility 0s 0.3s; }
   .history-header {
     display: flex; align-items: center; padding: 16px calc(16px + var(--safe-right)) 16px calc(16px + var(--safe-left));
     padding-top: calc(16px + var(--safe-top));
@@ -678,9 +693,9 @@
 <body>
 <div id="app">
   <!-- ═══ TODAY VIEW ═══ -->
-  <div id="view-today" class="view active">
+  <div id="view-today" role="main" class="view active">
     <div class="section-header">
-      <span class="section-title" id="today-date-label">Today</span>
+      <span class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" id="today-date-label">Today</span>
       <div style="display:flex;gap:6px;">
         <button id="today-sync-btn" class="btn btn-secondary btn-sm" onclick="syncFromMain()" title="Sync to server">⇅ Sync</button>
         <button class="btn btn-secondary btn-sm" onclick="showDatePicker()">📅 History</button>
@@ -731,7 +746,7 @@
 
     <!-- Meal breakdown card (Feature 6) -->
     <div class="card" id="meal-breakdown-card" data-section="today-meal-breakdown" style="display:none;">
-      <div class="card-title">Meal Breakdown</div>
+      <div class="card-title" role="heading" aria-level="2">Meal Breakdown</div>
       <table class="meal-breakdown-table" id="meal-breakdown-table"></table>
     </div>
 
@@ -755,7 +770,7 @@
 
     <!-- Food log -->
     <div class="card" id="today-food-log-card" data-section="today-food-log">
-      <div class="card-title">Food Log</div>
+      <div class="card-title" role="heading" aria-level="2">Food Log</div>
       <div id="food-log-list"></div>
     </div>
     </div>
@@ -793,26 +808,26 @@
 
     <!-- Diary notes -->
     <div class="card" id="today-notes-card" data-section="today-notes" style="margin-top:0;">
-      <div class="card-title" style="margin-bottom:8px;">Notes</div>
+      <div class="card-title" role="heading" aria-level="2" style="margin-bottom:8px;">Notes</div>
       <textarea id="diary-notes" rows="2" placeholder="How did today feel? Any notes…" oninput="saveDiaryNotes(this.value)"></textarea>
     </div>
 
     <!-- Weekly summary -->
     <div class="card" id="weekly-summary-card" data-section="today-weekly-summary" style="margin-top:0;">
-      <div class="card-title">7-Day Average</div>
+      <div class="card-title" role="heading" aria-level="2">7-Day Average</div>
       <div id="weekly-summary-body"></div>
     </div>
 
     <!-- Weight chart -->
     <div class="card" id="weight-chart-card" data-section="today-weight-chart" style="margin-top:0; display:none;">
-      <div class="card-title">Weight</div>
+      <div class="card-title" role="heading" aria-level="2">Weight</div>
       <div id="weight-chart-body" class="weight-chart"></div>
     </div>
 
     <!-- AI daily summary card -->
     <div class="card" id="today-ai-card" data-section="today-ai-summary" style="margin-top:0;display:none;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div class="card-title" style="margin-bottom:0;">✨ AI Daily Summary</div>
+        <div class="card-title" role="heading" aria-level="2" style="margin-bottom:0;">✨ AI Daily Summary</div>
         <button id="ai-daily-btn" class="btn btn-secondary btn-sm" onclick="generateDailySummary()">Generate</button>
       </div>
       <div id="ai-daily-body" style="font-size:13px;color:var(--muted);">Tap Generate for a personalised review of today's nutrition.</div>
@@ -831,8 +846,8 @@
   </div>
 
   <!-- ═══ LOG FOOD VIEW ═══ -->
-  <div id="view-log" class="view">
-    <div class="section-title" style="margin-bottom:14px;">Log Food</div>
+  <div id="view-log" role="main" class="view">
+    <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Log Food</div>
     <div class="tabs">
       <button class="tab active" onclick="switchLogTab('scan', this)">📷 Scan</button>
       <button class="tab" onclick="switchLogTab('search', this)">🔍 Search</button>
@@ -946,7 +961,7 @@
 
     <!-- Quick Add -->
     <div id="log-quickadd" class="log-tab" style="display:none; max-height:70vh; overflow-y:auto;">
-      <div class="card-title" style="margin-bottom:12px;">Quick Add Macros</div>
+      <div class="card-title" role="heading" aria-level="2" style="margin-bottom:12px;">Quick Add Macros</div>
       <div style="padding:0 4px;">
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Name (optional)</label>
@@ -1057,19 +1072,19 @@
   </div>
 
   <!-- ═══ RECIPES VIEW ═══ -->
-  <div id="view-recipes" class="view">
+  <div id="view-recipes" role="main" class="view">
     <div class="section-header">
-      <span class="section-title">Recipes</span>
+      <span class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1">Recipes</span>
       <button class="btn btn-primary btn-sm" onclick="openCreateRecipe()">+ New</button>
     </div>
     <div id="recipes-list"></div>
   </div>
 
   <!-- ═══ SETTINGS VIEW ═══ -->
-  <div id="view-settings" class="view">
-    <div class="section-title" style="margin-bottom:14px;">Settings</div>
+  <div id="view-settings" role="main" class="view">
+    <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Settings</div>
     <div class="card">
-      <div class="card-title">Daily Targets</div>
+      <div class="card-title" role="heading" aria-level="2">Daily Targets</div>
       <div class="field">
         <label>Calories (kcal)</label>
         <input type="number" inputmode="numeric" enterkeyhint="done" id="set-kcal" placeholder="2500">
@@ -1106,7 +1121,7 @@
       <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
     </div>
     <div class="card" id="settings-sync-card" style="margin-top:8px;">
-      <div class="card-title">Sync Server</div>
+      <div class="card-title" role="heading" aria-level="2">Sync Server</div>
       <div class="field">
         <label>Sync Server URL</label>
         <input type="url" id="set-sync-url" placeholder="https://your-tunnel.trycloudflare.com">
@@ -1115,7 +1130,7 @@
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
     </div>
     <div class="card" id="settings-ai-card" style="margin-top:8px;display:none;">
-      <div class="card-title">AI Features</div>
+      <div class="card-title" role="heading" aria-level="2">AI Features</div>
       <div class="toggle-row" style="border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:12px;">
         <div class="toggle-label">Enable AI</div>
         <label class="toggle-switch">
@@ -1143,9 +1158,9 @@
       <div style="margin-top:10px;font-size:11px;color:var(--muted);line-height:1.5;">⚠ Your API key is stored on this device and sent directly to the provider from your browser.</div>
     </div>
     <div class="card" style="margin-top:8px;">
-      <div class="card-title" onclick="toggleSavedFoods()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
+      <div class="card-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleSavedFoods()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
         <span id="saved-foods-header">Saved Foods</span>
-        <span id="saved-foods-chevron" style="font-size:12px;">▶</span>
+        <span id="saved-foods-chevron" aria-hidden="true" style="font-size:12px;">▶</span>
       </div>
       <div id="custom-foods-list" style="display:none;"></div>
     </div>
@@ -1168,9 +1183,9 @@
 
     <!-- ─── Appearance settings ─── -->
     <div class="card" style="margin-top:8px;">
-      <div class="card-title" onclick="toggleAppearance()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
+      <div class="card-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleAppearance()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
         <span id="appearance-header">Appearance</span>
-        <span id="appearance-chevron" style="font-size:12px;">▶</span>
+        <span id="appearance-chevron" aria-hidden="true" style="font-size:12px;">▶</span>
       </div>
       <div id="appearance-body" style="display:none;">
         <div style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--border);">
@@ -1303,9 +1318,9 @@
 
     <!-- ─── Data ─── -->
     <div class="card" style="margin-top:8px;">
-      <div class="card-title" onclick="toggleData()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
+      <div class="card-title" role="button" tabindex="0" aria-expanded="false" onclick="toggleData()" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
         <span id="data-header">Data</span>
-        <span id="data-chevron" style="font-size:12px;">▶</span>
+        <span id="data-chevron" aria-hidden="true" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
         <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-03.1</div>
@@ -1329,7 +1344,7 @@
 
     <!-- ─── Support Me section ─── -->
     <div class="card" style="margin-top:8px;">
-      <div class="card-title">Support Me</div>
+      <div class="card-title" role="heading" aria-level="2">Support Me</div>
       <div style="font-size:13px;color:var(--muted);margin-bottom:12px;">Macrolog is free and open. No ads, no accounts, no fees. If it saves you time, a coffee goes a long way.</div>
       <a href="https://ko-fi.com/oliver_johnson" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;text-decoration:none;transition:opacity 0.15s;" onmouseenter="this.style.opacity='0.85'" onmouseleave="this.style.opacity='1'">
         &#9749; Buy me a coffee
@@ -1356,8 +1371,8 @@
   </div>
 
   <!-- ═══ TRENDS VIEW ═══ -->
-  <div id="view-trends" class="view">
-    <div class="section-title" style="margin-bottom:12px;">Trends</div>
+  <div id="view-trends" role="main" class="view">
+    <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:12px;">Trends</div>
 
     <!-- Date range pills -->
     <div style="display:flex;gap:8px;margin-bottom:14px;">
@@ -1394,7 +1409,7 @@
     <!-- AI weekly review card -->
     <div class="card" id="trends-ai-card" style="margin-top:10px;display:none;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <div class="card-title" style="margin-bottom:0;">✨ AI Weekly Review</div>
+        <div class="card-title" role="heading" aria-level="2" style="margin-bottom:0;">✨ AI Weekly Review</div>
         <button id="ai-weekly-btn" class="btn btn-secondary btn-sm" onclick="generateWeeklySummary()">Generate</button>
       </div>
       <div id="ai-weekly-body" style="font-size:13px;color:var(--muted);">Tap Generate for an AI-powered analysis of your week.</div>
@@ -1402,12 +1417,12 @@
   </div>
 
   <!-- ═══ FASTING VIEW ═══ -->
-  <div id="view-fasting" class="view">
-    <div class="section-title" style="margin-bottom:14px;">Intermittent Fasting</div>
+  <div id="view-fasting" role="main" class="view">
+    <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Intermittent Fasting</div>
 
     <!-- Protocol selector -->
     <div class="card">
-      <div class="card-title">Protocol</div>
+      <div class="card-title" role="heading" aria-level="2">Protocol</div>
       <div class="if-preset-pills" id="if-preset-pills">
         <button class="if-preset-pill" onclick="ifSelectPreset(16,this)">16:8</button>
         <button class="if-preset-pill" onclick="ifSelectPreset(18,this)">18:6</button>
@@ -1463,7 +1478,7 @@
 
     <!-- 7-day history -->
     <div class="card">
-      <div class="card-title">Last 7 Days</div>
+      <div class="card-title" role="heading" aria-level="2">Last 7 Days</div>
       <div id="if-history-chips" style="display:flex; gap:6px; justify-content:space-between;"></div>
       <div style="display:flex; gap:14px; margin-top:10px; font-size:11px; color:var(--muted);">
         <span><span style="color:var(--protein);">●</span> Completed</span>
@@ -1477,8 +1492,8 @@
   <!-- (rendered outside #app so it overlays everything, placed here for proximity) -->
 
   <!-- ─── Bottom nav ─── -->
-  <nav>
-    <button class="active" onclick="switchView('today', this)">
+  <nav aria-label="Main">
+    <button class="active" aria-current="page" onclick="switchView('today', this)">
       <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       Today
     </button>
@@ -1509,7 +1524,7 @@
 <div id="view-history" ontouchstart="histTouchStart(event)" ontouchend="histTouchEnd(event)">
   <div class="history-header">
     <button class="history-back" onclick="closeHistoryScreen()">← Back</button>
-    <div class="history-title">Macro History</div>
+    <div class="history-title" role="heading" aria-level="1">Macro History</div>
   </div>
   <div class="history-body" id="history-body">
     <div class="hist-pill-toggle" id="hist-range-toggle">
@@ -1548,7 +1563,7 @@
 
     <!-- Step 1: body stats -->
     <div class="onboarding-step active" id="ob-step-1">
-      <div class="onboarding-title">Welcome!</div>
+      <div class="onboarding-title" role="heading" aria-level="2">Welcome!</div>
       <div class="onboarding-sub">Let's calculate your daily targets. First, a few body stats.</div>
       <div class="field">
         <label>Biological sex <span style="font-size:11px;font-weight:400;color:var(--muted);">(used for BMR calculation)</span></label>
@@ -1565,7 +1580,7 @@
 
     <!-- Step 2: activity level -->
     <div class="onboarding-step" id="ob-step-2">
-      <div class="onboarding-title">Activity Level</div>
+      <div class="onboarding-title" role="heading" aria-level="2">Activity Level</div>
       <div class="onboarding-sub">How active are you on a typical week?</div>
       <div class="activity-option selected" data-mult="1.2" onclick="obSelectActivity(this)">
         <div><div class="act-label">Sedentary</div><div class="act-sub">Little or no exercise, desk job</div></div>
@@ -1595,7 +1610,7 @@
 
     <!-- Step 3: goal -->
     <div class="onboarding-step" id="ob-step-3">
-      <div class="onboarding-title">Your Goal</div>
+      <div class="onboarding-title" role="heading" aria-level="2">Your Goal</div>
       <div class="onboarding-sub">What do you want to achieve?</div>
       <div class="goal-option selected" data-adj="-300" onclick="obSelectGoal(this)">
         <span style="font-size:20px;">-</span>
@@ -1627,7 +1642,7 @@
 
     <!-- Step 4: diet type -->
     <div class="onboarding-step" id="ob-step-4">
-      <div class="onboarding-title">Diet style</div>
+      <div class="onboarding-title" role="heading" aria-level="2">Diet style</div>
       <div class="onboarding-sub" style="margin-bottom:12px;">Choose how you want your calories split between protein, carbs and fat.</div>
 
       <div class="goal-option selected" data-diet="standard" onclick="obSelectDiet(this)">
@@ -1659,7 +1674,7 @@
 <div id="tour-welcome-backdrop">
   <div id="tour-welcome-modal">
     <span class="tw-icon">🥗</span>
-    <div class="tw-title">Macro Tracker</div>
+    <div class="tw-title" role="heading" aria-level="1">Macro Tracker</div>
     <div class="tw-tagline">Your daily nutrition companion</div>
     <div class="tw-desc">Log meals, track macros, monitor your weight and water, and build healthy habits — all in one place.</div>
     <div class="tw-pwa"><strong>Install as an app:</strong> on iPhone or iPad tap the Share button, then "Add to Home Screen". In other browsers, look in the browser's menu for "Install app" or "Add to Home screen", if it offers one. You can also do this later from Settings &rsaquo; Data.</div>
@@ -1705,7 +1720,7 @@
 <div class="modal-backdrop" id="weight-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('weight-modal')">✕</button>
-    <div class="modal-title" id="weight-modal-title">Log Food</div>
+    <div class="modal-title" role="heading" aria-level="2" id="weight-modal-title">Log Food</div>
     <div id="weight-modal-macros" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
     <div id="weight-modal-warning" style="display:none;background:#3d1f1f;border:1px solid #7a2e2e;border-radius:8px;padding:10px 12px;font-size:12px;color:#f87171;margin-bottom:12px;">⚠️ Nutritional data missing for this product — edit before logging</div>
     <div class="meal-pills" id="meal-pills">
@@ -1719,8 +1734,8 @@
       <input type="number" inputmode="decimal" enterkeyhint="done" id="weight-input" placeholder="100" min="1">
     </div>
     <div style="margin-bottom:12px;">
-      <button type="button" onclick="togglePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
-        <span id="pan-calc-chevron">▶</span> Use pan weight calculator
+      <button type="button" aria-expanded="false" onclick="togglePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
+        <span id="pan-calc-chevron" aria-hidden="true">▶</span> Use pan weight calculator
       </button>
       <div id="pan-calc" style="display:none;margin-top:10px;background:var(--bg3);border-radius:8px;padding:10px;">
         <div class="field-row" style="margin-bottom:0;">
@@ -1743,7 +1758,7 @@
 <div class="modal-backdrop" id="edit-entry-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('edit-entry-modal')">✕</button>
-    <div class="modal-title">Edit Entry</div>
+    <div class="modal-title" role="heading" aria-level="2">Edit Entry</div>
     <div class="field" style="margin-bottom:10px;"><label>Date</label><input type="date" id="edit-date"></div>
     <div class="meal-pills" id="edit-meal-pills">
       <button class="meal-pill" onclick="selectEditMeal('Breakfast',this)">Breakfast</button>
@@ -1768,7 +1783,7 @@
 <div class="modal-backdrop" id="recipe-log-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('recipe-log-modal')">✕</button>
-    <div class="modal-title" id="recipe-log-title">Log Recipe</div>
+    <div class="modal-title" role="heading" aria-level="2" id="recipe-log-title">Log Recipe</div>
     <div id="recipe-log-info" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
     <div class="meal-pills" id="recipe-meal-pills">
       <button class="meal-pill" onclick="selectRecipeMeal('Breakfast',this)">Breakfast</button>
@@ -1793,12 +1808,12 @@
 <div class="modal-backdrop" id="recipe-edit-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('recipe-edit-modal')">✕</button>
-    <div class="modal-title" id="recipe-edit-title">New Recipe</div>
+    <div class="modal-title" role="heading" aria-level="2" id="recipe-edit-title">New Recipe</div>
     <div class="field">
       <label>Recipe name</label>
       <input type="text" id="recipe-name-input" placeholder="e.g. My Chilli" oninput="saveRecipeDraft()">
     </div>
-    <div class="card-title">Ingredients</div>
+    <div class="card-title" role="heading" aria-level="2">Ingredients</div>
     <div id="recipe-ingredients-list" style="margin-bottom:10px;"></div>
     <div style="display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap;">
       <button class="btn btn-secondary btn-sm" onclick="addRecipeIngredient('scan')">+ Scan</button>
@@ -1815,8 +1830,8 @@
       <input type="number" inputmode="numeric" enterkeyhint="done" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
     </div>
     <div style="margin-bottom:12px;">
-      <button type="button" onclick="toggleRecipePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
-        <span id="recipe-pan-calc-chevron">▶</span> Use pan weight
+      <button type="button" aria-expanded="false" onclick="toggleRecipePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
+        <span id="recipe-pan-calc-chevron" aria-hidden="true">▶</span> Use pan weight
       </button>
       <div id="recipe-pan-calc" style="display:none;margin-top:10px;background:var(--bg3);border-radius:8px;padding:10px;">
         <div class="field-row" style="margin-bottom:0;">
@@ -1842,7 +1857,7 @@
 <div class="modal-backdrop" id="ingredient-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('ingredient-modal')">✕</button>
-    <div class="modal-title">Add Ingredient</div>
+    <div class="modal-title" role="heading" aria-level="2">Add Ingredient</div>
     <div id="ingredient-modal-content"></div>
   </div>
 </div>
@@ -1851,7 +1866,7 @@
 <div class="modal-backdrop" id="date-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('date-modal')">✕</button>
-    <div class="modal-title">History</div>
+    <div class="modal-title" role="heading" aria-level="2">History</div>
     <div class="cal-header">
       <button class="cal-nav-btn" onclick="calNavigate(-1)">&#8249;</button>
       <span class="cal-month-label" id="cal-month-label"></span>
@@ -1866,7 +1881,7 @@
 <div class="modal-backdrop" id="edit-targets-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('edit-targets-modal')">✕</button>
-    <div class="modal-title">Edit Targets</div>
+    <div class="modal-title" role="heading" aria-level="2">Edit Targets</div>
     <div class="field">
       <label class="field-label">Protein (g)</label>
       <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-protein" class="field-input" min="0">
@@ -1891,7 +1906,7 @@
 <div class="modal-backdrop" id="exercise-modal">
   <div class="modal">
     <button class="modal-close" onclick="closeModal('exercise-modal')">✕</button>
-    <div class="modal-title">Log Exercise</div>
+    <div class="modal-title" role="heading" aria-level="2">Log Exercise</div>
     <div class="field">
       <label>Activity name</label>
       <input type="text" id="ex-name" placeholder="e.g. Running, Cycling…">
@@ -1914,11 +1929,12 @@
 <div class="modal-backdrop" id="weight-history-modal">
   <div class="modal" style="max-height:80vh;overflow-y:auto;">
     <button class="modal-close" onclick="closeModal('weight-history-modal')">&#10005;</button>
-    <div class="modal-title">Weight History</div>
+    <div class="modal-title" role="heading" aria-level="2">Weight History</div>
     <div id="weight-history-list" style="margin-top:4px;"></div>
   </div>
 </div>
 
+<div id="notice-stack">
 <div id="data-problem-notice" role="alert" style="display:none;">
   <div style="font-weight:700; margin-bottom:4px;">Some saved data couldn't be read</div>
   <div>Parts of the app may look empty. Nothing has been deleted: the original is kept on this device. Export a backup now, then import a good backup if you have one.</div>
@@ -1935,7 +1951,10 @@
     <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('storage-full-notice').style.display = 'none'">Dismiss</button>
   </div>
 </div>
+</div>
 <div id="toast"></div>
+<div id="a11y-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="a11y-alert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
 <script>
 // ═══════════════════════════════════════════════════
@@ -2506,11 +2525,12 @@ function switchView(name, btn) {
   if (name !== 'log' && scanActive) stopScan();
   if (name !== 'recipes') stopIngredientScan();
   if (name !== 'log') stopOcrWorker();
+  const pressed = !!btn && (document.activeElement === btn || (window.event && window.event.type === 'click')); // chosen by the user, not by the app
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
   document.getElementById('view-' + name).classList.add('active');
-  if (btn) btn.classList.add('active');
+  if (btn) { btn.classList.add('active'); if (btn.closest('nav')) btn.setAttribute('aria-current', 'page'); }
   currentView = name;
   if (name === 'today') renderToday();
   if (name === 'recipes') renderRecipes();
@@ -2518,6 +2538,12 @@ function switchView(name, btn) {
   if (name === 'trends') renderTrends();
   if (name === 'fasting') renderFastingView();
   if (name === 'log') { /* keep current tab */ }
+  // Say the page changed: from the keyboard focus moves to the new page's heading, otherwise it is read out
+  if (pressed && !overlayStack.length) {
+    const h = document.querySelector('#view-' + name + ' [aria-level="1"]');
+    if (h && usingKeyboard()) focusQuietly(h);
+    else if (h) announce(h.textContent.trim());
+  }
 }
 
 // ═══════════════════════════════════════════════════
@@ -5100,12 +5126,14 @@ function overlayOpened(id) {
   if (overlayStack.includes(id)) return;
   overlayStack.push(id);
   syncOverlayHistory();
+  dialogOpened(id);
 }
 function overlayClosed(id) {
   const i = overlayStack.lastIndexOf(id);
   if (i < 0) return;
   overlayStack.splice(i, 1);
   syncOverlayHistory();
+  dialogClosed(id);
 }
 function syncOverlayHistory() {
   if (historyMoving || closingFromHistory) return;
@@ -5160,6 +5188,185 @@ document.addEventListener('keydown', e => {
   btn.click();
 });
 
+// ═══════════════════════════════════════════════════
+//  KEYBOARD AND SCREEN READER SUPPORT
+// ═══════════════════════════════════════════════════
+// The focus ring shows once Tab has been used; a mouse click or a touch hides it again.
+document.addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('kbd-nav'); }, true);
+['mousedown', 'touchstart'].forEach(t => document.addEventListener(t, () => document.documentElement.classList.remove('kbd-nav'), { capture: true, passive: true }));
+function usingKeyboard() { return document.documentElement.classList.contains('kbd-nav'); }
+
+// Rows and options that are not real buttons (role="button" tabindex="0") work with Enter and Space too.
+document.addEventListener('keydown', e => {
+  if ((e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') || e.defaultPrevented || e.repeat) return;
+  const t = e.target;
+  if (!t || !t.getAttribute || t.getAttribute('role') !== 'button' || /^(BUTTON|A|INPUT|SELECT|TEXTAREA|LABEL)$/.test(t.tagName)) return;
+  e.preventDefault();
+  t.click();
+});
+
+// Screen readers read out what the toast says: errors straight away, everything else when they can.
+// The same text again is read again (the region is emptied first).
+function announce(msg, urgent) {
+  const el = document.getElementById(urgent ? 'a11y-alert' : 'a11y-status');
+  if (!el || !msg) return;
+  el.textContent = '';
+  clearTimeout(el._timer);
+  el._timer = setTimeout(() => { el.textContent = msg; }, 60);
+}
+const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
+
+// The toast never covers something else: with a sheet or screen open it shows at the top (a sheet's
+// main button is at its bottom), and above the "new version" button when that is showing.
+function placeToast() {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  const covered = overlayStack.length > 0;
+  el.classList.toggle('toast-top', covered);
+  const n = document.getElementById('update-notice');
+  el.style.bottom = !covered && n && n.getClientRects().length
+    ? (window.innerHeight - n.getBoundingClientRect().top + 8) + 'px' : '';
+}
+
+// ─── Sheets and screens are dialogs ───
+// Everything that goes on overlayStack is a dialog: named, focus moves in when it opens, Tab stays
+// inside, the page behind is hidden from screen readers (and inert where the browser supports it),
+// and focus goes back to what opened it when it closes.
+const DIALOG_NAMES = { wizard: 'Set your targets', tour: 'Tour' };
+function dialogPanel(id) {
+  if (id === 'history') return document.getElementById('view-history');
+  if (id === 'breakdown') { const m = document.getElementById('macro-breakdown-modal'); return m && m.firstElementChild && m.firstElementChild.firstElementChild; }
+  if (id === 'wizard') return document.querySelector('#onboarding-backdrop .onboarding-modal');
+  if (id === 'tour-welcome') return document.getElementById('tour-welcome-modal');
+  if (id === 'tour') return document.getElementById('tour-tooltip');
+  const el = document.getElementById(id);
+  return el && (el.querySelector('.modal') || el);
+}
+function isShown(el) { return !!el && el.isConnected && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'; }
+function inClosedDialog(el) { const d = el.closest('[role="dialog"]'); return !!d && !d.hasAttribute('data-dialog'); }
+const dialogOpeners = {};   // id -> where focus goes back to, best first
+let closedOpeners = null;   // those of a dialog closed a moment ago, for one opened straight after it
+function opener(el) { return { el, id: el.id, label: el.getAttribute('aria-label') }; }
+function dialogOpened(id) {
+  const panel = dialogPanel(id);
+  if (!panel) return;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.setAttribute('data-dialog', id);
+  if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+  panel.classList.add('a11y-quiet');
+  const title = !DIALOG_NAMES[id] && panel.querySelector('.modal-title, .history-title, .tw-title, h3');
+  if (title) { if (!title.id) title.id = 'dialog-title-' + id; panel.setAttribute('aria-labelledby', title.id); }
+  else if (DIALOG_NAMES[id]) panel.setAttribute('aria-label', DIALOG_NAMES[id]);
+  if (id === 'tour') panel.setAttribute('aria-labelledby', 'tour-tt-title tour-tt-body');
+  const a = document.activeElement;
+  let list = [];
+  if (a && a !== document.body && !panel.contains(a) && !inClosedDialog(a)) {
+    list.push(opener(a));
+    const outer = a.closest('[data-dialog]');
+    if (outer) list = list.concat(dialogOpeners[outer.getAttribute('data-dialog')] || []);
+  }
+  dialogOpeners[id] = list.concat(closedOpeners || []);
+  dialogBackground();
+  placeToast();
+  if (!panel.contains(document.activeElement)) focusQuietly(panel);
+}
+function dialogClosed(id) {
+  const panel = dialogPanel(id);
+  if (panel) panel.removeAttribute('data-dialog');
+  const list = dialogOpeners[id] || [];
+  delete dialogOpeners[id];
+  dialogBackground();
+  placeToast();
+  // After the handler that closed it has finished, as it may redraw the opener or open another sheet
+  closedOpeners = list;
+  setTimeout(() => { if (closedOpeners === list) closedOpeners = null; restoreFocus(list); }, 0);
+}
+function findOpener(o, scope) {
+  let el = o.el;
+  if (!isShown(el)) el = (o.id && document.getElementById(o.id)) || null;
+  if (!isShown(el) && o.label) el = Array.from(document.querySelectorAll('[aria-label]')).find(x => x.getAttribute('aria-label') === o.label && isShown(x)) || null;
+  if (!isShown(el) || inClosedDialog(el)) return null;
+  return (scope ? scope.contains(el) : !el.closest('[data-dialog]')) ? el : null;
+}
+function restoreFocus(list) {
+  const topId = overlayStack[overlayStack.length - 1];
+  const top = topId ? dialogPanel(topId) : null;
+  const a = document.activeElement;
+  if (top) {
+    if (!top.contains(a)) { let el = null; list.some(o => (el = findOpener(o, top))); focusQuietly(el || top); }
+    return;
+  }
+  if (a && a !== document.body && isShown(a) && !inClosedDialog(a)) return; // already somewhere sensible
+  let el = null;
+  list.some(o => (el = findOpener(o, null)));
+  // A field is given focus back only from the keyboard, so a phone's keyboard does not pop up
+  if (el && (usingKeyboard() || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) focusQuietly(el);
+  else if (!el && usingKeyboard()) { const h = document.querySelector('.view.active [aria-level="1"]'); if (h) focusQuietly(h); }
+}
+// Focus moved by the app shows no ring to someone using a mouse or touch (older browsers would show one)
+function focusQuietly(el) {
+  if (!usingKeyboard() && !el.classList.contains('a11y-quiet')) {
+    el.classList.add('a11y-quiet');
+    el.addEventListener('blur', () => el.classList.remove('a11y-quiet'), { once: true });
+  }
+  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+}
+// What is behind the top dialog: hidden from screen readers, and inert where supported. The nav stays
+// tappable (as before) and is only taken out of the Tab order; aria-modal keeps screen readers in the dialog.
+const CAN_INERT = 'inert' in HTMLElement.prototype;
+const ALWAYS_REACHABLE = ['notice-stack', 'toast', 'a11y-status', 'a11y-alert'];
+function dialogBackground() {
+  const topId = overlayStack[overlayStack.length - 1];
+  const panel = topId ? dialogPanel(topId) : null;
+  const parts = [];
+  Array.from(document.body.children).forEach(el => { if (el.id === 'app') parts.push(...Array.from(el.children)); else parts.push(el); });
+  parts.forEach(el => {
+    if (/^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || ALWAYS_REACHABLE.includes(el.id)) return;
+    const hide = !!panel && !el.contains(panel);
+    if (hide === el.hasAttribute('data-behind-dialog')) return;
+    if (el.tagName === 'NAV') { // still tappable and still listed; only out of the Tab order
+      el.querySelectorAll('button').forEach(b => { if (hide) b.setAttribute('tabindex', '-1'); else b.removeAttribute('tabindex'); });
+      if (hide) el.setAttribute('data-behind-dialog', ''); else el.removeAttribute('data-behind-dialog');
+      return;
+    }
+    if (hide) {
+      el.setAttribute('data-behind-dialog', el.getAttribute('aria-hidden') || '');
+      el.setAttribute('aria-hidden', 'true');
+      if (CAN_INERT) el.inert = true;
+    } else {
+      const was = el.getAttribute('data-behind-dialog');
+      el.removeAttribute('data-behind-dialog');
+      if (was) el.setAttribute('aria-hidden', was); else el.removeAttribute('aria-hidden');
+      if (CAN_INERT) el.inert = false;
+    }
+  });
+}
+// Tab and Shift+Tab go round the top dialog's controls only
+function dialogControls(panel) {
+  return Array.from(panel.querySelectorAll('a[href], button, input, select, textarea, [tabindex]'))
+    .filter(el => el.tabIndex >= 0 && !el.disabled && isShown(el));
+}
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || e.defaultPrevented || !overlayStack.length) return;
+  const panel = dialogPanel(overlayStack[overlayStack.length - 1]);
+  if (!panel) return;
+  const list = dialogControls(panel), a = document.activeElement;
+  if (!list.length) { e.preventDefault(); panel.focus(); return; }
+  const first = list[0], last = list[list.length - 1];
+  if (!panel.contains(a) || a === panel) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+});
+// Focus that lands behind the top dialog anyway (older browsers, a tap on the nav) goes back into it
+document.addEventListener('focusin', e => {
+  if (!overlayStack.length) return;
+  const panel = dialogPanel(overlayStack[overlayStack.length - 1]);
+  const t = e.target;
+  if (!panel || !isShown(panel) || panel.contains(t) || (t.closest && t.closest('#notice-stack, #toast'))) return;
+  focusQuietly(panel);
+});
+
 // Close modals on backdrop click
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
   backdrop.addEventListener('click', e => {
@@ -5191,13 +5398,15 @@ function toast(msg, action) {
     b.onclick = () => { el.classList.remove('show'); b.remove(); action.run(); };
     el.appendChild(b);
   }
+  placeToast();
   el.classList.add('show');
+  announce(action ? msg + '. ' + action.label + ' is available.' : String(msg), !action && ERROR_MESSAGE.test(String(msg)));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.remove('show');
     if (action) { const b = el.querySelector('.toast-action'); if (b) b.remove(); pendingUndo = null; }
     if (laterToast) { const m = laterToast; laterToast = null; toast(m); }
-  }, action ? 5000 : 2500);
+  }, action ? 5000 : Math.min(4000, Math.max(2500, String(msg).length * 60))); // longer messages stay a little longer
 }
 // A message the user did not just ask for (a sync result, for example) waits while an Undo is
 // on screen, so it cannot take the Undo away before its time is up.
@@ -5484,6 +5693,7 @@ function showUpdateNotice() {
     window.location.reload();
   };
   document.body.appendChild(b);
+  placeToast();
 }
 
 if ('serviceWorker' in navigator) {
@@ -5890,6 +6100,7 @@ function togglePanCalc() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  chevron.parentElement.setAttribute('aria-expanded', String(!open));
   if (!open) {
     document.getElementById('pan-empty').value = '';
     document.getElementById('pan-full').value = '';
@@ -5902,6 +6113,7 @@ function toggleRecipePanCalc() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  chevron.parentElement.setAttribute('aria-expanded', String(!open));
   if (!open) {
     document.getElementById('recipe-pan-empty').value = '';
     document.getElementById('recipe-pan-full').value = '';
@@ -5932,6 +6144,7 @@ function toggleSavedFoods() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  chevron.parentElement.setAttribute('aria-expanded', String(!open));
 }
 
 // ─── Theme (dark / light / auto) ───
@@ -5968,6 +6181,7 @@ function toggleAppearance() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  chevron.parentElement.setAttribute('aria-expanded', String(!open));
 }
 
 // ─── Data toggle ───
@@ -5977,6 +6191,7 @@ function toggleData() {
   const open = el.style.display !== 'none';
   el.style.display = open ? 'none' : '';
   chevron.textContent = open ? '▶' : '▼';
+  chevron.parentElement.setAttribute('aria-expanded', String(!open));
   if (!open) { renderStorageStatus(); renderInstallRow(); }
 }
 

@@ -2948,3 +2948,130 @@ test.describe('keeping data and installing', () => {
     expect(await page.evaluate(() => ['mt_last_export', 'mt_persist_asked', 'mt_ios_storage_notice'].map(k => localStorage.getItem(k)))).toEqual([null, null, null]);
   });
 });
+
+// ─── Keyboard and screen readers ─────────────────────────────────────────────
+
+// Today's log has two entries, and there is a saved food and a recipe.
+async function seedA11y(page) {
+  await page.addInitScript(targets => {
+    if (sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    localStorage.setItem('mt_logs', JSON.stringify([{ date: today, notes: '', entries: [
+      { id: 'a1', name: 'Porridge oats', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6, weight: 80 },
+      { id: 'a2', name: 'Banana', meal: 'Snacks', kcal: 90, protein: 1, carbs: 23, fat: 0, weight: 100 }] }]));
+    localStorage.setItem('mt_custom_foods', JSON.stringify([{ id: 'c1', name: 'My oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }]));
+    localStorage.setItem('mt_recipes', JSON.stringify([{ id: 'r1', name: 'Chilli', totalWeight: 1200, ingredients: [],
+      totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 } }]));
+  }, TARGETS);
+}
+
+// Where keyboard focus is, and the dialog (if any) it is in
+function focusAt(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    const d = a && a.closest('[role="dialog"]');
+    const ids = d && (d.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean);
+    return {
+      inDialog: !!d,
+      dialog: d ? (d.getAttribute('aria-label') || ids.map(i => document.getElementById(i).textContent).join(' ')).trim() : null,
+      modal: d ? d.getAttribute('aria-modal') : null,
+      label: a === document.body ? 'BODY' : (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+    };
+  });
+}
+
+// Opened with Enter on `opener`: focus moves into a named modal dialog, Tab and Shift+Tab never
+// leave it, the page behind is hidden from screen readers, Escape closes it and focus is back.
+async function expectKeyboardDialog(page, opener, name, what) {
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  let f = await focusAt(page);
+  expect(f.inDialog, `${what}: focus moved into the dialog`).toBe(true);
+  expect(f.modal, what).toBe('true');
+  expect(f.dialog, what).toContain(name);
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), `${what}: page behind hidden`).toBe('true');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(key);
+      f = await focusAt(page);
+      expect(f.inDialog, `${what}: ${key} stayed in the dialog (at "${f.label}")`).toBe(true);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  await expect(opener, `${what}: focus is back on the opener`).toBeFocused();
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), what).toBeNull();
+}
+
+test.describe('keyboard and screen readers', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    await page.keyboard.press('Tab'); // keyboard user from here on
+  });
+
+  test('sheets are dialogs: focus goes in, Tab stays inside, Escape closes and focus comes back', async ({ page }) => {
+    await expectKeyboardDialog(page, page.locator('button[onclick="showDatePicker()"]'), 'History', 'date sheet');
+    await expectKeyboardDialog(page, page.locator('#food-log-list .log-entry').first().locator('button[title="Edit"]'), 'Edit Entry', 'edit entry');
+    await expectKeyboardDialog(page, page.locator('#view-today').getByRole('button', { name: /Targets/ }), 'Edit Targets', 'targets');
+    // Nested: a recipe's ingredient sheet goes back to its button in the recipe sheet, then to "+ New"
+    await openView(page, 'Recipes');
+    const add = page.locator('button[onclick="openCreateRecipe()"]');
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const search = page.locator('#recipe-edit-modal button[onclick="addRecipeIngredient(\'manual\')"]');
+    await search.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).dialog).toContain('Add Ingredient');
+    await page.keyboard.press('Escape');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    // One sheet straight after another: Log Only opens the weight sheet, which goes back to Log Only
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.keyboard.press('Tab');
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log Only' });
+    await logOnly.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).inDialog).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(logOnly).toBeFocused();
+  });
+
+  test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-alert')).toHaveText(/./);
+    expect(await page.locator('#a11y-alert').getAttribute('aria-live')).toBe('assertive');
+    await page.fill('#qa-name', 'Apple');
+    await page.fill('#qa-kcal', '52');
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-status')).toHaveText('Added Apple');
+    expect(await page.locator('#a11y-status').getAttribute('aria-live')).toBe('polite');
+  });
+
+  test('a keyboard user sees a focus ring on fields and switches; a mouse user does not', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    const ring = loc => loc.evaluate(el => getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).outlineWidth);
+    await page.locator('#qa-name').click();
+    expect(await ring(page.locator('#qa-name')), 'mouse').toMatch(/^none/);
+    await page.keyboard.press('Tab');
+    expect(await ring(page.locator('#qa-kcal')), 'keyboard').toBe('solid 2px');
+    await openView(page, 'Settings');
+    const sw = page.locator('#view-settings .toggle-switch:visible input').first();
+    await sw.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await sw.evaluate(el => getComputedStyle(el.nextElementSibling).outlineStyle)).toBe('solid');
+  });
+});
