@@ -257,7 +257,8 @@
   .stat-chips { display: flex; gap: 8px; margin-bottom: 12px; }
   .stat-chip { flex: 1; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
   .stat-chip-val { font-size: 0.9375rem; font-weight: 700; color: var(--accent2); }
-  .stat-chip-lbl { overflow-wrap: anywhere; font-size: 0.6875rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+  /* 10.5px with no extra letter spacing: a little bigger than before, and it still breaks into the same lines on every phone */
+  .stat-chip-lbl { overflow-wrap: anywhere; font-size: 0.65625rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0; }
 
   /* ─── Water card (Feature 2) ─── */
   .water-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
@@ -6568,7 +6569,7 @@ function renderHistChart() {
   let histSummary = `${histWhat}, ${n} days from ${histFmtDate(data[0].dateKey)} to ${histFmtDate(data[n - 1].dateKey)}. `;
   if (withData.length) {
     const avgKcal = Math.round(withData.reduce((a, d) => a + d.totals.kcal, 0) / withData.length);
-    histSummary += `${withData.length} days with food logged, average ${avgKcal} kcal a day.`;
+    histSummary += `${plural(withData.length, 'day', 'days')} with food logged, average ${avgKcal} kcal a day.`;
   } else histSummary += 'No food logged in this period.';
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', histSummary);
@@ -7013,7 +7014,7 @@ function renderTrends() {
   // Text alternative: a summary and the same numbers as a table
   const kcalDays = data.filter(d => d.kcal != null && d.kcal > 0);
   let trendsSummary = `Calories and weight, ${n} days from ${histFmtDate(data[0].date)} to ${histFmtDate(data[n - 1].date)}. `;
-  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${kcalDays.length} days with food logged, against a target of ${Math.round(kcalTarget)}. `;
+  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${plural(kcalDays.length, 'day', 'days')} with food logged, against a target of ${Math.round(kcalTarget)}. `;
   else trendsSummary += 'No food logged. ';
   const wDays = data.filter(d => d.weight != null);
   if (wDays.length) trendsSummary += `Weight ${num(wDays[0].weight)} kg on ${histFmtDate(wDays[0].date)} to ${num(wDays[wDays.length - 1].weight)} kg on ${histFmtDate(wDays[wDays.length - 1].date)}.`;
