@@ -224,13 +224,42 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-01.9 (Phone layout) ── -->
+    <!-- ── v2026-12-03.1 (iPhone storage and install) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-01.9</span>
+        <span class="release-version">v2026-12-03.1</span>
         <span class="release-date">3 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">New</div>
+          <ul class="changes">
+            <li><strong>Keeping your data on this device</strong> — the first time you save something, Macrolog asks your browser to keep its data instead of clearing it when space runs low. Some browsers ask you first; if you say no, Macrolog will not ask again by itself. Settings &rsaquo; Data now says whether your browser has agreed, and when you last exported a backup on this device (backups made before this update are not known, so it says "No backup recorded yet")</li>
+            <li><strong>A note for Safari on iPhone and iPad</strong> — if you use Macrolog in a Safari tab and have logged something, a note on Today explains once that Safari can delete a website's saved data if you don't open it for 7 days, that adding Macrolog to your Home Screen avoids this, and that the Home Screen app keeps its own separate storage, so you should export a backup first and import it there. It has an Export button and, once closed, does not come back for 90 days. Nothing is ever moved or deleted for you</li>
+            <li><strong>Install from Settings</strong> — Settings &rsaquo; Data has an Install app button when your browser offers one, or the steps for your browser when it does not (on iPhone and iPad: Share, then Add to Home Screen)</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Your browser's own install offer</strong> — Macrolog used to hide it. It now shows when your browser chooses to show it</li>
+            <li><strong>"Your browser doesn't support installing"</strong> — the tour said this to Chrome and Firefox users who could install. It now tells you where to look in your browser's menu</li>
+            <li><strong>The home-screen icon</strong> — the app now has proper icons, so iPhones and iPads show the Macrolog icon instead of a picture of the page, and Android shows the same salad on every phone without cutting off its corners</li>
+            <li><strong>Turning the installed app sideways</strong> — on Android the installed app was locked upright. It now turns with your phone or tablet</li>
+            <li><strong>Status bar colour</strong> — on Android, with the Light theme (or Auto in light mode), the bar at the top of the screen is now light too instead of staying black</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.9 (Phone layout) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.9</span>
+        <span class="release-date">3 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">
