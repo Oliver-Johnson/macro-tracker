@@ -568,9 +568,39 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
   await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
   expect(await sync(phone)).toMatch(/server offline\?$/);
   expect(dropped).toBe(true);
+  // An entry deleted with the button before the retry stays deleted
+  const gone = (await entries(phone))[0].id;
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
   await sync(phone); await sync(desk);
+  expect(await has(phone, gone)).toBe(false);
+  expect(await has(desk, gone)).toBe(false);
   expect(await phone.evaluate(() => getTodayWater())).toBe(w0 + 750);
   expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a sync whose record of itself cannot be saved (storage full) counts nothing twice', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await phone.evaluate(() => getTodayWater());
+  await phone.evaluate(() => addWater(250));
+  await addEntry(phone, 'full-1', day(0));
+  // Storage is full for the sync's own record (the pending upload and the last-sync record)
+  await phone.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    window.__unfill = () => { Storage.prototype.setItem = set; };
+    Storage.prototype.setItem = function (k, v) { if (k === SYNC_BASE_KEY) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+    clearTimeout(syncTimer); syncTimer = null;
+  });
+  await sync(phone);
+  await phone.evaluate(() => window.__unfill());
+  await sync(phone); await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) {
+    expect(await p.evaluate(() => getTodayWater())).toBe(w0 + 250);
+    expect((await ids(p)).filter(i => i === 'full-1')).toHaveLength(1);
+  }
   expect(await fps(phone)).toBe(await fps(desk));
   noErrors(phone, desk);
 });

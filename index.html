@@ -5458,7 +5458,7 @@ async function syncRun(url, quiet, opts = {}) {
         // that sync would have (keeping changes made since), then carry on from the server's
         // copy, so nothing in that upload (water above all) is counted twice
         const startFp = syncFpPatch(pending.full ? {} : known && known.fp, pending.fp);
-        L = syncToRecords(syncFromRecords(syncMerge(L, S, startFp, 'base', null).records));
+        L = syncToRecords(syncFromRecords(syncMerge(L, S, startFp, 'base', null, { ui }).records)); // button deletions stay deleted
         base = Object.assign({}, known || {}, { url, fp: syncFingerprints(S), sid, seq, tomb: server._deleted, at: Date.now() });
       }
       if (!st) mode = 'legacy';
