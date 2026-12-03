@@ -2365,3 +2365,24 @@ test.describe('phone layout', () => {
     expect(after).toEqual(fresh);
   });
 });
+
+test.describe('phone fields', () => {
+  test('every text, number, date, select and textarea field is 16px or more on a touch screen', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'desktop-chrome', 'touch screens only');
+    await seedReturningUser(page);
+    await page.goto('/');
+    // Open the sheets and tabs so their fields exist in the page, then measure all of them.
+    const small = await page.evaluate(() => {
+      document.querySelectorAll('.modal-backdrop, #onboarding-backdrop').forEach(e => e.style.display = 'flex');
+      const out = [];
+      document.querySelectorAll('input, select, textarea').forEach(e => {
+        if (['checkbox', 'radio', 'range', 'hidden', 'file', 'button', 'submit'].includes(e.type)) return;
+        const px = parseFloat(getComputedStyle(e).fontSize);
+        if (px < 16) out.push((e.id || e.name || e.tagName) + ' ' + px + 'px');
+      });
+      return out;
+    });
+    expect(small).toEqual([]);
+    expect(await page.locator('meta[name=viewport]').getAttribute('content')).not.toMatch(/maximum-scale|user-scalable/);
+  });
+});

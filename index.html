@@ -655,6 +655,12 @@
     /* Ko-fi card sits in the empty foot of the sidebar instead of over the content */
     #kofi-overlay { left: 12px; right: auto; bottom: 12px; width: calc(var(--sidebar-w) - 24px); z-index: 8002; }
   }
+
+  /* iOS zooms the page when a field under 16px gets focus. 16px on touch screens
+     stops that without blocking pinch-zoom (no maximum-scale anywhere). */
+  @media (pointer: coarse) {
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+  }
 </style>
 </head>
 <body>
