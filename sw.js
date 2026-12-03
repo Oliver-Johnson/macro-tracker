@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-03.1';
-const APP_VERSION = '2026-12-03.1';
+const CACHE_NAME = 'macro-tracker-2026-12-03.2';
+const APP_VERSION = '2026-12-03.2';
 // "/" and "/index.html" are the same page: it is downloaded and stored once, under "/"
 const STATIC_ASSETS = [
   '/',
