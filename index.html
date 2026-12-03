@@ -2165,9 +2165,13 @@ const LS = {
   },
   // Returns false when the value was not stored. Unless quiet (caches and background
   // writes), the user is told storage is full; callers must then not report success.
-  set: (k, v, quiet) => {
+  // stored(text), when given, is called with the text only once it has been stored.
+  set: (k, v, quiet, stored) => {
     if (!storeWritable(k)) { toast('Not saved: some saved data could not be read. Export a backup first.'); return false; }
-    return LS.setText(k, JSON.stringify(v), quiet);
+    const text = JSON.stringify(v);
+    if (!LS.setText(k, text, quiet)) return false;
+    if (stored) stored(text);
+    return true;
   },
   // For values kept as plain text (theme, flags, sync settings).
   setText: (k, text, quiet) => {
@@ -2230,14 +2234,47 @@ function readStored(k, def) {
   storeChecked.add(k);
   let raw;
   try { raw = localStorage.getItem(k); } catch (e) { return def; }
+  return parseStored(k, raw, def, false);
+}
+function parseStored(k, raw, def, share) {
   if (!raw) return def;
   let v, parsed = true;
   try { v = JSON.parse(raw); } catch (e) { parsed = false; }
   const shaped = parsed ? STORE_SHAPES[k](v) : undefined;
-  if (parsed && shaped === v) return v;
+  if (parsed && shaped === v) { if (share) keepShared(k, raw, v); return v; }
   markStoreDamaged(k, raw);
   return shaped === undefined ? def : shaped;
 }
+
+// ─── Shared reads (speed) ───
+// The food log and the per-day targets grow with every day of use, and one screen can read them
+// dozens of times. readShared() still reads the stored text on every call, so a change made by
+// anything (this window, another window, Import, the tour, Clear All Data, sync) is seen at
+// once; it only skips JSON.parse when the text is exactly the text it parsed last time.
+// What it returns is SHARED: it must never be changed. Code that changes the log works on its
+// own copy (getLogs(), getDayLog() or copyJSON()), so a save that fails leaves nothing changed
+// in memory. A damaged value is never kept, so it is reported and kept safe exactly as before.
+const sharedReads = {}; // key -> { raw, val }, where val is JSON.parse(raw) and is never changed
+function readShared(k, def) {
+  storeChecked.add(k);
+  let raw;
+  try { raw = localStorage.getItem(k); } catch (e) { return def; }
+  const c = sharedReads[k];
+  if (c && c.raw === raw) return c.val;
+  delete sharedReads[k];
+  return parseStored(k, raw, def, true);
+}
+function keepShared(k, raw, val) {
+  if (STORE_SHAPES[k](val) !== val) { delete sharedReads[k]; return; }
+  if (window.MT_FREEZE_SHARED) freezeDeep(val); // tests only: shows up any code that changes it
+  sharedReads[k] = { raw, val };
+}
+function freezeDeep(v) {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k in v) freezeDeep(v[k]); }
+  return v;
+}
+// An independent copy, equal to what reading the stored text back would give.
+function copyJSON(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
 
 function markStoreDamaged(k, raw) {
   if (storeDamaged.has(k)) return;
@@ -2447,15 +2484,16 @@ const DEFAULT_SETTINGS = { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 
 function getSettings() {
   return withDefaults(LS.get('mt_settings', {}), DEFAULT_SETTINGS);
 }
-function getLogs() { return LS.get('mt_logs', []); }
+function getLogs() { return LS.get('mt_logs', []); } // a fresh copy the caller may change
+function readLogs() { return readShared('mt_logs', []); } // shared: read only, never change it
 function getRecipes() { return LS.get('mt_recipes', []); }
 function getCustomFoods() { return LS.get('mt_custom_foods', []); }
 function getBarcodeCache() { return LS.get('mt_barcode_cache', {}); }
 function getDailyTargets() { return LS.get('mt_daily_targets', {}); }
 
 function getTargetsForDate(dateKey) {
-  const daily = getDailyTargets();
-  const t = isPlainObj(daily[dateKey]) ? daily[dateKey] : getSettings();
+  const daily = readShared('mt_daily_targets', {});
+  const t = isPlainObj(daily[dateKey]) ? copyJSON(daily[dateKey]) : getSettings();
   if (!t.fibre) t.fibre = 30;
   return t;
 }
@@ -2503,26 +2541,32 @@ function shiftDateKey(key, n) {
   return localDateKey(new Date(y, m - 1, d + n));
 }
 
+// The caller's own copy of one day: changing it changes nothing until it is saved.
 function getDayLog(dateKey) {
-  const logs = getLogs();
-  return logs.find(d => d.date === dateKey) || { date: dateKey, entries: [] };
+  const day = readLogs().find(d => d.date === dateKey);
+  return day ? copyJSON(day) : { date: dateKey, entries: [] };
 }
 
 // Saves one or more [dateKey, day] pairs in a single write, so a move between days is never
 // half done. Returns false when nothing could be stored.
+// The new list is built beside the shared one without changing it (unchanged days are shared,
+// changed days are copies), and becomes the shared log only once it has been stored, so the
+// next read needs no parse. If the write fails, the shared log is still what is stored.
 function saveDayLogs(pairs) {
-  const logs = getLogs();
+  const logs = readLogs().slice();
   for (const [dateKey, day] of pairs) {
     const idx = logs.findIndex(d => d.date === dateKey);
-    if (idx >= 0) logs[idx] = day; else logs.push(day);
+    if (idx >= 0) logs[idx] = copyJSON(day); else logs.push(copyJSON(day));
   }
-  const ok = LS.set('mt_logs', logs);
+  const ok = LS.set('mt_logs', logs, false, text => keepShared('mt_logs', text, logs));
   if (ok) maybeAskToKeepData();
   return ok;
 }
 function saveDayLog(dateKey, day) { return saveDayLogs([[dateKey, day]]); }
 
 function deduplicateLogs() {
+  const dates = {};
+  if (!readLogs().some(d => { if (dates[d.date]) return true; dates[d.date] = true; return false; })) return;
   const logs = getLogs();
   const seen = {};
   const deduped = [];
@@ -2997,8 +3041,8 @@ function calSelectDate(dateKey) {
   closeModal('date-modal');
 }
 
-function calGetDotColour(dateKey) {
-  const logs = getLogs();
+function calGetDotColour(dateKey, logs) {
+  logs = logs || readLogs();
   const day = logs.find(d => d.date === dateKey);
   if (!day || !day.entries || day.entries.length === 0) return null;
   const totalKcal = day.entries.reduce((s, e) => s + (e.kcal || 0), 0);
@@ -3034,13 +3078,14 @@ function renderCal() {
   }
 
   // Days of month
+  const logs = readLogs(); // read once for the whole month
   for (let d = 1; d <= daysInMonth; d++) {
     const mm = String(calMonth + 1).padStart(2, '0');
     const dd = String(d).padStart(2, '0');
     const key = `${calYear}-${mm}-${dd}`;
     const isToday = key === today;
     const isSelected = key === viewingDate;
-    const dot = calGetDotColour(key);
+    const dot = calGetDotColour(key, logs);
     const dotHtml = dot
       ? `<span class="cal-dot cal-dot-${dot}"></span>`
       : `<span class="cal-dot" style="opacity:0;"></span>`; // invisible placeholder for alignment
@@ -5660,7 +5705,7 @@ function saveDiaryNotes(val) {
 //  STREAK
 // ═══════════════════════════════════════════════════
 function getStreak() {
-  const logs = getLogs();
+  const logs = readLogs();
   const logged = key => { const log = logs.find(l => l.date === key); return !!(log && log.entries && log.entries.length); };
   let streak = 0;
   let key = todayKey();
@@ -5678,9 +5723,10 @@ function getStreak() {
 // ═══════════════════════════════════════════════════
 function getWeeklySummary() {
   const days = [];
+  const logs = readLogs();
   for (let i = 6; i >= 0; i--) {
     const key = shiftDateKey(viewingDate, -i);
-    const log = getLogs().find(l => l.date === key);
+    const log = logs.find(l => l.date === key);
     if (log && log.entries.length) days.push(sumEntries(log.entries));
   }
   if (!days.length) return null;
@@ -5693,12 +5739,12 @@ function getWeeklySummary() {
 // ═══════════════════════════════════════════════════
 function getFrequentFoods(n = 6) {
   const counts = {};
-  getLogs().forEach(day => day.entries.forEach(e => {
+  readLogs().forEach(day => day.entries.forEach(e => {
     const k = e.name.toLowerCase();
     if (!counts[k]) counts[k] = { entry: e, n: 0 };
     counts[k].n++;
   }));
-  return Object.values(counts).sort((a,b) => b.n - a.n).slice(0, n).map(c => c.entry);
+  return Object.values(counts).sort((a,b) => b.n - a.n).slice(0, n).map(c => copyJSON(c.entry));
 }
 
 function renderFrequentFoods(filter) {
@@ -6364,7 +6410,7 @@ function getHistDates() {
 
 function getHistData() {
   const dates = getHistDates();
-  const logs = getLogs();
+  const logs = readLogs();
   return dates.map(dateKey => {
     const dayLog = logs.find(d => d.date === dateKey);
     const entries = dayLog ? (dayLog.entries || []) : [];
@@ -6787,7 +6833,7 @@ function getTrendsData() {
   weightLog.forEach(e => { weightMap[e.date] = e.weight; });
 
   // Macro map from mt_logs
-  const logs = getLogs();
+  const logs = readLogs();
   const macroMap = {};
   logs.forEach(day => {
     if (!day.date) return;
@@ -7480,7 +7526,7 @@ function renderStatChips() {
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const daysPassed = today.getDate();
 
-  const logs = getLogs();
+  const logs = readLogs();
   let proteinHit = 0, kcalHit = 0;
 
   for (let d = 1; d <= daysPassed; d++) {
@@ -8120,7 +8166,7 @@ function restoreTourBackup() {
 }
 
 function hasExistingUserData() {
-  const logs = LS.get('mt_logs', []);
+  const logs = readLogs();
   if (Array.isArray(logs) && logs.length > 0) return true;
   const wlog = LS.get('mt_weight_log', []);
   if (Array.isArray(wlog) && wlog.length > 0) return true;
