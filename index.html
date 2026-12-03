@@ -2744,7 +2744,7 @@ function confirmEditEntry() {
   // Only the entry as it was opened is changed; if another window changed or removed it, the
   // form stays open with what was typed and nothing is saved
   const idx = findShownRecord(day.entries, shown);
-  if (idx < 0) { shownListOutOfDate(); renderToday(); return false; }
+  if (idx < 0) { shownListOutOfDate(true); renderToday(); return false; }
   const e = day.entries[idx];
   e.meal = selectedEditMeal;
   e.name = document.getElementById('edit-name').value.trim() || e.name;
@@ -2783,7 +2783,7 @@ function saveEditEntryToFoods() {
   const { dateKey, shown } = editEntryRef;
   const day = getDayLog(dateKey);
   const idx = findShownRecord(day.entries, shown);
-  if (idx < 0) { shownListOutOfDate(); renderToday(); return; }
+  if (idx < 0) { shownListOutOfDate(true); renderToday(); return; }
   const e = day.entries[idx];
   const w = parseFloat(document.getElementById('edit-weight').value) || e.weight || 100;
   const kcal = parseFloat(document.getElementById('edit-kcal').value) || 0;
@@ -3023,14 +3023,21 @@ function makeRetailZXingReader() {
 
 async function handleScannedBarcode(text) {
   document.getElementById('scan-status').textContent = 'Looking up barcode…';
+  const gen = scanGen;
   const food = await lookupBarcode(text);
-  if (currentView !== 'log') return; // the user has moved on: no sheet on another screen, no camera
+  // The user has moved on (another screen or Log tab, or started or stopped the camera): no
+  // sheet on another screen, and no camera they did not ask for
+  if (gen !== scanGen || !scanTabShown()) return;
   if (food) showWeightModal(food, true);
   else {
     document.getElementById('scan-status').textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
     toast(barcodeFailMessage());
     if (!document.hidden) startScan(); // resume
   }
+}
+// Log Food is on screen with its Scan tab chosen
+function scanTabShown() {
+  return currentView === 'log' && document.getElementById('log-scan').style.display !== 'none';
 }
 
 // Every start and stop of the scanner bumps scanGen, so a camera that is granted after the user
@@ -3089,8 +3096,7 @@ async function startScanNative(formats) {
         if (!scanActive || gen !== scanGen) return; // stopped while reading
         fails = 0;
         if (results.length > 0) {
-          scanActive = false;
-          nativeRafId = null;
+          stopScan(); // the camera is off while the code is looked up; closing the sheet restarts it
           await handleScannedBarcode(results[0].rawValue);
         } else {
           nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
@@ -3595,7 +3601,7 @@ function confirmLogFood() {
   if (pendingFood) pendingFood._keepScanning = false; // prevent closeModal from double-starting
   closeModal('weight-modal');
   toast(`Added ${f.name}`);
-  if (keepScanning) startScan();
+  if (keepScanning && scanTabShown() && !document.hidden) startScan();
 }
 
 function addEntryToLog(entry) {
@@ -3792,7 +3798,7 @@ function deleteRecipe() {
   // Delete only the recipe as it was opened (recipes from old backups may have no id)
   const recipes = getRecipes();
   const idx = findShownRecord(recipes, editingRecipeShown);
-  if (idx < 0) { shownListOutOfDate(); renderRecipes(); return; }
+  if (idx < 0) { shownListOutOfDate(true); renderRecipes(); return; }
   recipes.splice(idx, 1);
   if (!LS.set('mt_recipes', recipes)) return;
   editingRecipe = null;
@@ -3981,7 +3987,7 @@ document.addEventListener('visibilitychange', () => {
     if (ingScanActive || ingStream) { stopIngredientScan(); ingScanPausedByHide = true; }
     return;
   }
-  if (scanPausedByHide && currentView === 'log' && document.getElementById('log-scan').style.display !== 'none' &&
+  if (scanPausedByHide && scanTabShown() &&
       !document.querySelector('.modal-backdrop.open')) startScan();
   if (ingScanPausedByHide && document.getElementById('ing-scan-video') &&
       document.getElementById('ingredient-modal').classList.contains('open')) startIngredientScan();
@@ -4134,7 +4140,7 @@ function saveRecipe() {
     // Replace only the recipe as it was opened; if another window changed or deleted it, the
     // editor stays open with what was typed and nothing is saved
     const idx = findShownRecord(recipes, editingRecipeShown);
-    if (idx < 0) { shownListOutOfDate(); renderRecipes(); return; }
+    if (idx < 0) { shownListOutOfDate(true); renderRecipes(); return; }
     recipes[idx] = recipe;
   } else {
     recipes.push(recipe);
@@ -4862,13 +4868,13 @@ function syncFoodLog() {
     body: JSON.stringify(data)
   }).then(async r => {
       // Only a success status means the server kept the upload
-      if (r.ok) { toast('Synced to server'); return; }
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return; }
+      if (r.ok) { toastLater('Synced to server'); return; }
+      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return; }
       let msg = '';
       try { const body = await r.json(); if (body && typeof body.error === 'string') msg = body.error.trim().slice(0, 200); } catch (e) {}
-      toast(msg ? 'Sync failed: ' + msg : `Sync failed — the server refused the upload (error ${r.status})`);
+      toastLater(msg ? 'Sync failed: ' + msg : `Sync failed — the server refused the upload (error ${r.status})`);
     })
-    .catch(() => toast('Sync failed — server offline?'));
+    .catch(() => toastLater('Sync failed — server offline?'));
 }
 
 // Fibre fallbacks by food name. These used to be added to every user's custom
@@ -4900,7 +4906,7 @@ function fetchSyncFoodLog() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -4935,7 +4941,7 @@ function fetchSyncFoodLog() {
       }
       if (changed && getSyncUrl() && LS.set('mt_logs', logs, true)) {
         renderToday();
-        toast('Fibre data synced from server');
+        toastLater('Fibre data synced from server');
       }
     })
     .catch(() => {});
@@ -4946,7 +4952,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return null; }
       return r.json();
     })
     .then(t => {
@@ -5021,7 +5027,7 @@ function closeModal(id) {
   // If weight modal was dismissed without logging, resume scanning if it was active
   if (id === 'weight-modal' && pendingFood && pendingFood._keepScanning) {
     pendingFood = null;
-    if (currentView === 'log' && !document.hidden) startScan();
+    if (scanTabShown() && !document.hidden) startScan();
   }
   if (id === 'ingredient-modal') stopIngredientScan();
 }
@@ -5116,7 +5122,18 @@ function toast(msg, action) {
   }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.classList.remove('show'); if (action) { const b = el.querySelector('.toast-action'); if (b) b.remove(); pendingUndo = null; } }, action ? 5000 : 2500);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    if (action) { const b = el.querySelector('.toast-action'); if (b) b.remove(); pendingUndo = null; }
+    if (laterToast) { const m = laterToast; laterToast = null; toast(m); }
+  }, action ? 5000 : 2500);
+}
+// A message the user did not just ask for (a sync result, for example) waits while an Undo is
+// on screen, so it cannot take the Undo away before its time is up.
+let laterToast = null;
+function toastLater(msg) {
+  if (pendingUndo) laterToast = msg;
+  else toast(msg);
 }
 
 // ─── Undo after a delete ───
@@ -5189,7 +5206,13 @@ function findShownRecord(list, shown) {
 }
 function shownRecordGone() { toast('That entry changed since the list was shown — nothing deleted'); }
 // Edit, Save and Log say this when the record shown has changed or gone since it was drawn.
-function shownListOutOfDate() { toast('The list was out of date (changed in another window) — nothing changed'); }
+// inForm: said from an open form, which stays open with what was typed; saving again would be
+// refused again, so the message says how to go on.
+function shownListOutOfDate(inForm) {
+  toast(inForm
+    ? 'Nothing changed: this was changed in another window, so this form is out of date. Close it and open it again from the list.'
+    : 'The list was out of date (changed in another window) — nothing changed');
+}
 
 var weightHistoryShown;
 function openWeightHistory() {
