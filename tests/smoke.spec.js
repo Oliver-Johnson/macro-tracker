@@ -2393,7 +2393,7 @@ test.describe('phone safe areas', () => {
     test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
     await seedReturningUser(page);
     await page.goto('/');
-    const measure = () => page.evaluate(() => {
+    const measure = async () => { await page.waitForTimeout(200); return page.evaluate(() => {
       const r = s => document.querySelector(s).getBoundingClientRect();
       document.getElementById('weight-modal').classList.add('open');
       const m = { title: r('#today-date-label'), nav: r('nav button'), navLast: r('nav button:last-child'), view: r('#view-today .section-header'),
@@ -2405,7 +2405,7 @@ test.describe('phone safe areas', () => {
       const o = {};
       for (const k in m) o[k] = { left: Math.round(m[k].left), top: Math.round(m[k].top), right: Math.round(m[k].right) };
       return o;
-    });
+    }); };
     const setInsets = (t, l, r) => page.evaluate(([t, l, r]) => {
       const s = document.documentElement.style;
       s.setProperty('--safe-top', t + 'px'); s.setProperty('--safe-left', l + 'px'); s.setProperty('--safe-right', r + 'px');
