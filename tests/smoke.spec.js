@@ -3320,3 +3320,150 @@ test.describe('seeing: contrast', () => {
     }
   });
 });
+
+// What is wrong with the layout right now: sideways scrolling, text off the screen or cut off by a box,
+// and text drawn over other text. Looks only at the top sheet, or at the active view and the nav.
+const LAYOUT_PROBLEMS = String.raw`
+  () => {
+    const out = [];
+    const vw = document.documentElement.clientWidth;
+    const root = document.querySelector('.modal-backdrop.open .modal, .modal-backdrop.open') || document.querySelector('.view.active') || document.body;
+    const cands = [...document.querySelectorAll('#view-history.open, .modal-backdrop.open, #macro-breakdown-modal, #onboarding-backdrop, #tour-welcome-backdrop.open')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+    cands.sort((x, y) => (parseInt(getComputedStyle(x).zIndex) || 0) - (parseInt(getComputedStyle(y).zIndex) || 0));
+    const top = cands.length ? cands[cands.length - 1] : null;
+    const scope = top ? [top] : [...document.querySelectorAll('.view.active')];
+    const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'; };
+    // sideways scroll
+    for (const v of (top ? [top, ...top.querySelectorAll('*')] : [...document.querySelectorAll('.view.active')]).filter(e => /view|modal|backdrop|sheet|screen|card/i.test(e.id + ' ' + e.className))) {
+      if (v.scrollWidth > v.clientWidth + 1) out.push('sideways scroll in #' + (v.id || v.className) + ' ' + v.scrollWidth + '>' + v.clientWidth);
+    }
+    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways');
+    const texts = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (!n.nodeValue.trim()) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('script,style,svg,.sr-only,.sr-only-focusable,[hidden]')) continue;
+      if (!vis(el)) continue;
+      // must be inside active scope
+      if (!scope.some(s => s.contains(el)) && !(!top && el.closest('nav'))) continue;
+      let hid = false; for (let p = el; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') { hid = true; break; } }
+      if (hid) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      let ell = null; for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).textOverflow === 'ellipsis') { ell = p; break; }
+      const er = ell && ell.getBoundingClientRect();
+      const rects = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5).map(q => ell ? { left: Math.min(q.left, er.right), right: Math.min(q.right, er.right), top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q);
+      if (!rects.length) continue;
+      const box = ell ? { left: Math.min(r.getBoundingClientRect().left, er.right), right: Math.min(r.getBoundingClientRect().right, er.right), top: r.getBoundingClientRect().top, bottom: r.getBoundingClientRect().bottom } : r.getBoundingClientRect();
+      texts.push({ n, el, box, rects });
+    }
+    const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : ''));
+    for (const t of texts) {
+      // outside the screen sideways
+      if (t.box.right > vw + 1 || t.box.left < -1) out.push('off-screen "' + t.n.nodeValue.trim().slice(0, 25) + '" ' + name(t.el));
+      // clipped by an ancestor that clips
+      for (let p = t.el; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const pr = p.getBoundingClientRect();
+          const scrollsY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+          const scrollsX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll');
+          if (!scrollsX && (t.box.right > pr.right + 1.5 || t.box.left < pr.left - 1.5)) { out.push('clipped sideways "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+          if (!scrollsY && (t.box.bottom > pr.bottom + 1.5 || t.box.top < pr.top - 1.5)) { out.push('clipped vertically "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+        }
+  
+      }
+    }
+    // overlaps between text of different elements (not nested)
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.el === b.el || !!a.el.closest('nav') !== !!b.el.closest('nav')) continue;
+      for (const ra of a.rects) for (const rb of b.rects) {
+        const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (ox > 2 && oy > 2.5) { out.push('overlap "' + a.n.nodeValue.trim().slice(0, 18) + '" / "' + b.n.nodeValue.trim().slice(0, 18) + '"'); }
+      }
+    }
+    return [...new Set(out)];
+  }
+`;
+
+test.describe('seeing: text size', () => {
+  test('text sizes follow the browser\'s font-size setting and are unchanged at the default', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    // No font size in the stylesheet or in an inline style is in fixed pixels any more
+    const fixed = await page.evaluate(() => {
+      const out = [];
+      for (const sheet of document.styleSheets) for (const r of sheet.cssRules) {
+        if (r.style && /px/.test(r.style.getPropertyValue('font-size'))) out.push(r.selectorText);
+      }
+      document.querySelectorAll('[style*="font-size"]').forEach(e => { if (/font-size:\s*[\d.]+px/.test(e.getAttribute('style'))) out.push(e.id || e.tagName); });
+      return out;
+    });
+    expect(fixed).toEqual([]);
+    const sizes = () => page.evaluate(() => ({
+      nav: parseFloat(getComputedStyle(document.querySelector('nav button')).fontSize),
+      title: parseFloat(getComputedStyle(document.querySelector('.card-title')).fontSize),
+      bar: parseFloat(getComputedStyle(document.querySelector('.bar-text')).fontSize),
+    }));
+    expect(await sizes()).toEqual({ nav: 10, title: 13, bar: 11 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    expect(await sizes()).toEqual({ nav: 20, title: 26, bar: 22 });
+  });
+
+  test('on a touch screen the fields stay 16px or more at the default and grow with larger text', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'touch screen');
+    await seedA11y(page);
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Manual/ }).click();
+    const px = () => page.locator('#manual-name').evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+    expect(await px()).toBe(16);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+    expect(await px()).toBeCloseTo(20.8, 1);
+  });
+
+  test('nothing scrolls sideways, is cut off or overlaps at 130% and 160% text on a small phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.setTimeout(120_000);
+    await seedA11y(page);
+    const closeAll = () => { document.querySelectorAll('.modal-backdrop.open').forEach(b => closeModal(b.id)); try { closeMacroBreakdown(); } catch (e) {} try { closeHistoryScreen(); } catch (e) {} try { closeTDEEWizard(); } catch (e) {} };
+    const states = {
+      'Today': () => switchView('today', document.querySelectorAll('nav button')[0]),
+      'Log Food, Scan': () => switchView('log', document.querySelectorAll('nav button')[1]),
+      'Log Food, Search': () => switchLogTab('search', document.querySelectorAll('#view-log .tab')[1]),
+      'Log Food, Manual': () => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]),
+      'Log Food, Quick Add': () => switchLogTab('quickadd', document.querySelectorAll('#view-log .tab')[3]),
+      'Recipes': () => switchView('recipes', document.querySelectorAll('nav button')[2]),
+      'Settings': () => { switchView('settings', document.querySelectorAll('nav button')[3]); toggleAppearance(); toggleData(); },
+      'Trends': () => switchView('trends', document.querySelectorAll('nav button')[4]),
+      'Fasting': () => switchView('fasting', document.querySelectorAll('nav button')[5]),
+      'History': () => { switchView('today', document.querySelectorAll('nav button')[0]); openHistoryScreen(); },
+      'Edit targets': () => { openEditTargets(); },
+      'Edit entry': () => { openEditEntry(todayKey(), 0); },
+      'Date picker': () => { showDatePicker(); },
+      'Add food': () => { showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7, fibre: 9, sugar: 1 }); },
+      'New recipe': () => { openCreateRecipe(); },
+      'Weight history': () => { openWeightHistory(); },
+      'Exercise': () => { openExerciseModal(); },
+      'Calories breakdown': () => { showMacroBreakdown('kcal', 'Calories', 'kcal'); },
+      'Targets wizard': () => { openTDEEWizard(); },
+    };
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        for (const [name, run] of Object.entries(states)) {
+          await page.evaluate(closeAll);
+          await page.evaluate(run);
+          await page.waitForTimeout(name === 'History' ? 500 : 120);
+          const problems = await page.evaluate('(' + LAYOUT_PROBLEMS.trim() + ')()');
+          expect(problems, `${name} at ${w}x${h}, text ${scale}%`).toEqual([]);
+        }
+      }
+    }
+  });
+});
