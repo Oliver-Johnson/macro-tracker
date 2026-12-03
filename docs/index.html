@@ -18,7 +18,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink:      #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent:   #6c63ff;
+      --sc-accent:   #675eff;
       --sc-accent2:  #9c94ff;
       --sc-protein:  #4ade80;
       --sc-carbs:    #facc15;
@@ -53,6 +53,7 @@
         --sc-ink:      #0e0e14;
         --sc-ink-soft: #6666808;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -80,6 +81,9 @@
     a:hover {
       text-decoration: underline;
     }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -225,7 +229,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -585,7 +589,7 @@
     .feature-card--dev .feature-card__icon { color: var(--sc-accent); }
     .feature-card__sub {
       font-size: 0.72rem !important;
-      color: var(--sc-accent) !important;
+      color: var(--sc-accent2) !important;
       margin-top: 0.5rem;
       font-weight: 500;
       letter-spacing: 0.03em;
@@ -1139,6 +1143,8 @@
 
     /* ── Reduced motion ── */
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .hero__eyebrow, #hero h1, #hero .t-lead, .hero__actions, #open h2, #open .t-lead, .cta-group, .feature-card, .step, .wipe-card { animation: none !important; opacity: 1 !important; transform: none !important; clip-path: none !important; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -1167,6 +1173,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -1187,11 +1194,11 @@
       <a class="site-nav__link" href="#features">Features</a>
       <a class="site-nav__link" href="#how-to-use">How to Use</a>
       <a class="site-nav__link" href="#developer">Developer</a>
-      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
-  <main>
+  <main id="main">
 
     <!-- ── 1. HERO ── -->
     <section id="hero" aria-labelledby="hero-heading">
@@ -1915,10 +1922,10 @@
             Run your own lightweight Flask sync server to keep every entry on infrastructure you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries — your API key stays on-device. Both are optional and off by default.
           </p>
           <p class="t-body">
-            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent)">github.com/Oliver-Johnson/macro-tracker</a>.
+            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent2);text-decoration:underline">github.com/Oliver-Johnson/macro-tracker</a>.
           </p>
           <p class="t-body">
-            <a href="developer.html" style="color:var(--sc-accent);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
+            <a href="developer.html" style="color:var(--sc-accent2);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
           </p>
         </div>
       </div>

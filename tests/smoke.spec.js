@@ -3566,3 +3566,29 @@ test.describe('seeing: charts', () => {
     expect(await svg.locator('rect[fill^="url(#hp-"]').count()).toBeGreaterThan(0);
   });
 });
+
+test.describe('seeing: docs site', () => {
+  test('with reduced motion asked for, the docs landing page stops its scroll animations and smooth scrolling', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    const state = () => page.evaluate(() => ({ behavior: getComputedStyle(document.documentElement).scrollBehavior, animations: document.getAnimations().length }));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/docs/index.html');
+    expect((await state()).behavior).toBe('smooth');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/docs/index.html');
+    expect(await state()).toEqual({ behavior: 'auto', animations: 0 });
+  });
+
+  test('the changelog has a main area and one top heading, and the feature pages do not skip heading levels', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await page.goto('/docs/changelog.html');
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(1);
+    for (const f of ['trends', 'install', 'appearance']) {
+      await page.goto(`/docs/${f}.html`);
+      const levels = await page.locator('h1, h2, h3, h4').evaluateAll(hs => hs.map(h => +h.tagName[1]));
+      levels.forEach((l, i) => { if (i) expect(l, `${f}: heading level ${l} after ${levels[i - 1]}`).toBeLessThanOrEqual(levels[i - 1] + 1); });
+    }
+  });
+});
