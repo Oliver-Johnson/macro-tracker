@@ -457,6 +457,8 @@
     background: var(--bg2); border: 1px solid var(--border);
     border-radius: 20px; padding: 32px 24px 28px;
     max-width: 380px; width: 100%; text-align: center;
+    /* On a short screen or with larger text it scrolls inside, so its buttons can always be reached */
+    max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
     animation: tourFadeIn 0.3s ease;
   }
   @keyframes tourFadeIn {
@@ -877,7 +879,7 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
@@ -911,15 +913,15 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
@@ -939,7 +941,7 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
@@ -973,15 +975,15 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" inputmode="numeric" enterkeyhint="done" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
@@ -1016,7 +1018,7 @@
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Calories (kcal)</label>
-            <input type="number" inputmode="numeric" enterkeyhint="done" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Protein (g)</label>
@@ -3835,7 +3837,7 @@ function renderRecipeIngredients() {
   el.innerHTML = editingRecipeIngredients.map((ing, i) => `
     <div class="ingredient-row">
       <div style="flex:1;">
-        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" inputmode="numeric" enterkeyhint="done" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
+        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" inputmode="decimal" enterkeyhint="done" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
       <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
@@ -5120,7 +5122,8 @@ document.addEventListener('keydown', e => {
 // clicking that button, so every check on the button still runs. Fields that
 // handle Enter themselves (the search boxes) and the recipe builder are left alone.
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.repeat || e.isComposing || e.defaultPrevented) return;
+  // keyCode 229: Safari's Enter that ends an IME composition has isComposing false
+  if (e.key !== 'Enter' || e.repeat || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
   const t = e.target;
   if (!t || !t.matches || !t.matches('input') || t.hasAttribute('onkeydown')) return;
   if (/^(checkbox|radio|button|submit|file|range)$/.test(t.type) || /pan-/.test(t.id)) return;

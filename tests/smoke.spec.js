@@ -2370,6 +2370,23 @@ test.describe('phone layout', () => {
   });
 });
 
+test('the tour welcome screen\'s buttons can be reached sideways and with larger text', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+  for (const [w, h, scale] of [[844, 390, 1.3], [568, 320, 1], [320, 568, 1.3]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+    // Larger text: every font in the welcome card scaled up
+    await page.evaluate(s => document.querySelectorAll('#tour-welcome-modal *').forEach(e => { e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * s + 'px'; }), scale);
+    await page.getByRole('button', { name: 'Start Tour' }).scrollIntoViewIfNeeded();
+    const b = await page.getByRole('button', { name: 'Start Tour' }).boundingBox();
+    expect(b.y + b.height, `${w}x${h} text ${scale * 100}%`).toBeLessThanOrEqual(h);
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await expect(page.locator('#tour-overlay')).toHaveClass(/\bactive\b/);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
 test.describe('phone fields', () => {
   test('every text, number, date, select and textarea field is 16px or more on a touch screen', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === 'desktop-chrome', 'touch screens only');
@@ -2520,8 +2537,9 @@ test.describe('phone keyboards', () => {
     await page.goto('/');
     const modes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('input[type=number]')].map(e => [e.id, e.getAttribute('inputmode')])));
     for (const id of ['weight-input', 'edit-weight', 'manual-protein', 'qa-fibre', 'ex-duration', 'set-protein', 'weight-today-input']) expect(modes[id], id).toMatch(/^(decimal|numeric)$/);
-    for (const id of ['weight-input', 'manual-protein', 'qa-fibre', 'edit-kcal', 'weight-today-input']) expect(modes[id], id).toBe('decimal');
-    for (const id of ['ex-duration', 'set-kcal', 'manual-sodium', 'water-custom-input', 'if-custom-hours']) expect(modes[id], id).toBe('numeric');
+    // Fields that take decimals (kcal and mg too: they are read with parseFloat) get a decimal point
+    for (const id of ['weight-input', 'manual-protein', 'qa-fibre', 'edit-kcal', 'weight-today-input', 'manual-kcal', 'qa-kcal', 'ai-res-kcal', 'manual-sodium', 'qa-cholesterol']) expect(modes[id], id).toBe('decimal');
+    for (const id of ['ex-duration', 'set-kcal', 'water-custom-input', 'if-custom-hours']) expect(modes[id], id).toBe('numeric');
     expect(Object.entries(modes).filter(([id, m]) => !m && id !== 'ob-custom-adj-input')).toEqual([]);
   });
 
