@@ -2245,11 +2245,15 @@ test.describe('offline and updates', () => {
     expect(keys).toContain('/');
     expect(keys).not.toContain('/index.html'); // the page is stored once
 
+    // Offline. setOffline alone does not reach the service worker's own requests in every
+    // Playwright/Chromium pair (with CI's 1.56.1 the worker still reached the server, so
+    // /no-such-page got the server's 404 page), so every request is also refused here.
     await context.setOffline(true);
+    await context.route('**/*', route => route.abort('internetdisconnected'));
     for (const path of ['/', '/?x=1', '/index.html?utm_source=x', '/no-such-page']) {
       const p = await context.newPage();
       await p.goto(path);
-      expect(await version(p), path).toBe(v);
+      await expect(p.locator('#app-version'), `${path} opened ${p.url()} "${await p.title()}"`).toHaveText(v, { timeout: 5000 });
       await p.close();
     }
   });
