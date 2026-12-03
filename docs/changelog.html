@@ -266,8 +266,8 @@
         <div class="change-group">
           <div class="change-group-label">Changed</div>
           <ul class="changes">
-            <li><strong>No more surprise reloads</strong> — the app no longer reloads itself a few seconds after you open it for the first time (which could close the targets wizard while you were typing), or when a new version comes out. When a new version is ready while the app is open, a small "A new version is ready. Tap to update." notice appears at the top; it updates only when you tap it, and otherwise the new version simply loads the next time you open the app</li>
-            <li><strong>The barcode and label readers come from Macrolog itself</strong> — they used to be downloaded from outside websites on every visit, whatever version those sites had that day. Macrolog now carries one fixed, checked copy of each and loads it only when it is needed, so the app starts faster, and phones that read barcodes by themselves never download the barcode reader at all</li>
+            <li><strong>No more surprise reloads</strong> — the app no longer reloads itself a few seconds after you open it for the first time (which could close the targets wizard while you were typing), or when a new version comes out (moving to this version can still reload the app once, because that reload is in the older copy of the app you are running). When a new version is ready while the app is open, a small "A new version is ready. Tap to update." notice appears near the bottom of the screen; it updates only when you tap it, and otherwise the new version simply loads the next time you open the app</li>
+            <li><strong>The barcode and label readers come from Macrolog itself</strong> — they used to be downloaded from outside websites on every visit, whatever version those sites had that day. Macrolog now carries one fixed, checked copy of each and loads it only when it is needed, so the app starts faster, and phones that read barcodes by themselves download the barcode reader only if their own reader stops working</li>
           </ul>
         </div>
         <div class="change-group">
@@ -279,7 +279,7 @@
             <li><strong>Barcode scanning offline on iPhone and Firefox</strong> — on browsers that need the barcode reader, it is now saved for offline use in the background shortly after the app opens, and kept across app updates</li>
             <li><strong>Phones whose built-in barcode reader does not work</strong> — the scanner now notices after a moment and switches to Macrolog's own reader. If no reader can be used, it says so plainly and suggests Search or Manual, instead of "ZXing not loaded" or a camera that never scans. The camera is always switched off when scanning fails</li>
             <li><strong>Label scanning works offline after its first use</strong> — the label reader and its English data are saved the first time you use it. The first scan now shows a progress bar while it loads (about 4.5 MB, once), later scans on Log Food start straight away, and a failed scan no longer leaves the reader running in the background</li>
-            <li><strong>Less to download</strong> — a first visit and each new version now download the app once each instead of four times</li>
+            <li><strong>Less to download</strong> — a first visit and each new version now download the app twice each instead of four times</li>
             <li><strong>Sync to Server says why</strong> — when your server refuses an upload with a short plain-text reason, that reason is now shown instead of only the error number</li>
           </ul>
         </div>
