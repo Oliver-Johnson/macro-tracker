@@ -3676,3 +3676,209 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
     await expect(page.locator('#if-enabled-toggle')).toHaveAccessibleName('Enable IF Tracker');
   });
 });
+
+// ─── Speed: the food log and targets are parsed once and shared, never out of date ───
+// Each test first draws a screen (so the parsed log is held in memory), then changes storage by
+// one route, and checks that what is shown and read is what is stored now. MT_FREEZE_SHARED makes
+// the shared copy read-only, so code that changed it in place would throw or lose its change.
+test.describe('speed: what is shown is always what is stored', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await page.addInitScript(() => { window.MT_FREEZE_SHARED = true; });
+  });
+  const food = (name, kcal = 100) => ({ id: 'id-' + name, name, meal: 'Lunch', kcal, protein: 1, carbs: 1, fat: 1, weight: 100 });
+  const row = (page, name) => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+  const rows = page => page.locator('#food-log-list .log-entry');
+  // What the app reads (shared or copied) equals the stored text, and the shared copy is in use
+  const inStep = page => page.evaluate(() => {
+    const raw = localStorage.getItem('mt_logs') || '[]';
+    return JSON.stringify(readLogs()) === raw && JSON.stringify(getLogs()) === raw &&
+      JSON.stringify(getDayLog('2026-12-01')) === JSON.stringify(JSON.parse(raw).find(d => d.date === '2026-12-01') || { date: '2026-12-01', entries: [] });
+  });
+  const writeLog = (page, days) => page.evaluate(d => localStorage.setItem('mt_logs', JSON.stringify(d)), days);
+
+  test('a change written straight to storage, by this window or another, is shown at once', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple')] }] });
+    await page.goto('/');
+    await expect(rows(page)).toHaveCount(1);
+    // Written directly, with no storage event (as the tour and Import do)
+    await writeLog(page, [{ date: '2026-12-01', entries: [food('Apple'), food('Bread', 250)] }]);
+    await page.evaluate(() => renderToday());
+    await expect(rows(page)).toHaveCount(2);
+    await expect(page.locator('#kcal-val')).toHaveText('350');
+    expect(await inStep(page)).toBe(true);
+    // Another window deletes Apple; this one redraws without it
+    const other = await page.context().newPage();
+    await other.goto('/');
+    await row(other, 'Apple').getByTitle('Delete').click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.locator('#kcal-val')).toHaveText('250');
+    expect(await inStep(page)).toBe(true);
+    // And this window's delete reaches the other one
+    await row(page, 'Bread').getByTitle('Delete').click();
+    await expect(rows(other)).toHaveCount(0);
+    expect(await inStep(other)).toBe(true);
+    await other.close();
+  });
+
+  test('Import, the tour and Clear All Data change what is read, with nothing left over', async ({ page }, testInfo) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple')] }] });
+    await page.goto('/');
+    await expect(rows(page)).toHaveCount(1);
+    page.on('dialog', d => d.accept());
+    await importFile(page, testInfo, 'speed.json', { logs: [{ date: '2026-12-01', entries: [food('Imported', 640)] }] });
+    await expect(row(page, 'Imported')).toHaveCount(1);
+    await expect(row(page, 'Apple')).toHaveCount(0);
+    await expect(page.locator('#kcal-val')).toHaveText('640');
+    expect(await inStep(page)).toBe(true);
+    // The tour over an empty log adds its examples, and Restore takes them away again
+    await writeLog(page, []);
+    await page.evaluate(() => { renderToday(); tourStart(); });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    expect(await inStep(page)).toBe(true);
+    await page.evaluate(() => { restoreTourBackup(); renderToday(); });
+    await expect(rows(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe('[]');
+    expect(await inStep(page)).toBe(true);
+    // A returning user's tour leaves their own food on screen and in storage
+    await writeLog(page, [{ date: '2026-12-01', entries: [food('Mine')] }]);
+    await page.evaluate(() => { renderToday(); tourStart(); });
+    await expect(row(page, 'Mine')).toHaveCount(1);
+    await page.evaluate(() => { tourFinish(); renderToday(); });
+    await expect(row(page, 'Mine')).toHaveCount(1);
+    await expect(page.locator('#food-log-list')).not.toContainText('Porridge with Berries');
+    expect(await inStep(page)).toBe(true);
+    // Clear All Data: nothing is read back before the restart
+    expect(await page.evaluate(() => { clearData(); return [readLogs().length, getDayLog('2026-12-01').entries.length, localStorage.getItem('mt_logs')]; })).toEqual([0, 0, null]);
+  });
+
+  test('a log damaged after it was read is reported and kept, not hidden by the earlier read', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple')] }] });
+    await page.goto('/');
+    await expect(rows(page)).toHaveCount(1);
+    const damaged = JSON.stringify([{ date: '2026-12-01', entries: [food('Bread', 250), 5] }]);
+    await page.evaluate(t => { localStorage.setItem('mt_logs', t); renderToday(); }, damaged);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(row(page, 'Bread')).toHaveCount(1);
+    await expect(page.locator('#data-problem-notice')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('mt_corrupt_mt_logs'))).toBe(damaged);
+    // Read again: still the repaired copy, never a remembered one
+    expect(await page.evaluate(() => readLogs()[0].entries.map(e => e.name))).toEqual(['Bread']);
+  });
+
+  test('a save that fails leaves what is shown and read equal to storage, even after changes in place', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread', 200)] }] });
+    await page.goto('/');
+    await expect(rows(page)).toHaveCount(2);
+    const before = await page.evaluate(() => localStorage.getItem('mt_logs'));
+    await page.evaluate(() => {
+      window.realSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return window.realSetItem.call(this, k, v);
+      };
+    });
+    // Add
+    await page.evaluate(() => { showWeightModal({ name: 'Cheese', kcal: 400, protein: 25, carbs: 0, fat: 33 }); document.getElementById('weight-input').value = '50'; confirmLogFood(); renderToday(); });
+    await expect(page.locator('#storage-full-notice')).toBeVisible();
+    await expect(row(page, 'Cheese')).toHaveCount(0);
+    // Edit
+    await page.keyboard.press('Escape');
+    await row(page, 'Apple').getByTitle('Edit').click();
+    await page.fill('#edit-kcal', '555');
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => renderToday());
+    await expect(page.locator('#kcal-val')).toHaveText('300');
+    // Delete
+    await row(page, 'Bread').getByTitle('Delete').click();
+    await page.evaluate(() => renderToday());
+    await expect(row(page, 'Bread')).toHaveCount(1);
+    // A caller that changes its copy and never saves it changes nothing for anyone else
+    expect(await page.evaluate(() => {
+      const d = getDayLog('2026-12-01'); d.entries[0].kcal = 1; d.entries.push({ name: 'Ghost' });
+      getFrequentFoods()[0].name = 'Ghost';
+      return getDayLog('2026-12-01').entries.map(e => e.name + e.kcal).join();
+    })).toBe('Apple100,Bread200');
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe(before);
+    expect(await inStep(page)).toBe(true);
+    // Room again: the same edit saves, and what is read follows it
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
+    await row(page, 'Apple').getByTitle('Edit').click();
+    await page.fill('#edit-kcal', '555');
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await expect(page.locator('#kcal-val')).toHaveText('755');
+    expect(await inStep(page)).toBe(true);
+  });
+
+  test('targets changed here, in another window or by sync, and a new day at midnight, are read fresh', async ({ page }) => {
+    await page.clock.setSystemTime(new Date('2026-12-01T23:58:00Z'));
+    await seedWith(page, {
+      mt_logs: [{ date: '2026-12-01', entries: [{ ...food('Apple'), fibre: null }] }],
+      mt_daily_targets: { '2026-12-01': { kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30 } },
+    });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    let release;
+    const replied = new Promise(r => { release = r; });
+    await page.route('http://sync.test/**', async route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.url().endsWith('/sync/food-log')) {
+        await replied; // answers only once the screen has been drawn from the log
+        return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ logs: [{ date: '2026-12-01', entries: [{ ...food('Apple'), fibre: 7 }] }] }) });
+      }
+      return route.fulfill({ status: 404, headers: cors, body: '' });
+    });
+    await page.goto('/');
+    await expect(page.locator('#kcal-remaining')).toHaveText('1900');
+    // One-way sync top-up: fibre filled in from the server
+    release();
+    await expect(page.locator('#macro-bars [aria-label^="Fibre 7 of"]')).toHaveCount(1);
+    expect(await inStep(page)).toBe(true);
+    // Today's targets edited here
+    await page.evaluate(() => { openEditTargets(); document.getElementById('tgt-kcal').value = '1800'; saveEditTargets(); });
+    await expect(page.locator('#kcal-remaining')).toHaveText('1700');
+    // ... and by another window (written directly, no event in this one)
+    await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('mt_daily_targets')); d['2026-12-01'].kcal = 1600; localStorage.setItem('mt_daily_targets', JSON.stringify(d)); renderToday(); });
+    await expect(page.locator('#kcal-remaining')).toHaveText('1500');
+    // Midnight: another window has already logged on the new day; this one moves to it
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l.push({ date: '2026-12-02', entries: [{ id: 'n', name: 'Night snack', meal: 'Snacks', kcal: 90, protein: 1, carbs: 1, fat: 1, weight: 30 }] }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await page.clock.fastForward('03:00');
+    await page.evaluate(() => checkDayRollover());
+    await expect(row(page, 'Night snack')).toHaveCount(1);
+    await expect(row(page, 'Apple')).toHaveCount(0);
+    expect(await page.evaluate(() => [todayKey(), getTargetsForDate('2026-12-02').kcal === JSON.parse(localStorage.getItem('mt_daily_targets'))['2026-12-02'].kcal])).toEqual(['2026-12-02', true]);
+    expect(await inStep(page)).toBe(true);
+  });
+
+  test('redrawing Trends and Macro History 20 times adds no listeners, and Show as table still works', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'counts listeners through Chromium\'s DevTools protocol');
+    const day = (date, kcal) => ({ date, entries: [{ ...food('Meal' + date, kcal) }] });
+    await seedWith(page, { mt_logs: [day('2026-11-29', 1800), day('2026-11-30', 2100), day('2026-12-01', 1500)] });
+    await page.goto('/');
+    const cdp = await page.context().newCDPSession(page);
+    const count = async sel => {
+      const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector('${sel}')` });
+      const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+      return listeners.length;
+    };
+    // Listeners still alive anywhere on the page, after a garbage collection
+    const total = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Performance.getMetrics')).metrics.find(m => m.name === 'JSEventListeners').value; };
+    await cdp.send('Performance.enable');
+    await openView(page, 'Trends');
+    await page.evaluate(() => { renderTrends(); openHistoryScreen(); renderHistChart(); });
+    const first = [await count('#trends-svg'), await count('#hist-chart-svg'), await total()];
+    for (let i = 0; i < 20; i++) await page.evaluate(() => { renderTrends(); renderHistChart(); });
+    expect([await count('#trends-svg'), await count('#hist-chart-svg'), await total()]).toEqual(first);
+    // The chart tables still open and hold the days
+    await page.locator('#hist-table summary').click();
+    await expect(page.locator('#hist-table table')).toBeVisible();
+    await page.evaluate(() => closeHistoryScreen());
+    await page.locator('#trends-table summary').click();
+    await expect(page.locator('#trends-table tbody tr')).toHaveCount(3);
+  });
+});

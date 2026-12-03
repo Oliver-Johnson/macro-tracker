@@ -6631,12 +6631,12 @@ function renderHistChart() {
     });
   });
 
-  // Dismiss tooltip on click outside bars
-  svg.addEventListener('click', e => {
+  // Dismiss tooltip on click outside bars (a property, so each render replaces the last one)
+  svg.onclick = e => {
     if (!e.target.classList.contains('hist-bar')) {
       document.getElementById('hist-tooltip').style.display = 'none';
     }
-  });
+  };
   } catch(e) {
     console.error('renderHistChart error:', e);
   }
@@ -7119,7 +7119,7 @@ function renderTrends() {
     });
     el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
   });
-  svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  svg.onmouseleave = () => { tip.style.display = 'none'; }; // replaces the last render's
 
   // Summary row
   renderTrendsSummary(data);
