@@ -120,6 +120,8 @@
   html.kbd-nav input:focus, html.kbd-nav select:focus, html.kbd-nav textarea:focus { outline-offset: -2px; }
   html.kbd-nav .toggle-switch input:focus + .toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
   html.kbd-nav .a11y-quiet:focus, .a11y-quiet:focus { outline: none !important; }
+  /* Rows and headings that can now take focus show no ring after a tap, also on browsers without :focus-visible */
+  html:not(.kbd-nav) [tabindex]:focus { outline: none; }
   /* Read out by screen readers, never shown */
   .sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   /* A keyboard-only way in to something the whole card does on a tap: unseen until it has focus */
@@ -174,6 +176,8 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.toast-top { top: calc(8px + var(--safe-top)); bottom: auto; transform: translateX(-50%) translateY(-20px); }
   #toast.toast-top.show { transform: translateX(-50%) translateY(0); }
+  /* At the top it stays clear of the Close button at a sheet's top right, so Undo never covers it */
+  #toast.toast-top { max-width: calc(100vw - 120px); }
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
   .toast-action { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 700; margin: -8px -8px -8px 10px; padding: 8px; cursor: pointer; }
   #toast.show .toast-action { pointer-events: auto; }
@@ -832,7 +836,7 @@
         <div class="card-title" role="heading" aria-level="2" style="margin-bottom:0;">✨ AI Daily Summary</div>
         <button id="ai-daily-btn" class="btn btn-secondary btn-sm" onclick="generateDailySummary()">Generate</button>
       </div>
-      <div id="ai-daily-body" aria-live="polite" style="font-size:13px;color:var(--muted);">Tap Generate for a personalised review of today's nutrition.</div>
+      <div id="ai-daily-body" style="font-size:13px;color:var(--muted);">Tap Generate for a personalised review of today's nutrition.</div>
     </div>
     </div>
 
@@ -864,7 +868,7 @@
         <video id="scan-video" playsinline muted></video>
         <div class="scan-overlay"><div class="scan-frame"></div></div>
       </div>
-      <div id="scan-status" role="status" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:12px;">
+      <div id="scan-status" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:12px;">
         Point camera at a barcode
       </div>
       <div style="display:flex;gap:8px;box-sizing:border-box;max-width:100%;">
@@ -875,7 +879,7 @@
         <button class="btn btn-secondary" onclick="ocrFromCamera()" style="flex:1;min-width:0;">📷 Scan Label</button>
         <button class="btn btn-secondary" onclick="ocrFromFile()" style="flex:1;min-width:0;">🖼️ Upload Label</button>
       </div>
-      <div id="ocr-status" role="status"></div>
+      <div id="ocr-status"></div>
       <div id="ocr-progress-bar"><div id="ocr-progress-fill"></div></div>
       <div id="ocr-raw-output" style="display:none;margin-top:8px;">
         <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Raw OCR text (tap to copy):</div>
@@ -1458,9 +1462,9 @@
         </select>
       </div>
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
-        <label for="if-enabled-toggle" style="margin-bottom:0; font-size:13px; color:var(--text);">Enable IF Tracker</label>
+        <label id="if-enabled-toggle-label" style="margin-bottom:0; font-size:13px; color:var(--text);">Enable IF Tracker</label>
         <label class="toggle-switch" style="margin-left:auto;">
-          <input type="checkbox" id="if-enabled-toggle" onchange="ifToggleEnabled(this.checked)">
+          <input type="checkbox" id="if-enabled-toggle" aria-labelledby="if-enabled-toggle-label" onchange="ifToggleEnabled(this.checked)">
           <span class="toggle-track"></span>
         </label>
       </div>
@@ -4841,7 +4845,7 @@ ${entryList || '(nothing logged)'}`;
   LS.set('mt_ai_daily_summary', cache, true); // a cache: it can be made again
 
   const bodyEl = document.getElementById('ai-daily-body');
-  if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(clean);
+  if (bodyEl) { bodyEl.innerHTML = formatAIDailySummary(clean); announce(bodyEl.textContent.trim()); } // read out once, not on every redraw of Today
 }
 
 function formatAIDailySummary(r) {
@@ -5248,7 +5252,8 @@ const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import f
 function placeToast() {
   const el = document.getElementById('toast');
   if (!el) return;
-  const covered = overlayStack.length > 0;
+  const topId = overlayStack[overlayStack.length - 1];
+  const covered = !!topId && topId !== 'history'; // Macro History has no button at its bottom: the toast stays where it was
   el.classList.toggle('toast-top', covered);
   const n = document.getElementById('update-notice');
   el.style.bottom = !covered && n && n.getClientRects().length
@@ -5342,25 +5347,30 @@ function focusQuietly(el) {
 // What is behind the top dialog: hidden from screen readers, and inert where supported. The nav stays
 // tappable (as before) and is only taken out of the Tab order; aria-modal keeps screen readers in the dialog.
 const CAN_INERT = 'inert' in HTMLElement.prototype;
-const ALWAYS_REACHABLE = ['notice-stack', 'toast', 'a11y-status', 'a11y-alert'];
+// The "new version" button and the desktop Ko-fi box sit above Macro History, so they stay tappable too.
+const ALWAYS_REACHABLE = ['notice-stack', 'toast', 'a11y-status', 'a11y-alert', 'update-notice', 'kofi-overlay'];
 function dialogBackground() {
   const topId = overlayStack[overlayStack.length - 1];
   const panel = topId ? dialogPanel(topId) : null;
+  // The tour's spotlight lets a tap through to what it shows, as it always has: not inert, only hidden
+  const makeInert = CAN_INERT && topId !== 'tour';
   const parts = [];
   Array.from(document.body.children).forEach(el => { if (el.id === 'app') parts.push(...Array.from(el.children)); else parts.push(el); });
   parts.forEach(el => {
     if (/^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) || ALWAYS_REACHABLE.includes(el.id)) return;
     const hide = !!panel && !el.contains(panel);
-    if (hide === el.hasAttribute('data-behind-dialog')) return;
+    if (!hide && !el.hasAttribute('data-behind-dialog')) return;
     if (el.tagName === 'NAV') { // still tappable and still listed; only out of the Tab order
       el.querySelectorAll('button').forEach(b => { if (hide) b.setAttribute('tabindex', '-1'); else b.removeAttribute('tabindex'); });
       if (hide) el.setAttribute('data-behind-dialog', ''); else el.removeAttribute('data-behind-dialog');
       return;
     }
     if (hide) {
-      el.setAttribute('data-behind-dialog', el.getAttribute('aria-hidden') || '');
-      el.setAttribute('aria-hidden', 'true');
-      if (CAN_INERT) el.inert = true;
+      if (!el.hasAttribute('data-behind-dialog')) {
+        el.setAttribute('data-behind-dialog', el.getAttribute('aria-hidden') || '');
+        el.setAttribute('aria-hidden', 'true');
+      }
+      if (CAN_INERT) el.inert = makeInert;
     } else {
       const was = el.getAttribute('data-behind-dialog');
       el.removeAttribute('data-behind-dialog');
@@ -5387,10 +5397,11 @@ document.addEventListener('keydown', e => {
 });
 // Focus that lands behind the top dialog anyway (older browsers, a tap on the nav) goes back into it
 document.addEventListener('focusin', e => {
-  if (!overlayStack.length) return;
-  const panel = dialogPanel(overlayStack[overlayStack.length - 1]);
+  const topId = overlayStack[overlayStack.length - 1];
+  if (!topId || topId === 'tour') return; // the tour lets a tap through its spotlight
+  const panel = dialogPanel(topId);
   const t = e.target;
-  if (!panel || !isShown(panel) || panel.contains(t) || (t.closest && t.closest('#notice-stack, #toast'))) return;
+  if (!panel || !isShown(panel) || panel.contains(t) || (t.closest && t.closest('#notice-stack, #toast, #update-notice, #kofi-overlay'))) return;
   focusQuietly(panel);
 });
 
@@ -5883,8 +5894,13 @@ async function ensureTesseract() {
   });
 }
 
+let ocrStageSaid = '';
 function setOcrStatus(msg) {
   document.getElementById('ocr-status').textContent = msg;
+  // Screen readers hear each stage once, not every percent of the progress
+  const stage = String(msg).replace(/\s*\d+%$/, '');
+  if (stage && stage !== ocrStageSaid) announce(stage, /failed/i.test(stage));
+  ocrStageSaid = stage;
 }
 
 function setOcrProgress(ratio) {

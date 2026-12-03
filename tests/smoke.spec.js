@@ -3290,3 +3290,84 @@ test.describe('nothing sits on top of anything else', () => {
     expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.name)).toEqual(['Porridge oats', 'Banana']);
   });
 });
+
+// ─── A sheet never leaves the app dead ───────────────────────────────────────
+// The page behind an open sheet is inert; if that were ever left behind, no tap would work.
+test.describe('closing a sheet, page or overlay leaves the app working', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+  // Nothing left inert, hidden or marked, nothing on the stack, and a tap on the nav and on Today still work
+  async function expectAlive(page, what) {
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+    const left = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
+      .filter(e => e.inert || e.hasAttribute('data-behind-dialog') || (e.getAttribute('aria-hidden') === 'true' && !e.closest('svg') && !/chevron/.test(e.id)))
+      .map(e => e.id || e.tagName));
+    expect(left, `${what}: left inert or hidden`).toEqual([]);
+    await openView(page, 'Recipes');
+    await openView(page, 'Today');
+    await page.locator('button[onclick="showDatePicker()"]').click();
+    await expect(page.locator('#date-modal'), what).toHaveClass(/\bopen\b/);
+    await page.locator('#date-modal .modal-close').click();
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  }
+  const sheet = page => page.evaluate(() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }));
+
+  test('every way of closing, and one sheet straight after another', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await sheet(page); await page.locator('#weight-modal .modal-close').click(); await expectAlive(page, 'Close');
+    await sheet(page); await page.keyboard.press('Escape'); await expectAlive(page, 'Escape');
+    await sheet(page); await page.evaluate(() => history.back()); await expectAlive(page, 'Back');
+    await sheet(page); await page.mouse.click(5, 5); await expectAlive(page, 'backdrop');
+    await sheet(page); await page.fill('#weight-input', '50'); await page.locator('#weight-modal [data-enter]').click(); await expectAlive(page, 'saved');
+    await page.evaluate(() => showMacroBreakdown('kcal', 'Calories', 'kcal')); await page.mouse.click(5, 5); await expectAlive(page, 'breakdown');
+    await page.evaluate(() => openHistoryScreen()); await page.locator('.history-back').click(); await expectAlive(page, 'Macro History');
+    await page.evaluate(() => openTDEEWizard()); await page.locator('.ob-close-btn').click(); await expectAlive(page, 'wizard');
+    await page.evaluate(() => { switchView('recipes'); openCreateRecipe(); addRecipeIngredient('manual'); });
+    await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
+    // A sheet open while the nav is used to change view
+    await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
+    // Log Only opens the weight sheet straight away
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.locator('#weight-modal [data-enter]').click();
+    await expectAlive(page, 'Log Only then the weight sheet');
+    // Saving fails because storage is full: the sheet stays open, the notice's buttons work over it
+    await sheet(page); await page.fill('#weight-input', '50');
+    await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
+    await page.locator('#weight-modal [data-enter]').click();
+    await page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('#storage-full-notice')).toBeHidden();
+    await page.locator('#weight-modal .modal-close').click();
+    await expectAlive(page, 'storage full');
+  });
+
+  test('a new user through the welcome screen, the tour and the wizard', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Start Tour' }).click();
+    // The spotlight still lets a tap through to what it shows, as before: nothing behind the tour is inert
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#app > *')).some(e => e.inert))).toBe(false);
+    for (let i = 0; i < 30 && await page.evaluate(() => overlayStack.includes('tour')); i++) await page.locator('#tour-next-btn').click();
+    await expect(page.locator('#onboarding-backdrop')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await expectAlive(page, 'tour then wizard');
+  });
+
+  test('over Macro History the "new version" button can still be tapped; the IF label text is not a switch', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => { showUpdateNotice(); openHistoryScreen(); });
+    const hit = await page.locator('#update-notice').evaluate(n => { const b = n.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === n; });
+    expect(hit, 'update button is on top and not inert').toBe(true);
+    await page.locator('.history-back').click();
+    // A tap on the words beside the fasting switch does nothing, as before (the switch itself still works)
+    await openView(page, 'Fasting');
+    await page.locator('#if-enabled-toggle-label').click();
+    await expect(page.locator('#if-enabled-toggle')).not.toBeChecked();
+    await expect(page.locator('#if-enabled-toggle')).toHaveAccessibleName('Enable IF Tracker');
+  });
+});
