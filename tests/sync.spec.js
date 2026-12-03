@@ -268,47 +268,87 @@ test('a server that keeps losing entries never deletes them from a device (SYNC-
   noErrors(phone);
 });
 
-test('entries that vanish without a delete button add up to a pause; the sheet keeps or deletes them (SYNC-4, SYNC-7)', async ({ browser, baseURL, sync: server }) => {
+test('records gone from a device without a delete button come back and are never deleted elsewhere (SYNC-7)', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
   const desk = await device(browser, baseURL, server);
   const n = (await entries(phone)).length;
   const all = await ids(phone);
+  const weights = await phone.evaluate(() => getWeightLog().length);
 
-  // A few at a time get through and reach the other devices...
+  // A few entries lost (a failed write, damaged storage): put back, nothing deleted anywhere
   await loseEntries(phone, all.slice(0, 3));
   expect(await sync(phone, true)).not.toContain('paused');
+  expect(await entries(phone)).toHaveLength(n);
+  expect(server.entries()).toHaveLength(n);
+  expect(server.read()._deleted.entries || {}).toEqual({});
   await sync(desk, true);
-  expect(await entries(desk)).toHaveLength(n - 3);
-  // ...but they add up: three more within two weeks pause the sync
-  await loseEntries(phone, all.slice(3, 6));
-  expect(await sync(phone, true)).toMatch(/^Sync paused — This sync would delete nothing from this device and 3 food entries from the server/);
-  expect(server.entries()).toHaveLength(n - 3);
-  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync paused');
+  expect(await entries(desk)).toHaveLength(n);
+  // A whole kind read as empty (a stored null), and one lost while the server also changed
+  await phone.evaluate(() => localStorage.setItem('mt_weight_log', 'null'));
+  await addEntry(desk, 'desk-x', day(0)); await sync(desk, true);
+  await loseEntries(phone, all.slice(5, 6));
+  expect(await sync(phone, true)).not.toContain('paused');
+  expect(await phone.evaluate(() => getWeightLog().length)).toBe(weights);
+  expect(await entries(phone)).toHaveLength(n + 1);
+  expect(server.entries()).toHaveLength(n + 1);
 
-  // Decide later: nothing changes anywhere
-  expect(await review(phone, 'Decide later')).toContain('3 food entries from the server');
-  expect(server.entries()).toHaveLength(n - 3);
-  expect(await entries(phone)).toHaveLength(n - 6);
-  // Keep this device's data: the missing entries come back from the server
-  await review(phone, "Keep this device's data and upload it");
-  expect(await entries(phone)).toHaveLength(n - 3);
-  expect(server.entries()).toHaveLength(n - 3);
-  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync');
-
-  // Deleting with the delete button never pauses, however many
+  // Deleting with the delete button reaches the other devices without asking
   for (let i = 0; i < 8; i++) {
     await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); deleteEntry(d.date, 0); });
   }
   expect(await sync(phone, true)).not.toContain('paused');
   expect(await sync(desk, true)).not.toContain('paused');
-  expect(await entries(desk)).toHaveLength(n - 11);
+  expect(await entries(desk)).toHaveLength(n - 7);
+  expect(server.entries()).toHaveLength(n - 7);
 
-  // Delete them: a confirmed deletion reaches the other devices without asking again
-  await loseEntries(phone, (await ids(phone)).slice(0, 7));
-  expect(await review(phone, 'Delete them')).toContain('7 food entries from the server');
-  expect(server.entries()).toHaveLength(n - 18);
+  // A saved food saved again under a new key (seed foods are matched by content) is not doubled
+  await phone.evaluate(() => LS.set('mt_custom_foods', [{ id: 'oats-1', name: 'Oats', kcal: 389, protein: 16.9, carbs: 66.3, fat: 6.9, fibre: 10.6, sugar: 1, sodium: 0.01, defaultWeight: 60 }]));
+  await sync(phone, true); await sync(desk, true);
+  await phone.evaluate(() => { const f = getCustomFoods(); f[0].barcode = '5000000000001'; LS.set('mt_custom_foods', f); });
+  await sync(phone, true); await sync(desk, true); await sync(phone, true);
+  for (const p of [phone, desk]) {
+    expect(await p.evaluate(() => getCustomFoods().map(f => f.barcode || null))).toEqual(['5000000000001']);
+  }
+  expect(phone.dialogs).toEqual([]);
+  noErrors(phone, desk);
+});
+
+test('deletion markers nobody made with a delete button pause the sync; the sheet keeps or deletes (SYNC-4, SYNC-7)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  const victims = (await entries(phone)).slice(0, 7);
+  // A script writes markers for 7 entries into the server's file
+  const marks = await phone.evaluate(vs => {
+    const out = {};
+    for (const v of vs) { const { date, ...entry } = v; out[v.id] = { at: Date.now(), fp: syncFp('entries', { date, entry }) }; }
+    return out;
+  }, victims);
+  const mark = () => { const d = server.read(); d._deleted = { entries: marks }; server.write(d); };
+  mark();
+  expect(await sync(phone, true)).toMatch(/^Sync paused — This sync would delete 7 food entries from this device and 7 food entries from the server/);
+  expect(await entries(phone)).toHaveLength(n);
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync paused');
+
+  // Decide later: nothing changes anywhere
+  expect(await review(phone, 'Decide later')).toContain('7 food entries from this device');
+  expect(await entries(phone)).toHaveLength(n);
+  expect(server.entries()).toHaveLength(n);
+  // Keep this device's data: nothing is deleted and the markers go
+  await review(phone, "Keep this device's data and upload it");
+  expect(await entries(phone)).toHaveLength(n);
+  expect(server.read()._deleted.entries || {}).toEqual({});
+  expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync');
   expect(await sync(desk, true)).not.toContain('paused');
-  expect(await entries(desk)).toHaveLength(n - 18);
+  expect(await entries(desk)).toHaveLength(n);
+
+  // Delete them: the confirmed deletion reaches the other devices without asking again
+  mark();
+  await review(phone, 'Delete them');
+  expect(await entries(phone)).toHaveLength(n - 7);
+  expect(server.entries()).toHaveLength(n - 7);
+  expect(await sync(desk, true)).not.toContain('paused');
+  expect(await entries(desk)).toHaveLength(n - 7);
   noErrors(phone, desk);
 });
 
@@ -399,7 +439,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 
   // 5. Deleted on one device, edited on the other: the edit survives
   const t2 = (await entries(phone)).find(e => e.id !== target.id && e.id !== 'desk-1');
-  await loseEntries(phone, [t2.id]);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, t2.id);
   await editEntry(desk, t2.id, { name: 'Edited on desktop' });
   await sync(phone); await sync(desk); await sync(phone);
   expect((await entries(phone)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
@@ -436,14 +476,11 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await sync(phone);
   expect((await (await fetch(server.url + '/sync/state')).json()).rev).toBe(rev);
 
-  // 9. A wiped device doesn't wipe the server: the sync pauses and the sheet can restore it
+  // 9. A wiped device doesn't wipe the server: its log comes back from the server
   const left = count();
   await desk.evaluate(() => localStorage.setItem('mt_logs', '[]'));
-  expect(await sync(desk, true)).toMatch(/^Sync paused/);
+  expect(await sync(desk, true)).not.toContain('paused');
   expect(count()).toBe(left);
-  await review(desk, 'Decide later');
-  expect(count()).toBe(left);
-  await review(desk, "Keep this device's data and upload it");
   expect(await entries(desk)).toHaveLength(left);
 
   // 10. Clear All Data on a synced device: the next sync brings it all back

@@ -9,7 +9,7 @@ import secrets
 import shutil
 import tempfile
 import threading
-from flask import Flask, request, jsonify
+from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
 
 app = Flask(__name__)
@@ -291,13 +291,23 @@ def food_log():
             # Preserve non-zero fibre/sugar/sodium from existing server data
             # so manual enrichment isn't wiped by phone syncs
             if os.path.exists(FOOD_LOG_PATH):
+                # Old copies of the app treat any JSON reply as success, so refusals here are
+                # plain text, which they report as a failed sync
                 try:
                     with open(FOOD_LOG_PATH) as f:
                         existing = json.load(f)
-                    # A one-way push from an old copy of the app would overwrite
-                    # changes other devices made through two-way sync
-                    if isinstance(existing, dict) and "_sync" in existing:
-                        return jsonify({"error": "This server uses two-way sync. Update the app and sync again."}), 409
+                except (OSError, ValueError):
+                    existing = None
+                if not isinstance(existing, dict):
+                    # Never overwrite a data file that can't be read: it may be the only copy
+                    return Response("The sync server's data file can't be read. Restore it from backups/ before syncing.",
+                                    500, mimetype="text/plain")
+                # A one-way push from an old copy of the app would overwrite
+                # changes other devices made through two-way sync
+                if "_sync" in existing:
+                    return Response("This server uses two-way sync. Update the app and sync again.",
+                                    409, mimetype="text/plain")
+                try:
                     existing_by_id = {}
                     for day in existing.get("logs", []):
                         for entry in day.get("entries", []):
