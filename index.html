@@ -832,7 +832,7 @@
         <div class="card-title" role="heading" aria-level="2" style="margin-bottom:0;">✨ AI Daily Summary</div>
         <button id="ai-daily-btn" class="btn btn-secondary btn-sm" onclick="generateDailySummary()">Generate</button>
       </div>
-      <div id="ai-daily-body" style="font-size:13px;color:var(--muted);">Tap Generate for a personalised review of today's nutrition.</div>
+      <div id="ai-daily-body" aria-live="polite" style="font-size:13px;color:var(--muted);">Tap Generate for a personalised review of today's nutrition.</div>
     </div>
     </div>
 
@@ -864,7 +864,7 @@
         <video id="scan-video" playsinline muted></video>
         <div class="scan-overlay"><div class="scan-frame"></div></div>
       </div>
-      <div id="scan-status" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:12px;">
+      <div id="scan-status" role="status" style="text-align:center; color:var(--muted); font-size:13px; margin-bottom:12px;">
         Point camera at a barcode
       </div>
       <div style="display:flex;gap:8px;box-sizing:border-box;max-width:100%;">
@@ -875,7 +875,7 @@
         <button class="btn btn-secondary" onclick="ocrFromCamera()" style="flex:1;min-width:0;">📷 Scan Label</button>
         <button class="btn btn-secondary" onclick="ocrFromFile()" style="flex:1;min-width:0;">🖼️ Upload Label</button>
       </div>
-      <div id="ocr-status"></div>
+      <div id="ocr-status" role="status"></div>
       <div id="ocr-progress-bar"><div id="ocr-progress-fill"></div></div>
       <div id="ocr-raw-output" style="display:none;margin-top:8px;">
         <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Raw OCR text (tap to copy):</div>
@@ -1414,7 +1414,7 @@
         <div class="card-title" role="heading" aria-level="2" style="margin-bottom:0;">✨ AI Weekly Review</div>
         <button id="ai-weekly-btn" class="btn btn-secondary btn-sm" onclick="generateWeeklySummary()">Generate</button>
       </div>
-      <div id="ai-weekly-body" style="font-size:13px;color:var(--muted);">Tap Generate for an AI-powered analysis of your week.</div>
+      <div id="ai-weekly-body" aria-live="polite" style="font-size:13px;color:var(--muted);">Tap Generate for an AI-powered analysis of your week.</div>
     </div>
   </div>
 
@@ -1471,7 +1471,7 @@
       <div class="if-status-display" id="if-status-display">
         <div class="if-status-icon" id="if-status-icon">⏸</div>
         <div class="if-status-label" id="if-status-label">Enable IF to begin</div>
-        <div class="if-status-countdown" id="if-status-countdown" style="display:none;"></div>
+        <div class="if-status-countdown" id="if-status-countdown" role="timer" style="display:none;"></div>
         <div class="if-status-sub" id="if-status-sub"></div>
       </div>
       <div id="if-window-display" style="text-align:center; font-size:13px; color:var(--muted); margin-bottom:14px;"></div>
@@ -3516,7 +3516,14 @@ function renderSearchResults(all, status) {
     : status === 'loading' ? note
     : status === 'hint' ? '<div class="empty-state" style="padding:10px 0;">Type at least 3 letters to search the online food databases.</div>'
     : manual;
+  // Screen readers hear how the search is going (once per change, not on every keystroke)
+  const n = Math.min(all.length, 25);
+  const say = status === 'hint' ? '' : status === 'loading' ? 'Searching…'
+    : (status === 'busy' ? 'The food database is busy or offline. ' : '') + (n ? n + (n === 1 ? ' result' : ' results') : 'No results found');
+  if (say && say !== lastSearchSaid) announce(say);
+  lastSearchSaid = say;
 }
+var lastSearchSaid = '';
 
 // Called on every keystroke: saved foods, generic foods and Frequent update at once; the outside
 // databases are asked only after a pause (see debounceSearch) or on Enter/Go.
@@ -4708,6 +4715,7 @@ async function aiEstimateMeal() {
   const btn = document.getElementById('ai-estimate-btn');
   btn.disabled = true;
   btn.textContent = '…estimating';
+  announce('Estimating…');
   document.getElementById('ai-results').style.display = 'none';
 
   const system = 'You are a nutrition estimator. Given a meal description, estimate total macros for the WHOLE portion described (not per 100g). Prefer UK food composition values. If quantity is vague, assume a typical single serving and state it in assumptions. Never omit fields.';
@@ -4725,6 +4733,7 @@ async function aiEstimateMeal() {
   const kcalNum = typeof kcalRaw === 'number' ? kcalRaw : (typeof kcalRaw === 'string' && kcalRaw.trim() !== '' ? Number(kcalRaw) : NaN);
   if (!Number.isFinite(kcalNum)) { toast('The AI reply had no calorie figure, so nothing was estimated. Try again.'); return; }
 
+  announce(`Estimate ready: ${Math.round(kcalNum)} kcal. Check the figures, then add it to the log.`);
   document.getElementById('ai-res-name').value = result.name || desc;
   document.getElementById('ai-res-weight').value = result.estimated_weight_g || 0;
   document.getElementById('ai-res-kcal').value = kcalNum;
@@ -8258,6 +8267,7 @@ function tourShowStep() {
   document.getElementById('tour-tt-title').textContent = step.title;
   const bodyEl = document.getElementById('tour-tt-body');
   bodyEl.textContent = step.body;
+  announce(step.title + '. ' + step.body); // the tour's buttons keep focus, so each step is read out
 
   // Ko-fi step: append a link below the body text
   const existingKofiLink = bodyEl.querySelector('.tour-kofi-link');

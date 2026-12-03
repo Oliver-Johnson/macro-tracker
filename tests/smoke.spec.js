@@ -3187,6 +3187,11 @@ test.describe('keyboard and screen readers', () => {
     await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
     await expect(page.locator('#a11y-status')).toHaveText('Added Apple');
     expect(await page.locator('#a11y-status').getAttribute('aria-live')).toBe('polite');
+    // Loading states: a search says how it is going
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#a11y-status')).toHaveText(/\d+ results?$/);
   });
 
   test('a keyboard user sees a focus ring on fields and switches; a mouse user does not', async ({ page }) => {
