@@ -3467,3 +3467,37 @@ test.describe('seeing: text size', () => {
     }
   });
 });
+
+test.describe('seeing: reduced motion', () => {
+  test('with reduced motion asked for, sheets, bars and cards do not animate, but the spinner still turns', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const motion = () => page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="spin-probe" class="spinner"></div>');
+      const dur = s => Math.max(...s.split(',').map(x => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000)));
+      const get = sel => { const cs = getComputedStyle(document.querySelector(sel)); return { transition: dur(cs.transitionDuration), animation: dur(cs.animationDuration), delay: dur(cs.transitionDelay) }; };
+      const out = { history: get('#view-history'), bar: get('.bar-fill'), ring: get('#kcal-ring'), toast: get('#toast'), spinner: get('#spin-probe'), tourCard: get('#tour-tooltip') };
+      document.getElementById('spin-probe').remove();
+      return out;
+    });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const normal = await motion();
+    expect(normal.history.transition).toBeGreaterThan(100);
+    expect(normal.bar.transition).toBeGreaterThan(100);
+    expect(normal.spinner.animation).toBeGreaterThan(100);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await motion();
+    for (const k of ['history', 'bar', 'ring', 'toast']) {
+      expect(reduced[k].transition, `${k} transition`).toBeLessThan(1);
+      expect(reduced[k].delay, `${k} delay`).toBeLessThan(1);
+    }
+    expect(reduced.spinner.animation, 'spinner still turns').toBeGreaterThan(100);
+    // The history sheet still opens and closes
+    await page.evaluate(() => openHistoryScreen());
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#view-history')).toBeVisible();
+    await page.evaluate(() => closeHistoryScreen());
+    await expect(page.locator('#view-history')).toBeHidden();
+  });
+});

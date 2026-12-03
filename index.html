@@ -716,6 +716,17 @@
   @media (pointer: coarse) {
     input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 1rem !important; }
   }
+
+  /* People who ask their device for less motion get no sliding sheets, fading cards or growing bars:
+     things still change, just at once. The loading spinner keeps turning, because it is the only
+     sign that something is happening. */
+  @media (prefers-reduced-motion: reduce) {
+    *:not(.spinner), *:not(.spinner)::before, *:not(.spinner)::after {
+      animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
+      transition-duration: 0.01ms !important; transition-delay: 0s !important;
+    }
+    html { scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
