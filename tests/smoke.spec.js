@@ -2136,4 +2136,145 @@ test.describe('camera', () => {
     await expect(page.locator('#ing-weight-final')).toBeVisible();
     expect(await live(page)).toBe(0);
   });
+
+  const UNAVAILABLE = 'Barcode scanning isn’t available in this browser right now. Check your connection, or use Search or Manual.';
+
+  test('a built-in detector that keeps failing hands over to the bundled reader, or says scanning is unavailable', async () => {
+    await page.goto('/');
+    expect(await page.evaluate(() => typeof ZXing)).toBe('undefined'); // not loaded at start-up
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { window.__detectFails = true; });
+    const btn = page.locator('[onclick="toggleScan()"]');
+    await btn.click();
+    // About ten failed reads, then the bundled reader (from vendor/) takes over with its own camera
+    await expect.poll(() => page.evaluate(() => typeof ZXing)).toBe('object');
+    await expect(page.locator('#scan-status')).toHaveText('Point camera at a barcode');
+    await expect.poll(() => live(page)).toBe(1);
+    expect(await page.evaluate(() => window.__streams.length)).toBe(2);
+    await btn.click();
+    expect(await live(page)).toBe(0);
+
+    // The bundled reader cannot be loaded either: a plain message, camera off, ready to try again
+    await page.route('**/vendor/zxing-0.23.0/**', route => route.abort());
+    await page.reload();
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { window.__detectFails = true; });
+    await btn.click();
+    await expect(page.locator('#scan-status')).toHaveText(UNAVAILABLE);
+    expect(await live(page)).toBe(0);
+    await expect(btn).toHaveText('Start Camera');
+    expect(await page.evaluate(() => scanActive)).toBe(false);
+    // Same for the recipe ingredient scanner (the detector is already known to fail)
+    await openView(page, 'Recipes');
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect(page.locator('#ing-scan-status')).toHaveText(UNAVAILABLE);
+    expect(await live(page)).toBe(0);
+  });
+
+  test('with no built-in detector the bundled reader scans a barcode, and nothing comes from another site', async () => {
+    const elsewhere = [];
+    page.on('request', r => { const u = new URL(r.url()); if (u.hostname !== '127.0.0.1' && !u.hostname.endsWith('openfoodfacts.org')) elsewhere.push(r.url()); });
+    await page.addInitScript(() => {
+      delete window.BarcodeDetector;
+      // The camera shows an EAN-13 barcode (5000169005743), drawn on a canvas
+      const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+      const R = L.map(c => c.replace(/./g, b => b === '0' ? '1' : '0'));
+      const G = R.map(c => [...c].reverse().join(''));
+      const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+      const d = '5000169005743'.split('').map(Number);
+      let bits = '101';
+      for (let i = 1; i <= 6; i++) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+      bits += '01010';
+      for (let i = 7; i <= 12; i++) bits += R[d[i]];
+      bits += '101';
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+        const ctx = c.getContext('2d');
+        const draw = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 640, 360); ctx.fillStyle = '#000';
+          [...bits].forEach((b, i) => { if (b === '1') ctx.fillRect(130 + i * 4, 80, 4, 200); }); };
+        draw(); setInterval(draw, 100);
+        const s = c.captureStream(10); window.__streams.push(s); return s;
+      };
+    });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/, { timeout: 10000 });
+    await expect(page.locator('#weight-modal')).toContainText('Test beans');
+    expect(await page.evaluate(() => [...document.scripts].map(s => s.src).filter(Boolean))).toEqual([expect.stringMatching(/\/vendor\/zxing-0\.23\.0\/index\.min\.js$/)]);
+    expect(elsewhere).toEqual([]);
+  });
+});
+
+// The service worker, in a browser that allows it (the normal fixture blocks it)
+test.describe('offline and updates', () => {
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.locator('#app-version').textContent();
+
+  test('the first visit never reloads itself, and the app then opens offline from any app address', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    const v = await version(page);
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Skip Tutorial' }).click();
+    await page.locator('#ob-weight').fill('82');
+    await page.waitForFunction(() => navigator.serviceWorker.controller); // installed and in charge
+    await page.waitForTimeout(500);
+    expect(loads).toBe(1);
+    await expect(page.locator('#ob-weight')).toHaveValue('82');
+    await expect(page.locator('#update-notice')).toHaveCount(0);
+    const keys = await page.evaluate(async () => (await caches.open((await caches.keys()).find(k => /^macro-tracker-\d/.test(k)))).keys().then(r => r.map(x => new URL(x.url).pathname)));
+    expect(keys).toContain('/');
+    expect(keys).not.toContain('/index.html'); // the page is stored once
+
+    await context.setOffline(true);
+    for (const path of ['/', '/?x=1', '/index.html?utm_source=x', '/no-such-page']) {
+      const p = await context.newPage();
+      await p.goto(path);
+      expect(await version(p), path).toBe(v);
+      await p.close();
+    }
+  });
+
+  test('a stalled connection opens the stored app after about 2.5 s, and an error page never replaces it', async () => {
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    const v = await version(page);
+    let mode = 'stall';
+    await context.route(url => url.pathname === '/', async route => {
+      if (!route.request().serviceWorker()) return route.continue();
+      if (mode === 'stall') { await new Promise(r => setTimeout(r, 8000)); return route.abort('timedout').catch(() => {}); }
+      return route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service Unavailable</h1>' });
+    });
+    const t = Date.now();
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const took = Date.now() - t;
+    expect(took).toBeGreaterThan(2000);
+    expect(took).toBeLessThan(5000);
+    expect(await version(page)).toBe(v);
+    mode = '503';
+    await page.goto('/?after=503');
+    expect(await version(page)).toBe(v);
+    expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
+  });
 });
