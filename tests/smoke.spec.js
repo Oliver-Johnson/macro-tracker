@@ -2278,3 +2278,90 @@ test.describe('offline and updates', () => {
     expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
   });
 });
+
+// ─── Phone layout ────────────────────────────────────────────────────────────
+
+const PHONE_SIZES = [[320, 568], [360, 640], [390, 844], [844, 390], [768, 1024]];
+
+// Every stored key and value, so a tour can be shown to leave data untouched.
+function storageSnapshot(page) {
+  return page.evaluate(() => {
+    const o = {};
+    for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+    return o;
+  });
+}
+
+// Steps through the whole tour. At every step the Exit, Back and Next/Finish
+// buttons must be fully above the bottom nav, inside the screen and the thing
+// a tap on their centre would hit.
+async function walkTour(page, label) {
+  for (let i = 0; i < 15; i++) {
+    await page.waitForTimeout(350); // the tooltip slides into place
+    const r = await page.evaluate(() => {
+      const nav = document.querySelector('nav').getBoundingClientRect();
+      const desktop = matchMedia('(min-width: 1024px)').matches;
+      const out = { limit: desktop ? innerHeight : nav.top, last: document.getElementById('tour-next-btn').textContent.trim() === 'Finish', bad: [] };
+      for (const sel of ['.tour-exit-btn', '#tour-back-btn', '#tour-next-btn']) {
+        const e = document.querySelector(sel), b = e.getBoundingClientRect();
+        if (!b.width) continue; // Back is hidden on step 1
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        if (!(hit === e || e.contains(hit))) out.bad.push(sel + ' is covered by ' + (hit && (hit.id || hit.tagName)));
+        if (b.bottom > out.limit + 0.5) out.bad.push(sel + ' bottom ' + Math.round(b.bottom) + ' is below ' + Math.round(out.limit));
+        if (b.top < 0 || b.left < 0 || b.right > innerWidth + 0.5) out.bad.push(sel + ' is off screen');
+        if (b.height < 44 - 0.5) out.bad.push(sel + ' is only ' + Math.round(b.height) + 'px tall');
+      }
+      return out;
+    });
+    expect(r.bad, `${label}, step ${i + 1}`).toEqual([]);
+    if (r.last) return;
+    await page.locator('#tour-next-btn').dispatchEvent('click');
+  }
+  throw new Error('tour never reached Finish');
+}
+
+test.describe('phone layout', () => {
+  test('tour buttons stay above the nav on small screens, sideways and with larger text', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.setTimeout(180_000);
+    await page.goto('/');
+    for (const text of [100, 130]) {
+      for (const [w, h] of text === 100 ? PHONE_SIZES : [[320, 568], [360, 640], [844, 390], [320, 460]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.evaluate(t => {
+          document.documentElement.style.cssText += `;-webkit-text-size-adjust:${t}%;text-size-adjust:${t}%`;
+        }, text);
+        await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = 0; tourShowStep(); });
+        await walkTour(page, `${w}x${h} text ${text}%`);
+        await page.evaluate(() => document.getElementById('tour-overlay').classList.remove('active'));
+      }
+    }
+  });
+
+  test('tour leaves stored data exactly as it was, for a returning user and a new one', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    // Returning user with real entries.
+    await seedWith(page, { mt_logs: { [new Date().toLocaleDateString('en-CA')]: { entries: [{ name: 'Mine', kcal: 100, protein: 1, carbs: 2, fat: 3, weight: 50, meal: 'Lunch', time: '12:00' }] } }, mt_weight_log: [{ date: '2026-01-01', weight: 80 }] });
+    await page.goto('/');
+    await openView(page, 'Settings');
+    const before = await storageSnapshot(page);
+    await page.getByRole('button', { name: /Take the tour again/ }).click();
+    await expect(page.locator('#tour-overlay')).toHaveClass(/\bactive\b/);
+    await walkTour(page, 'returning user');
+    await page.locator('#tour-next-btn').dispatchEvent('click'); // Finish
+    await expect(page.locator('#tour-overlay')).not.toHaveClass(/\bactive\b/);
+    expect(await storageSnapshot(page)).toEqual(before);
+
+    // New user: only the "tour done" flag may appear.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const fresh = await storageSnapshot(page);
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await walkTour(page, 'new user');
+    await page.locator('#tour-next-btn').dispatchEvent('click');
+    await expect(page.locator('#tour-overlay')).not.toHaveClass(/\bactive\b/);
+    const after = await storageSnapshot(page);
+    delete after.mt_tour_complete;
+    expect(after).toEqual(fresh);
+  });
+});

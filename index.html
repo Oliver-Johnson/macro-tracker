@@ -497,6 +497,7 @@
     max-width: 300px; width: calc(100vw - 48px);
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
     pointer-events: all; transition: top 0.25s ease, left 0.25s ease;
+    overflow-y: auto; overscroll-behavior: contain;
   }
   .tour-tt-title {
     font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 6px;
@@ -506,6 +507,7 @@
   }
   .tour-tt-nav {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: sticky; bottom: -16px; background: var(--bg2); padding: 6px 0 16px; margin-bottom: -16px;
   }
   .tour-tt-counter {
     font-size: 12px; color: var(--muted); flex-shrink: 0;
@@ -514,7 +516,7 @@
   .tour-tt-btns button {
     background: var(--bg3); border: 1px solid var(--border);
     color: var(--text); border-radius: 8px; padding: 7px 14px;
-    font-size: 13px; font-weight: 600; cursor: pointer;
+    font-size: 13px; font-weight: 600; cursor: pointer; min-height: 44px;
     transition: background 0.15s;
   }
   .tour-tt-btns button.primary {
@@ -523,7 +525,7 @@
   .tour-tt-btns button:active { opacity: 0.8; }
   .tour-exit-btn {
     background: none; border: none; color: var(--muted);
-    font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0;
+    font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0; min-height: 44px;
   }
 
   /* ─── Ko-fi overlay (desktop ≥768px) ─── */
@@ -7918,20 +7920,22 @@ function tourPositionSpotlight(target) {
     left.style.cssText   = `top:${y}px;left:0;width:${x}px;height:${h}px;`;
     right.style.cssText  = `top:${y}px;left:${x2}px;right:0;height:${h}px;`;
 
-    // Position tooltip below or above the spotlight
-    const ttH = 180; // approximate tooltip height
+    // Position tooltip below or above the spotlight, using its real height
     const ttW = Math.min(300, vw - 48);
+    tooltip.style.width = ttW + 'px';
+    const fit = tourTooltipLimits(tooltip);
+    const ttH = fit.height;
     let ttTop, ttLeft;
 
-    if (y2 + 12 + ttH <= vh) {
+    if (y2 + 12 + ttH <= fit.bottom - 8) {
       // Place below
       ttTop = y2 + 12;
-    } else if (y - 12 - ttH >= 0) {
+    } else if (y - 12 - ttH >= fit.top) {
       // Place above
       ttTop = y - 12 - ttH;
     } else {
       // Place in center of screen, clamp
-      ttTop = Math.max(8, Math.min(vh - ttH - 8, vh / 2 - ttH / 2));
+      ttTop = Math.max(fit.top, Math.min(fit.bottom - ttH - 8, vh / 2 - ttH / 2));
     }
 
     // Horizontally: center over the target, clamped to viewport
@@ -7939,7 +7943,6 @@ function tourPositionSpotlight(target) {
 
     tooltip.style.top = ttTop + 'px';
     tooltip.style.left = ttLeft + 'px';
-    tooltip.style.width = ttW + 'px';
   } else {
     // No target — dim everything
     top.style.cssText    = 'top:0;left:0;right:0;bottom:0;';
@@ -7949,12 +7952,33 @@ function tourPositionSpotlight(target) {
 
     // Center tooltip
     const ttW = Math.min(300, vw - 48);
-    const ttH = 180;
-    tooltip.style.top  = Math.max(24, (vh - ttH) / 2) + 'px';
-    tooltip.style.left = Math.max(minLeft, (vw - ttW) / 2) + 'px';
     tooltip.style.width = ttW + 'px';
+    const fit = tourTooltipLimits(tooltip);
+    tooltip.style.top  = Math.max(fit.top, Math.min(fit.bottom - fit.height - 8, Math.max(24, (vh - fit.height) / 2))) + 'px';
+    tooltip.style.left = Math.max(minLeft, (vw - ttW) / 2) + 'px';
   }
 }
+
+// The tooltip must stay clear of the bottom nav (which sits above the tour
+// overlay) and the top inset. Caps its height to the room there is, so on a
+// short screen the text scrolls and the buttons stay reachable, and returns
+// the area it may use plus its real height. Layout only.
+function tourTooltipLimits(tooltip) {
+  const vh = window.innerHeight;
+  const desktop = window.matchMedia('(min-width: 1024px)').matches;
+  const nav = document.querySelector('nav');
+  const bottom = desktop || !nav ? vh : Math.min(vh, nav.getBoundingClientRect().top);
+  const inset = parseFloat(getComputedStyle(document.getElementById('app')).paddingTop) || 0;
+  const top = 8 + inset;
+  tooltip.style.maxHeight = Math.max(120, bottom - top - 8) + 'px';
+  return { top: top, bottom: bottom, height: tooltip.offsetHeight };
+}
+
+window.addEventListener('resize', function () {
+  if (document.getElementById('tour-overlay').classList.contains('active')) {
+    tourPositionSpotlight(TOUR_STEPS[tourStep].getTarget());
+  }
+});
 
 function tourNext() {
   if (tourStep >= TOUR_STEPS.length - 1) {
