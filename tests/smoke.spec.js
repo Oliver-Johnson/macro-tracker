@@ -3501,3 +3501,68 @@ test.describe('seeing: reduced motion', () => {
     await expect(page.locator('#view-history')).toBeHidden();
   });
 });
+
+test.describe('seeing: charts', () => {
+  async function seedCharts(page) {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = back => { const d = new Date(); d.setDate(d.getDate() - back); return d.toLocaleDateString('en-CA'); };
+      const day = (back, kcal, p, c, f) => ({ date: key(back), notes: '', entries: [{ id: 'x' + back, name: 'Meal', meal: 'Lunch', kcal, protein: p, carbs: c, fat: f, weight: 100 }] });
+      localStorage.setItem('mt_logs', JSON.stringify([day(0, 1500, 100, 150, 40), day(1, 2100, 120, 200, 70), day(3, 1800, 90, 180, 60)]));
+      localStorage.setItem('mt_weight_log', JSON.stringify([{ date: key(3), weight: 76.4 }, { date: key(1), weight: 75.8 }, { date: key(0), weight: 75.5 }]));
+    });
+    await page.reload();
+  }
+  const cells = (page, id) => page.locator(`#${id} tbody tr`).evaluateAll(rows => rows.map(r => [...r.children].map(c => c.textContent.trim())));
+
+  test('Trends has a text summary, a table of every day with data, and series that differ by more than colour', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    await openView(page, 'Trends');
+    const svg = page.locator('#trends-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    const label = await svg.getAttribute('aria-label');
+    expect(label).toContain('Average 1800 kcal a day over 3 days with food logged, against a target of 2000');
+    expect(label).toContain('Weight 76.4 kg');
+    expect(label).toContain('to 75.5 kg');
+    // The table is behind a "Show as table" control a keyboard can use
+    const summary = page.locator('#trends-table summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#trends-table table')).toBeVisible();
+    const rows = await cells(page, 'trends-table');
+    expect(rows.length).toBe(3); // the three days with food (all three also have a weigh-in)
+    expect(rows.map(r => r.slice(1))).toContainEqual(['2100', '2000', '120', '200', '70', '75.8']);
+    expect(rows.map(r => r.slice(1))).toContainEqual(['1500', '2000', '100', '150', '40', '75.5']);
+    // Carbs and fat bars carry a stripe and a dot pattern on top of their colour; so do the legend swatches
+    expect(await svg.locator('rect[fill="url(#tp-c)"]').count()).toBeGreaterThan(0);
+    expect(await svg.locator('rect[fill="url(#tp-f)"]').count()).toBeGreaterThan(0);
+    expect(await page.locator('.sw-c').count()).toBeGreaterThan(0);
+    // The table stays open when the range changes
+    await page.getByRole('button', { name: '2W' }).click();
+    await expect(page.locator('#trends-table details')).toHaveAttribute('open', '');
+  });
+
+  test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    // Weight chart on Today
+    await expect(page.locator('#weight-chart-body svg')).toHaveAttribute('aria-label', /3 weigh-ins: 76.4 kg on .* to 75.5 kg on .*, lowest 75.5, highest 76.4/);
+    await page.locator('#weight-chart-table summary').click();
+    expect(await cells(page, 'weight-chart-table')).toEqual(expect.arrayContaining([[expect.any(String), '76.4'], [expect.any(String), '75.5']]));
+    // Macro History: grams, kcal, percent
+    await page.evaluate(() => openHistoryScreen());
+    const svg = page.locator('#hist-chart-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    expect(await svg.getAttribute('aria-label')).toContain('3 days with food logged, average 1800 kcal a day');
+    await page.locator('#hist-table summary').click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['120', '200', '70', '420']);
+    await page.getByRole('button', { name: 'kcal', exact: true }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['480', '800', '630', '2100', '2000']);
+    await expect(page.locator('#hist-table details')).toHaveAttribute('open', '');
+    await page.getByRole('button', { name: '% of Target' }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['2100', '2000', '105%']);
+    expect(await svg.locator('rect[fill^="url(#hp-"]').count()).toBeGreaterThan(0);
+  });
+});

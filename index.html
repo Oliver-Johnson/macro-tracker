@@ -139,6 +139,15 @@
     color: var(--text); padding: 10px 12px; font-size: 0.9375rem; outline: none;
     -webkit-appearance: none;
   }
+  /* Charts: carbs are striped and fat is dotted (protein plain), so the series differ by more than colour */
+  .sw-c { background-image: repeating-linear-gradient(45deg, var(--bg) 0, var(--bg) 1px, transparent 1px, transparent 4px); }
+  .sw-f { background-image: radial-gradient(var(--bg) 0.8px, transparent 1.1px); background-size: 4px 4px; }
+  .chart-table { margin-top: 4px; font-size: 0.75rem; color: var(--muted); }
+  .chart-table summary { cursor: pointer; display: flex; align-items: center; min-height: 44px; padding: 0 4px; }
+  .chart-table table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  .chart-table th, .chart-table td { text-align: right; padding: 4px 6px; border-top: 1px solid var(--border); font-weight: 400; }
+  .chart-table thead th { font-weight: 600; border-top: none; }
+  .chart-table th:first-child { text-align: left; color: var(--text); }
   .ch-t { fill: var(--muted); } .ch-i { font-style: italic; } .ch-a { fill: var(--accent2); } .ch-w { fill: var(--accent2); } .ch-k { fill: var(--kcal); }
   input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   input:focus, select:focus { border-color: var(--accent); }
@@ -1430,10 +1439,11 @@
       <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;padding:0 4px;font-size:0.6875rem;color:var(--muted);">
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:16px;height:3px;background:var(--accent);border-radius:2px;"></div>Weight (kg)</div>
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:14px;height:10px;background:var(--protein);border-radius:2px;opacity:0.85;"></div>Protein</div>
-        <div style="display:flex;align-items:center;gap:5px;"><div style="width:14px;height:10px;background:var(--carbs);border-radius:2px;opacity:0.85;"></div>Carbs</div>
-        <div style="display:flex;align-items:center;gap:5px;"><div style="width:14px;height:10px;background:var(--fat);border-radius:2px;opacity:0.85;"></div>Fat</div>
+        <div style="display:flex;align-items:center;gap:5px;"><div class="sw-c" style="width:14px;height:10px;background-color:var(--carbs);border-radius:2px;opacity:0.85;"></div>Carbs</div>
+        <div style="display:flex;align-items:center;gap:5px;"><div class="sw-f" style="width:14px;height:10px;background-color:var(--fat);border-radius:2px;opacity:0.85;"></div>Fat</div>
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Kcal target</div>
       </div>
+      <div id="trends-table"></div>
     </div>
 
     <!-- Tooltip -->
@@ -1586,6 +1596,7 @@
     <div class="hist-chart-wrap">
       <svg id="hist-chart-svg" viewBox="0 0 400 210" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="hist-legend" id="hist-legend"></div>
+      <div id="hist-table"></div>
     </div>
     <div id="hist-secondary"></div>
   </div>
@@ -2735,7 +2746,8 @@ function renderToday() {
       chartBody.innerHTML += `<div style="display:flex;justify-content:space-between;font-size:0.75rem;color:var(--muted);margin-top:4px;">
         <span>${esc(String(recent[0].date).slice(5))}</span>
         <span style="font-weight:700;color:var(--text);">${num(last.weight)}kg ${diff!==null?(diff>0?'▲':'▼')+Math.abs(diff)+'kg':''}</span>
-        <span>${esc(String(last.date).slice(5))}</span></div>`;
+        <span>${esc(String(last.date).slice(5))}</span></div><div id="weight-chart-table"></div>`;
+      renderChartTable('weight-chart-table', 'Weight, weigh-in by weigh-in', ['Day', 'Weight (kg)'], recent.map(e => [histFmtDate(e.date), num(e.weight)]));
     } else if (wLog.length < 2) {
       chartCard.style.display = '';
       if (chartBody) chartBody.innerHTML = `<div style="color:var(--muted);font-size:0.8125rem;text-align:center;padding:10px 0;">Log at least 2 weigh-ins to see your chart</div>`;
@@ -5616,7 +5628,8 @@ function weightSparkline(entries) {
     const y = H - ((e.weight - min) / range) * (H - 8) - 4;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="50" style="overflow:visible;">
+  const sparkLabel = `Weight over your last ${entries.length} weigh-ins: ${num(ws[0])} kg on ${histFmtDate(entries[0].date)} to ${num(ws[ws.length - 1])} kg on ${histFmtDate(entries[entries.length - 1].date)}, lowest ${num(min)}, highest ${num(max)}.`;
+  return `<svg role="img" aria-label="${esc(sparkLabel)}" viewBox="0 0 ${W} ${H}" width="100%" height="50" style="overflow:visible;">
     <polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${entries.map((_,i)=>(i/(entries.length-1)*W)).slice(-1)[0]}" cy="${(H - ((ws[ws.length-1]-min)/range)*(H-8) - 4).toFixed(1)}" r="3" fill="var(--accent)"/>
   </svg>`;
@@ -6363,6 +6376,18 @@ function renderHistoryScreen() {
   renderHistSecondary();
 }
 
+// Patterns that lay stripes (carbs) and dots (fat) over a bar, in the page's background colour
+const CHART_PATTERNS = (p) => `<defs><pattern id="${p}-c" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.2" height="6" style="fill:var(--bg)" opacity="0.5"/></pattern><pattern id="${p}-f" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="0.9" style="fill:var(--bg)" opacity="0.6"/></pattern></defs>`;
+// A "Show as table" section holding the chart's numbers: readable by a screen reader and reachable with the keyboard
+function chartTableHtml(caption, headers, rows, open) {
+  if (!rows.length) return '';
+  return `<details class="chart-table"${open ? ' open' : ''}><summary>Show as table</summary><table><caption class="sr-only">${esc(caption)}</caption><thead><tr>${headers.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><th scope="row">${esc(String(r[0]))}</th>${r.slice(1).map(c => `<td>${esc(String(c))}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
+}
+function renderChartTable(id, caption, headers, rows) {
+  const el = document.getElementById(id);
+  if (el) el.innerHTML = chartTableHtml(caption, headers, rows, !!el.querySelector('details[open]'));
+}
+
 function renderHistChart() {
   try {
   const data = getHistData();
@@ -6456,6 +6481,7 @@ function renderHistChart() {
         if (h > 0) {
           const rx = j === 2 ? 2 : 0;
           out += `<rect data-idx="${i}" class="hist-bar" x="${x.toFixed(1)}" y="${stackY.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="${rx}" fill="${colors[j]}" style="cursor:pointer;"/>`;
+          if (j > 0) out += `<rect x="${x.toFixed(1)}" y="${stackY.toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="${rx}" fill="url(#hp-${j === 1 ? 'c' : 'f'})" pointer-events="none"/>`;
         }
       });
     } else {
@@ -6464,6 +6490,7 @@ function renderHistChart() {
       const h = Math.max(bh(pct), pct > 0 ? 1 : 0);
       if (h > 0) {
         out += `<rect data-idx="${i}" class="hist-bar" x="${x.toFixed(1)}" y="${(baseY-h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="2" fill="${color}" style="cursor:pointer;"/>`;
+        if (color !== HIST_GREEN) out += `<rect x="${x.toFixed(1)}" y="${(baseY-h).toFixed(1)}" width="${barW}" height="${h.toFixed(1)}" rx="2" fill="url(#hp-${color === HIST_AMBER ? 'c' : 'f'})" pointer-events="none"/>`;
       }
     }
   });
@@ -6490,20 +6517,45 @@ function renderHistChart() {
     out += `<text x="${(PL + (W-PR))/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" class="ch-t">No data logged for this period</text>`;
   }
 
-  svg.innerHTML = out;
+  svg.innerHTML = CHART_PATTERNS('hp') + out;
+
+  // Text alternative: a summary and the same numbers as a table
+  const withData = data.filter(d => d.hasData);
+  const tableRows = withData.map(d => {
+    const t = d.totals, g = d.targets;
+    if (histView === 'pct') {
+      const pct = g.kcal > 0 ? Math.round(t.kcal / g.kcal * 100) : 0;
+      return [histFmtDate(d.dateKey), Math.round(t.kcal), Math.round(g.kcal), pct + '%'];
+    }
+    return histUnit === 'g'
+      ? [histFmtDate(d.dateKey), r1(t.protein), r1(t.carbs), r1(t.fat), Math.round(g.protein + g.carbs + g.fat)]
+      : [histFmtDate(d.dateKey), Math.round(t.protein * 4), Math.round(t.carbs * 4), Math.round(t.fat * 9), Math.round(t.kcal), Math.round(g.kcal)];
+  });
+  const histHeaders = histView === 'pct' ? ['Day', 'Calories (kcal)', 'Target (kcal)', 'Of target']
+    : histUnit === 'g' ? ['Day', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Target (g)']
+    : ['Day', 'Protein (kcal)', 'Carbs (kcal)', 'Fat (kcal)', 'Total (kcal)', 'Target (kcal)'];
+  const histWhat = histView === 'pct' ? 'Calories as a percentage of target' : (histUnit === 'g' ? 'Protein, carbs and fat in grams' : 'Calories from protein, carbs and fat');
+  let histSummary = `${histWhat}, ${n} days from ${histFmtDate(data[0].dateKey)} to ${histFmtDate(data[n - 1].dateKey)}. `;
+  if (withData.length) {
+    const avgKcal = Math.round(withData.reduce((a, d) => a + d.totals.kcal, 0) / withData.length);
+    histSummary += `${withData.length} days with food logged, average ${avgKcal} kcal a day.`;
+  } else histSummary += 'No food logged in this period.';
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', histSummary);
+  renderChartTable('hist-table', histWhat + ', day by day', histHeaders, tableRows);
 
   // Legend
   if (histView === 'abs') {
     legend.innerHTML = `
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_P}"></div>Protein</div>
-      <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_C}"></div>Carbs</div>
-      <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_F}"></div>Fat</div>
+      <div class="hist-legend-item"><div class="hist-legend-dot sw-c" style="background-color:${HIST_C}"></div>Carbs</div>
+      <div class="hist-legend-item"><div class="hist-legend-dot sw-f" style="background-color:${HIST_F}"></div>Fat</div>
       <div class="hist-legend-item"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Target</div>`;
   } else {
     legend.innerHTML = `
       <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_GREEN}"></div>≥100%</div>
-      <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_AMBER}"></div>75–99%</div>
-      <div class="hist-legend-item"><div class="hist-legend-dot" style="background:${HIST_F}"></div><75%</div>
+      <div class="hist-legend-item"><div class="hist-legend-dot sw-c" style="background-color:${HIST_AMBER}"></div>75–99%</div>
+      <div class="hist-legend-item"><div class="hist-legend-dot sw-f" style="background-color:${HIST_F}"></div><75%</div>
       <div class="hist-legend-item"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>100%</div>`;
   }
 
@@ -6861,12 +6913,14 @@ function renderTrends() {
     if (ch > 0) {
       const segY = baseY - ph - ch;
       out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="url(#tp-c)" pointer-events="none"/>`;
     }
     // Fat (top segment)
     if (fh > 0) {
       const segY = baseY - ph - ch - fh;
       const rx = 2;
       out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="url(#tp-f)" pointer-events="none"/>`;
     }
     // If none of the macros are available, fall back to a single bar
     if (ph === 0 && ch === 0 && fh === 0 && totalBarH > 0) {
@@ -6924,7 +6978,23 @@ function renderTrends() {
     out += `<text x="${W/2}" y="${PT + chartH/2}" text-anchor="middle" dominant-baseline="middle" font-size="13" class="ch-t">No data for this period — try a wider range</text>`;
   }
 
-  svg.innerHTML = out;
+  svg.innerHTML = CHART_PATTERNS('tp') + out;
+
+  // Text alternative: a summary and the same numbers as a table
+  const kcalDays = data.filter(d => d.kcal != null && d.kcal > 0);
+  let trendsSummary = `Calories and weight, ${n} days from ${histFmtDate(data[0].date)} to ${histFmtDate(data[n - 1].date)}. `;
+  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${kcalDays.length} days with food logged, against a target of ${Math.round(kcalTarget)}. `;
+  else trendsSummary += 'No food logged. ';
+  const wDays = data.filter(d => d.weight != null);
+  if (wDays.length) trendsSummary += `Weight ${num(wDays[0].weight)} kg on ${histFmtDate(wDays[0].date)} to ${num(wDays[wDays.length - 1].weight)} kg on ${histFmtDate(wDays[wDays.length - 1].date)}.`;
+  else trendsSummary += 'No weight logged.';
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', trendsSummary);
+  renderChartTable('trends-table', 'Calories, macros and weight, day by day',
+    ['Day', 'Calories (kcal)', 'Target (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Weight (kg)'],
+    data.filter(d => (d.kcal != null && d.kcal > 0) || d.weight != null).map(d => [histFmtDate(d.date),
+      d.kcal > 0 ? Math.round(d.kcal) : '–', Math.round(d.target || 0), d.kcal > 0 ? Math.round(d.protein || 0) : '–',
+      d.kcal > 0 ? Math.round(d.carbs || 0) : '–', d.kcal > 0 ? Math.round(d.fat || 0) : '–', d.weight != null ? num(d.weight) : '–']));
 
   // Tooltip on hover
   const tip = document.getElementById('trends-tooltip');
