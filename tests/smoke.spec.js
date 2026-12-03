@@ -2228,6 +2228,16 @@ test.describe('offline and updates', () => {
   });
   const version = p => p.locator('#app-version').textContent();
 
+  test('a home-screen icon that fails to download never stops the app being stored for offline use', async () => {
+    await context.route('**/icon-512.png', route => route.fulfill({ status: 500, body: 'no' }));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    const keys = await page.evaluate(async () => (await caches.open((await caches.keys()).find(k => /^macro-tracker-\d/.test(k)))).keys().then(r => r.map(x => new URL(x.url).pathname)));
+    expect(keys).toEqual(expect.arrayContaining(['/', '/manifest.json', '/icon-192.png', '/icon-maskable-512.png', '/apple-touch-icon.png']));
+    expect(keys).not.toContain('/icon-512.png');
+  });
+
   test('the first visit never reloads itself, and the app then opens offline from any app address', async () => {
     const page = await context.newPage();
     let loads = 0;
@@ -2832,6 +2842,47 @@ test.describe('keeping data and installing', () => {
     await page.goto('/');
     await openDataSection(page);
     await expect(page.locator('#install-row')).toBeEmpty();
+  });
+
+  test('the manifest is valid, has real PNG icons of the right sizes, and does not lock rotation', async ({ page, request }) => {
+    const res = await request.get('/manifest.json');
+    expect(res.status()).toBe(200);
+    const manifest = JSON.parse(await res.text());
+    expect(manifest.orientation).toBeUndefined();
+    expect(manifest.id).toBe('/');
+    const pngSize = async path => {
+      const r = await request.get('/' + path);
+      expect(r.status(), path).toBe(200);
+      const b = await r.body();
+      expect(b.subarray(1, 4).toString(), path + ' is a PNG').toBe('PNG');
+      expect(b.length, path + ' is small').toBeLessThan(40_000);
+      return b.readUInt32BE(16) + 'x' + b.readUInt32BE(20);
+    };
+    expect(manifest.icons.map(i => [i.src, i.type, i.purpose])).toEqual([
+      ['icon-192.png', 'image/png', 'any'], ['icon-512.png', 'image/png', 'any'], ['icon-maskable-512.png', 'image/png', 'maskable']]);
+    for (const icon of manifest.icons) expect(await pngSize(icon.src)).toBe(icon.sizes);
+    await page.goto('/');
+    const apple = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+    expect(await pngSize(apple)).toBe('180x180');
+  });
+
+  test('the status-bar colour follows the chosen theme', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const color = () => page.locator('meta[name="theme-color"]').getAttribute('content');
+    expect(await color()).toBe('#0f0f13'); // dark is the default
+    for (const [theme, want] of [['light', '#f5f5f7'], ['auto', '#f5f5f7'], ['dark', '#0f0f13']]) {
+      await page.evaluate(t => setTheme(t), theme);
+      expect(await color(), theme).toBe(want);
+    }
+    await page.evaluate(() => setTheme('auto'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(color).toBe('#0f0f13');
+    await page.reload();
+    expect(await color()).toBe('#0f0f13');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(color).toBe('#f5f5f7');
   });
 
   test('no notice on Android or a desktop browser', async ({ browser }) => {

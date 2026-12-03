@@ -6,10 +6,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#0f0f13">
+<meta name="theme-color" content="#0f0f13" id="theme-color-meta">
 <title>Macro Tracker</title>
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon-192.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
   :root {
     --bg: #0f0f13;
@@ -5943,7 +5944,17 @@ function applyTheme(theme) {
     if (btn) btn.style.flex = '1';
     if (btn) btn.style.fontSize = '13px';
   });
+  // The browser's status bar and task-switcher colour follow the page background
+  const meta = document.getElementById('theme-color-meta');
+  const light = theme === 'light' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: light)').matches);
+  if (meta) meta.setAttribute('content', light ? '#f5f5f7' : '#0f0f13');
 }
+// "Auto" follows the system: update the colour when the system switches
+try {
+  const mq = window.matchMedia('(prefers-color-scheme: light)');
+  const follow = () => { if ((localStorage.getItem('mt_theme') || 'dark') === 'auto') applyTheme('auto'); };
+  if (mq.addEventListener) mq.addEventListener('change', follow); else if (mq.addListener) mq.addListener(follow);
+} catch (e) {}
 function setTheme(theme) {
   LS.setText('mt_theme', theme, true);
   applyTheme(theme);

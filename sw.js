@@ -3,10 +3,10 @@ const APP_VERSION = '2026-12-01.9';
 // "/" and "/index.html" are the same page: it is downloaded and stored once, under "/"
 const STATIC_ASSETS = [
   '/',
-  '/manifest.json',
-  '/icon-192.svg',
-  '/icon-512.svg'
+  '/manifest.json'
 ];
+// Home-screen icons are stored too, but one that fails to download never stops the install
+const ICONS = ['/icon-192.png', '/icon-512.png', '/icon-maskable-512.png', '/apple-touch-icon.png'];
 
 // The libraries in vendor/ (barcode and label readers) are not downloaded at install. Each is
 // kept, once fetched, in its own cache named after its folder (which carries its version), so an
@@ -21,7 +21,8 @@ const APP_OPEN_WAIT_MS = 2500;
 self.addEventListener('install', e => {
   e.waitUntil(
     // "reload": never store a stale copy from the browser's own cache as the new version
-    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' })))
+      .then(() => Promise.all(ICONS.map(u => cache.add(new Request(u, { cache: 'reload' })).catch(() => {})))))
   );
   self.skipWaiting(); // activate immediately; open pages offer "Tap to update" instead of reloading
 });
