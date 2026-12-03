@@ -2620,3 +2620,14 @@ test('tapping the label text shown after a label scan says "Copied" instead of t
   await page.locator('#ocr-raw-text').evaluate(e => e.click()); // any uncaught error fails the test (see pageErrors)
   await expect(page.locator('#toast')).toContainText('Copied');
 });
+
+test('the page avoids newer syntax that stops old iPhones and Android browsers (inset, ?., ??)', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'reads the source only');
+  const lines = fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').split('\n');
+  const hits = [];
+  lines.forEach((l, i) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
+    if (/[\w)\]]\?\.[\w[(]/.test(l) || /\?\? /.test(l) || /(^|[\s;"'{])inset:\s*[\d-]/.test(l)) hits.push(`line ${i + 1}: ${l.trim().slice(0, 80)}`);
+  });
+  expect(hits).toEqual([]);
+});

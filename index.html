@@ -129,7 +129,7 @@
   /* ─── Camera ─── */
   #scan-container { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
   #scan-video { width: 100%; height: 100%; object-fit: cover; }
-  .scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .scan-overlay { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .scan-frame { width: 65%; aspect-ratio: 1; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.4); }
 
   /* ─── Search results ─── */
@@ -142,7 +142,7 @@
   .result-macros { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
   /* ─── Modal ─── */
-  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: flex-end; }
+  .modal-backdrop { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: flex-end; }
   .modal-backdrop.open { display: flex; }
   .modal { background: var(--bg2); border-radius: 20px 20px 0 0; padding: 20px calc(16px + var(--safe-right)) calc(80px + var(--safe-bottom)) calc(16px + var(--safe-left)); width: 100%; max-height: 90vh; overflow-y: auto; }
   .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 16px; }
@@ -214,7 +214,7 @@
   .water-custom-row.open { display: flex; }
 
   /* ─── Onboarding wizard (Feature 1) ─── */
-  #onboarding-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; align-items: center; justify-content: center; padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left)); }
+  #onboarding-backdrop { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.9); z-index: 1000; align-items: center; justify-content: center; padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left)); }
   #onboarding-backdrop.open { display: flex; }
   .onboarding-modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; padding: 28px 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; position: relative; }
   .ob-close-btn { position: absolute; top: 14px; right: 16px; background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 6px; }
@@ -277,7 +277,7 @@
   .toggle-label-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .toggle-switch { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
   .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-  .toggle-track { position: absolute; inset: 0; background: var(--bg3); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
+  .toggle-track { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--bg3); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
   .toggle-track::after { content: ''; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; background: var(--muted); border-radius: 50%; transition: left 0.2s, background 0.2s; }
   .toggle-switch input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
   .toggle-switch input:checked + .toggle-track::after { left: 21px; background: #fff; }
@@ -302,7 +302,7 @@
 
   /* ─── Macro History Screen ─── */
   #view-history {
-    position: fixed; inset: 0; z-index: 50;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50;
     background: var(--bg); display: flex; flex-direction: column;
     transform: translateX(100%);
     transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -447,7 +447,7 @@
 
   /* ─── First-Run Tour ─── */
   #tour-welcome-backdrop {
-    display: none; position: fixed; inset: 0; z-index: 9000;
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9000;
     background: rgba(0,0,0,0.85);
     align-items: center; justify-content: center;
     padding: calc(24px + var(--safe-top)) calc(24px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
@@ -486,7 +486,7 @@
 
   /* Tour overlay */
   #tour-overlay {
-    display: none; position: fixed; inset: 0; z-index: 8000;
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 8000;
     pointer-events: none;
   }
   #tour-overlay.active { display: block; }
@@ -697,7 +697,7 @@
             <circle class="ring-track" cx="45" cy="45" r="38" style="stroke:var(--bg3); stroke-width:8; fill:none;"/>
             <circle id="kcal-ring" cx="45" cy="45" r="38" style="fill:none; stroke:var(--kcal); stroke-width:8; stroke-linecap:round; stroke-dasharray:239; stroke-dashoffset:239; transform:rotate(-90deg); transform-origin:45px 45px; transition: stroke-dashoffset 0.5s ease;"/>
           </svg>
-          <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+          <div style="position:absolute; top:0;right:0;bottom:0;left:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
             <span id="kcal-val" style="font-size:18px; font-weight:700; color:var(--kcal);">0</span>
             <span style="font-size:9px; color:var(--muted);">kcal</span>
           </div>
@@ -3375,7 +3375,7 @@ async function searchUSDA(query) {
     if (!res.ok) return null;
     const data = await res.json();
     return (data.foods || []).filter(f => f.description && isEnglishName(f.description)).map(f => {
-      const get = id => (f.foodNutrients || []).find(n => n.nutrientId === id)?.value || 0;
+      const get = id => ((f.foodNutrients || []).find(n => n.nutrientId === id) || {}).value || 0;
       return {
         name: f.description,
         kcal: r1(get(1008)),
@@ -4615,7 +4615,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       );
       if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
-      const part = (data.candidates?.[0]?.content?.parts || []).find(p => p && typeof p.text === 'string' && !p.thought);
+      const part = ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || []).find(p => p && typeof p.text === 'string' && !p.thought);
       return parseAIJson(part && part.text);
 
     } else if (provider === 'openai') {
@@ -4637,7 +4637,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       });
       if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
-      return parseAIJson(data.choices?.[0]?.message?.content);
+      return parseAIJson((data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : undefined));
     }
   } catch (e) {
     console.error('aiComplete error:', e);
@@ -4667,7 +4667,7 @@ async function aiEstimateMeal() {
   if (!result) return;
 
   // A reply with no calorie figure is a failure, never a card of zeros
-  const kcalRaw = result.kcal ?? result.calories;
+  const kcalRaw = (result.kcal != null ? result.kcal : result.calories);
   const kcalNum = typeof kcalRaw === 'number' ? kcalRaw : (typeof kcalRaw === 'string' && kcalRaw.trim() !== '' ? Number(kcalRaw) : NaN);
   if (!Number.isFinite(kcalNum)) { toast('The AI reply had no calorie figure, so nothing was estimated. Try again.'); return; }
 
@@ -5386,17 +5386,17 @@ function renderFrequentFoods(filter) {
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
     foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
       <div class="result-name">${esc(f.name)}</div>
-      <div class="result-macros">${num(f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
+      <div class="result-macros">${num(f.per100kcal != null ? f.per100kcal : (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein != null ? f.per100protein : (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
     </div>`).join('');
   window._freqFoods = foods;
 }
 
 function pickFrequentFood(i) {
   const f = window._freqFoods[i];
-  const per100kcal = f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal);
-  const per100protein = f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein);
-  const per100carbs = f.per100carbs ?? (f.weight ? r1(f.carbs * 100 / f.weight) : f.carbs);
-  const per100fat = f.per100fat ?? (f.weight ? r1(f.fat * 100 / f.weight) : f.fat);
+  const per100kcal = f.per100kcal != null ? f.per100kcal : (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal);
+  const per100protein = f.per100protein != null ? f.per100protein : (f.weight ? r1(f.protein * 100 / f.weight) : f.protein);
+  const per100carbs = f.per100carbs != null ? f.per100carbs : (f.weight ? r1(f.carbs * 100 / f.weight) : f.carbs);
+  const per100fat = f.per100fat != null ? f.per100fat : (f.weight ? r1(f.fat * 100 / f.weight) : f.fat);
   // Fibre, sugar and sodium on an entry are for its weight: turn them back into per 100 g too
   const per100 = v => f.weight ? num(v) * 100 / f.weight : num(v);
   showWeightModal({
@@ -6340,7 +6340,7 @@ function showBreakdownModal(displayName, unit, items, total) {
   const noItems = items.length === 0 ? '<div style="padding:24px;text-align:center;color:var(--muted);font-size:14px;">No entries for this nutrient today</div>' : '';
 
   modal.innerHTML = `
-    <div style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);padding:16px;" onclick="if(event.target===this)closeMacroBreakdown()">
+    <div style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);padding:16px;" onclick="if(event.target===this)closeMacroBreakdown()">
       <div style="background:var(--bg2);border-radius:16px;width:100%;max-width:380px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--bg3);">
           <h3 style="margin:0;font-size:17px;font-weight:600;">${displayName} Breakdown</h3>
