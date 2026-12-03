@@ -1933,6 +1933,33 @@ test.describe('two tabs, undo and the back button', () => {
     await expect(page.locator('#toast')).toContainText('Sync failed');
     await expect(page.locator('#toast')).toContainText('500');
   });
+
+  // The sync server (#29) refuses some uploads with a plain-text reason rather than JSON
+  test('a refused sync shows the server\'s plain-text reason as text, trimmed and cut short', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    let reply;
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: reply.status, contentType: 'text/plain', headers: cors, body: reply.body });
+    });
+    await page.goto('/');
+    const sync = () => page.evaluate(() => { document.getElementById('toast').textContent = ''; syncFoodLog(); });
+    reply = { status: 413, body: '  Upload too large:\n the limit is 5 MB  \n' };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed: Upload too large: the limit is 5 MB');
+    reply = { status: 400, body: 'Bad <b>request</b> ' + 'x'.repeat(400) };
+    await sync();
+    await expect(page.locator('#toast')).toContainText('Sync failed: Bad <b>request</b> xxx');
+    expect(await page.locator('#toast b').count()).toBe(0); // shown as text, never as markup
+    expect((await page.locator('#toast').textContent()).length).toBe('Sync failed: '.length + 200);
+    reply = { status: 413, body: '' };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed — the server refused the upload (error 413)');
+  });
 });
 
 test.describe('targets wizard on a later day', () => {

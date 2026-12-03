@@ -4872,7 +4872,16 @@ function syncFoodLog() {
       if (r.ok) { toastLater('Synced to server'); return; }
       if (r.status === 401) { toastLater('Sync failed — wrong API key'); return; }
       let msg = '';
-      try { const body = await r.json(); if (body && typeof body.error === 'string') msg = body.error.trim().slice(0, 200); } catch (e) {}
+      // The server's reason: a JSON "error" field, or else a plain-text reply (an HTML error
+      // page is not shown). It is shown as text only, on one line, cut to 200 characters.
+      try {
+        const text = await r.text();
+        let body = null;
+        try { body = JSON.parse(text); } catch (e) {}
+        if (body && typeof body === 'object') { if (typeof body.error === 'string') msg = body.error; }
+        else if (!/^\s*</.test(text)) msg = text;
+        msg = msg.replace(/\s+/g, ' ').trim().slice(0, 200);
+      } catch (e) {}
       toastLater(msg ? 'Sync failed: ' + msg : `Sync failed — the server refused the upload (error ${r.status})`);
     })
     .catch(() => toastLater('Sync failed — server offline?'));
