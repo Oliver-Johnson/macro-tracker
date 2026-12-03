@@ -136,6 +136,9 @@
   .result-item { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
   .result-item:hover { background: var(--bg3); }
   .result-name { font-size: 14px; }
+  /* long names with no spaces wrap instead of widening the screen */
+  .result-name, .result-macros, .recipe-name, .recipe-meta, .ingredient-row > div:first-child, .recipe-card > div > div:first-child { overflow-wrap: anywhere; min-width: 0; }
+  .ingredient-row > div:first-child { min-width: 0; }
   .result-macros { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
   /* ─── Modal ─── */
@@ -2591,8 +2594,8 @@ function renderToday() {
       html += entries.map(e => `
         <div class="log-entry">
           <div class="log-info">
-            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${num(e.weight)}g</span>` : ''}</div>
-            <div class="log-macros">P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
+            <div class="log-name">${esc(e.name)}</div>
+            <div class="log-macros">${e.weight ? `<span style="color:var(--text);">${num(e.weight)}g</span> · ` : ''}P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
           </div>
           <span class="log-kcal">${Math.round(e.kcal)}</span>
           <button class="btn-icon" onclick="openEditEntry('${viewingDate}', ${e._idx})" title="Edit" style="color:var(--muted);">

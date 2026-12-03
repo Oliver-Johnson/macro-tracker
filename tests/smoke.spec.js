@@ -2473,3 +2473,39 @@ test.describe('phone tap targets', () => {
     expect(rowH, 'weigh-in row height (was about 40)').toBeLessThanOrEqual(44);
   });
 });
+
+test.describe('phone long names', () => {
+  const LONG = 'Tesco0123456789012345678901234567890123456789012345678901234567890123456789012345678';
+  test('a long name with no spaces wraps, and the logged weight stays visible', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    await seedWith(page, {
+      mt_logs: [{ date: today, entries: [{ name: LONG, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 150 },
+        { name: 'Tesco Finest Slow Cooked Beef Brisket With Smoked Paprika And Red Wine 400g', meal: 'Dinner', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 275 }] }],
+      mt_custom_foods: [{ id: 'f1', name: LONG, kcal: 1, protein: 1, carbs: 1, fat: 1 }],
+      mt_recipes: [{ id: 'r1', name: LONG, totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: LONG, weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 }] }],
+    });
+    await page.goto('/');
+    // Today: the weight is on screen next to the macros, not behind the shortened name
+    await expectNoHorizontalOverflow(page);
+    for (const row of await page.locator('#food-log-list .log-entry').all()) {
+      const w = row.locator('.log-macros');
+      await expect(w).toContainText(/\d+g · P /);
+      const b = await w.locator('span').boundingBox();
+      expect(b.x, 'logged weight is on screen').toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, 'logged weight is on screen').toBeLessThanOrEqual(page.viewportSize().width);
+    }
+    // Log Food > Search lists the saved food
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Search/ }).click();
+    await page.locator('#search-input').fill('Tesco0123');
+    await expect(page.locator('#search-results .result-name').first()).toContainText('Tesco0123');
+    await expectNoHorizontalOverflow(page);
+    // Recipes list and the Edit Recipe sheet
+    await openView(page, 'Recipes');
+    await expectNoHorizontalOverflow(page);
+    await page.evaluate(() => openEditRecipe(0));
+    const m = await page.locator('#recipe-edit-modal .modal').evaluate(e => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(m.sw, 'Edit Recipe sheet scrolls sideways').toBeLessThanOrEqual(m.cw);
+  });
+});
