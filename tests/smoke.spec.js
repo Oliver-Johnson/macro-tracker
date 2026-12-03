@@ -2491,7 +2491,10 @@ test.describe('phone tap targets', () => {
     expect(wd.length).toBe(2);
     for (const b of wd) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
     const rowH = await page.locator('#weight-history-list > div').first().evaluate(e => e.getBoundingClientRect().height);
-    expect(rowH, 'weigh-in row height (was about 40)').toBeLessThanOrEqual(44);
+    // Rows are as tall as their 44px Delete (plus the 1px line), so neighbouring Deletes never overlap
+    expect(rowH, 'weigh-in row height (was about 40)').toBeLessThanOrEqual(45);
+    const overlap = await page.locator('#weight-history-list [title=Delete]').evaluateAll(bs => bs[0].getBoundingClientRect().bottom - bs[1].getBoundingClientRect().top);
+    expect(overlap, 'neighbouring weigh-in Delete buttons overlap').toBeLessThanOrEqual(0);
   });
 });
 

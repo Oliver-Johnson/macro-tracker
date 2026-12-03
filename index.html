@@ -5276,11 +5276,11 @@ function openWeightHistory() {
     list.innerHTML = recent.map((e, i) => {
       const d = new Date(String(e.date) + 'T00:00:00');
       const label = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);">
+      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:0;min-height:44px;border-bottom:1px solid var(--border);">
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
-          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;min-width:44px;min-height:44px;margin:-12px 0;display:inline-flex;align-items:center;justify-content:center;" title="Delete">&#128465;</button>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;" title="Delete">&#128465;</button>
         </div>
       </div>`;
     }).join('');
