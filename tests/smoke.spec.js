@@ -3299,7 +3299,7 @@ test.describe('seeing: contrast', () => {
   test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
     await seedA11y(page);
-    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--border-ctl'];
+    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok', '--border-ctl'];
     for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/');
@@ -3307,7 +3307,7 @@ test.describe('seeing: contrast', () => {
       const v = await page.evaluate(names => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(names.map(n => [n, s.getPropertyValue(n).trim()])); }, vars);
       const label = `${theme}/${scheme}`;
       // Text colours against every surface they are drawn on (4.5:1)
-      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water'];
+      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok'];
       const surfaces = ['--bg', '--bg2'];
       for (const t of texts) for (const s of surfaces) expect(ratio(v[t], v[s]), `${label} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
       // Muted text and the lilac tab label also sit on the grey button/tab surface
