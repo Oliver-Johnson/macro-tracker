@@ -3408,9 +3408,9 @@ test.describe('seeing: text size', () => {
       title: parseFloat(getComputedStyle(document.querySelector('.card-title')).fontSize),
       bar: parseFloat(getComputedStyle(document.querySelector('.bar-text')).fontSize),
     }));
-    expect(await sizes()).toEqual({ nav: 10, title: 13, bar: 11 });
+    expect(await sizes()).toEqual({ nav: 10, title: 13, bar: 12 });
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-    expect(await sizes()).toEqual({ nav: 20, title: 26, bar: 22 });
+    expect(await sizes()).toEqual({ nav: 20, title: 26, bar: 24 });
   });
 
   test('on a touch screen the fields stay 16px or more at the default and grow with larger text', async ({ page }, testInfo) => {
