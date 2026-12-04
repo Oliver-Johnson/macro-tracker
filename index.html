@@ -3796,8 +3796,7 @@ function openCreateRecipe() {
       editingRecipeIngredients = draft.ingredients || [];
       document.getElementById('recipe-name-input').value = draft.name || '';
       document.getElementById('recipe-total-weight').value = draft.totalWeight || '';
-      document.getElementById('recipe-pan-empty').value = draft.panEmpty || '';
-      document.getElementById('recipe-pan-full').value = draft.panPlusFood || '';
+      setRecipePanFields(draft.panEmpty, draft.panPlusFood);
       calcRecipePanWeight();
       document.getElementById('recipe-clear-draft-btn').style.display = '';
     } catch(e) {
@@ -3830,6 +3829,8 @@ function openEditRecipe(i) {
   document.getElementById('recipe-edit-title').textContent = 'Edit Recipe';
   document.getElementById('recipe-name-input').value = r.name;
   document.getElementById('recipe-total-weight').value = r.totalWeight || '';
+  // A draft keeps its pan weights; anything else starts with none (never the previous sheet's)
+  setRecipePanFields(r.draft ? r.panEmpty : null, r.draft ? r.panPlusFood : null);
   renderRecipeIngredients();
   updateRecipeSaveButtons();
   openModal('recipe-edit-modal');
@@ -4155,13 +4156,16 @@ function updateRecipeSaveButtons() {
   if (draftBtn) draftBtn.style.display = (!isValid && name) ? '' : 'none';
 }
 
-function saveRecipeAsDraft() {
-  const name = document.getElementById('recipe-name-input').value.trim();
-  if (!name) { toast('Add a recipe name first'); return; }
+// autosave: called while a saved draft is being edited; writes quietly and keeps the sheet open
+function saveRecipeAsDraft(autosave) {
+  if (editingRecipe && !editingRecipe.draft) return; // a finished recipe is never turned back into a draft
+  const name = document.getElementById('recipe-name-input').value.trim() || 'Untitled recipe';
 
   const recipes = getRecipes();
   const draftId = editingRecipe ? editingRecipe.id : uid();
   const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value) || 0;
+  const panEmpty = parseFloat(document.getElementById('recipe-pan-empty').value);
+  const panPlusFood = parseFloat(document.getElementById('recipe-pan-full').value);
 
   // Compute partial nutrition for any ingredients already added
   const totalNutrition = editingRecipeIngredients.reduce((acc, ing) => {
@@ -4179,12 +4183,20 @@ function saveRecipeAsDraft() {
     draft: true,
     savedAt: new Date().toISOString()
   };
+  if (!isNaN(panEmpty)) draft.panEmpty = panEmpty;
+  if (!isNaN(panPlusFood)) draft.panPlusFood = panPlusFood;
 
   const existingIdx = recipes.findIndex(r => r.id === draftId);
+  // Finished meanwhile (another tab): leave the finished recipe alone
+  if (existingIdx >= 0 && !recipes[existingIdx].draft) {
+    if (!autosave) toast('This recipe was finished elsewhere, so it was not saved as a draft');
+    return;
+  }
   if (existingIdx >= 0) recipes[existingIdx] = draft;
   else recipes.push(draft);
 
   LS.set('mt_recipes', recipes);
+  if (autosave) { editingRecipe = draft; renderRecipes(); return; }
   localStorage.removeItem('mt_recipe_draft');
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
@@ -5782,8 +5794,10 @@ function prefillManualForm(nutrition) {
 // ─── Recipe draft autosave ───
 function saveRecipeDraft() {
   if (editingRecipe) {
+    // A saved draft is written straight back to its own record; a finished recipe is never autosaved
+    if (editingRecipe.draft) saveRecipeAsDraft(true);
     updateRecipeSaveButtons();
-    return; // Only autosave for new recipes, but still update buttons for edits
+    return;
   }
   const draft = {
     name: document.getElementById('recipe-name-input').value,
@@ -5836,9 +5850,20 @@ function calcRecipePanWeight() {
   const empty = parseFloat(document.getElementById('recipe-pan-empty').value) || 0;
   const full = parseFloat(document.getElementById('recipe-pan-full').value) || 0;
   const net = full - empty;
-  if (net > 0) {
-    document.getElementById('recipe-total-weight').value = net;
-    saveRecipeDraft();
+  if (net > 0) document.getElementById('recipe-total-weight').value = net;
+  saveRecipeDraft(); // keep an empty-pan weight typed on its own too
+}
+
+// Fills the recipe sheet's pan weights (blank when missing) and opens the calculator when there are any,
+// since opening it by hand clears both fields
+function setRecipePanFields(panEmpty, panPlusFood) {
+  const e = panEmpty == null ? '' : String(panEmpty);
+  const f = panPlusFood == null ? '' : String(panPlusFood);
+  document.getElementById('recipe-pan-empty').value = e;
+  document.getElementById('recipe-pan-full').value = f;
+  if (e || f) {
+    document.getElementById('recipe-pan-calc').style.display = '';
+    document.getElementById('recipe-pan-calc-chevron').textContent = '▼';
   }
 }
 

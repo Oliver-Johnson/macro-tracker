@@ -318,6 +318,85 @@ test.describe('returning user', () => {
     await expect(page.locator('#recipe-ingredients-list')).toContainText('Smoke tomatoes');
   });
 
+  // ─── Recipe drafts (storage only, so one device is enough) ───
+  test.describe('recipe drafts', () => {
+    test.beforeEach(async ({}, testInfo) => {
+      test.skip(testInfo.project.name !== 'android-pixel-7', 'storage behaviour, checked on one device');
+    });
+    const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipes') || '[]'));
+    const FINISHED = { id: 'fin1', name: 'Family chilli', totalWeight: 1200,
+      ingredients: [{ name: 'Mince', weight: 500, kcal: 250, protein: 20, carbs: 0, fat: 18 }],
+      totalNutrition: { kcal: 1250, protein: 100, carbs: 0, fat: 90 } };
+    async function seedRecipes(page, recipes) {
+      await page.evaluate(r => localStorage.setItem('mt_recipes', JSON.stringify(r)), recipes);
+      await page.reload();
+      await openView(page, 'Recipes');
+    }
+    async function addManual(page, name, kcal, weight) {
+      await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+      await page.fill('#ing-name', name);
+      await page.fill('#ing-kcal', String(kcal));
+      await page.fill('#ing-weight', String(weight));
+      await page.locator('#ingredient-modal').getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(page.locator('#ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    }
+
+    test('a reopened draft keeps every change and its pan weights through a reload', async ({ page }) => {
+      await seedRecipes(page, [FINISHED]);
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.fill('#recipe-name-input', 'Lentil soup');
+      await addManual(page, 'Rice', 130, 300);
+      await page.locator('[onclick="toggleRecipePanCalc()"]').click();
+      await page.fill('#recipe-pan-empty', '850');
+      await page.click('#save-draft-btn');
+      let recipes = await stored(page);
+      expect(recipes).toHaveLength(2);
+      const draft = recipes.find(r => r.draft);
+      expect(draft).toMatchObject({ name: 'Lentil soup', draft: true, panEmpty: 850 });
+
+      // Reopen after a reload: the pan weight is back; add an ingredient and reload without saving
+      await page.reload();
+      await openView(page, 'Recipes');
+      await page.locator('.recipe-card', { hasText: 'Lentil soup' }).first().click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('850');
+      await expect(page.locator('#recipe-pan-empty')).toBeVisible();
+      await addManual(page, 'Beans', 90, 400);
+      await page.reload();
+      recipes = await stored(page);
+      expect(recipes).toHaveLength(2);
+      const again = recipes.find(r => r.id === draft.id);
+      expect(again).toMatchObject({ draft: true, panEmpty: 850 });
+      expect(again.ingredients.map(i => i.name)).toEqual(['Rice', 'Beans']);
+      expect(recipes.find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+
+      // A finished recipe opened next shows no stale pan weight and is never autosaved
+      await openView(page, 'Recipes');
+      await page.locator('.recipe-card', { hasText: 'Lentil soup' }).first().click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('850');
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('');
+      await expect(page.locator('#recipe-pan-full')).toHaveValue('');
+      await page.fill('#recipe-name-input', 'Family chilli changed');
+      await addManual(page, 'Onion', 40, 100);
+      await page.reload();
+      expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+    });
+
+    test('an empty-pan weight typed on its own is kept', async ({ page }) => {
+      await openView(page, 'Recipes');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.locator('[onclick="toggleRecipePanCalc()"]').click();
+      await page.fill('#recipe-pan-empty', '700');
+      await page.reload();
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft')))).toMatchObject({ panEmpty: '700' });
+      await openView(page, 'Recipes');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('700');
+      await expect(page.locator('#recipe-pan-empty')).toBeVisible();
+    });
+  });
+
   test('quick add logs an entry that shows on Today and survives a reload', async ({ page }) => {
     await expect(page.locator('#kcal-val')).toHaveText('0');
     await quickAdd(page, SNACK);
