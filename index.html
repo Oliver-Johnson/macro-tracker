@@ -194,7 +194,7 @@
   /* ─── Modal ─── */
   .modal-backdrop { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: flex-end; }
   .modal-backdrop.open { display: flex; }
-  .modal { background: var(--bg2); border-radius: 20px 20px 0 0; padding: 20px calc(16px + var(--safe-right)) calc(80px + var(--safe-bottom)) calc(16px + var(--safe-left)); width: 100%; max-height: 90vh; overflow-y: auto; }
+  .modal { background: var(--bg2); border-radius: 20px 20px 0 0; padding: 20px calc(16px + var(--safe-right)) max(calc(80px + var(--safe-bottom)), calc(var(--nav-h, 0px) + 23px)) calc(16px + var(--safe-left)); width: 100%; max-height: 90vh; overflow-y: auto; }
   .modal-title { font-size: 1.0625rem; font-weight: 700; margin-bottom: 16px; }
   .modal-close { float: right; background: var(--bg3); border: none; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 1rem; }
 
@@ -209,7 +209,7 @@
   /* The two notices share one place at the top; if both are showing, one sits under the other */
   #notice-stack { position: fixed; top: calc(8px + var(--safe-top)); left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right)); z-index: 9500; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
   #data-problem-notice, #storage-full-notice { pointer-events: auto; width: 100%; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 0.8125rem; line-height: 1.4; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
-  #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 0.8125rem; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
+  #toast { position: fixed; bottom: max(calc(70px + var(--safe-bottom)), calc(var(--nav-h, 0px) + 13px)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 0.8125rem; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.toast-top { top: calc(8px + var(--safe-top)); bottom: auto; transform: translateX(-50%) translateY(-20px); }
   #toast.toast-top.show { transform: translateX(-50%) translateY(0); }
@@ -219,7 +219,7 @@
   .toast-action { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 700; margin: -8px -8px -8px 10px; padding: 8px; cursor: pointer; }
   #toast.show .toast-action { pointer-events: auto; }
   /* A new version is ready: small, just above the nav bar, and under any open sheet (so it never covers a sheet's buttons) */
-  #update-notice { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--bg3); color: var(--text); border: 1px solid var(--accent2); border-radius: 20px; padding: 8px 14px; font: inherit; font-size: 0.8125rem; cursor: pointer; z-index: 90; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  #update-notice { position: fixed; bottom: max(calc(70px + var(--safe-bottom)), calc(var(--nav-h, 0px) + 13px)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--bg3); color: var(--text); border: 1px solid var(--accent2); border-radius: 20px; padding: 8px 14px; font: inherit; font-size: 0.8125rem; cursor: pointer; z-index: 90; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
 
   /* ─── OCR ─── */
   #ocr-status { text-align:center; color:var(--muted); font-size:0.8125rem; margin-top:8px; min-height:20px; }
@@ -257,7 +257,8 @@
   .stat-chips { display: flex; gap: 8px; margin-bottom: 12px; }
   .stat-chip { flex: 1; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
   .stat-chip-val { font-size: 0.9375rem; font-weight: 700; color: var(--accent2); }
-  .stat-chip-lbl { overflow-wrap: anywhere; font-size: 0.6875rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+  /* 10.5px with no extra letter spacing: a little bigger than before, and it still breaks into the same lines on every phone */
+  .stat-chip-lbl { overflow-wrap: anywhere; font-size: 0.65625rem; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 0; }
 
   /* ─── Water card (Feature 2) ─── */
   .water-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
@@ -726,9 +727,10 @@
   }
 
   /* iOS zooms the page when a field under 16px gets focus. 16px on touch screens
-     stops that without blocking pinch-zoom (no maximum-scale anywhere). */
+     stops that without blocking pinch-zoom (no maximum-scale anywhere). Never below 16px, even
+     with a smaller text size set; larger with a larger one. */
   @media (pointer: coarse) {
-    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 1rem !important; }
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: max(16px, 1rem) !important; }
   }
 
   /* People who ask their device for less motion get no sliding sheets, fading cards or growing bars:
@@ -737,7 +739,7 @@
   @media (prefers-reduced-motion: reduce) {
     *:not(.spinner), *:not(.spinner)::before, *:not(.spinner)::after {
       animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important;
-      transition-duration: 0.01ms !important; transition-delay: 0s !important;
+      transition: none !important; /* not a very short duration: that would give every element a transition of every property */
     }
     html { scroll-behavior: auto !important; }
   }
@@ -5344,6 +5346,18 @@ function announce(msg, urgent) {
 }
 const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
 
+// With larger text the bottom menu wraps onto two or three rows. --nav-h holds its height (0 when it is the
+// desktop sidebar), so the toast, the "new version" button and the bottom of every sheet stay above it.
+function measureNav() {
+  const n = document.querySelector('nav');
+  if (!n) return;
+  const r = n.getBoundingClientRect();
+  document.documentElement.style.setProperty('--nav-h', (r.width > window.innerWidth / 2 ? Math.ceil(r.height) : 0) + 'px');
+}
+measureNav();
+if (window.ResizeObserver) new ResizeObserver(measureNav).observe(document.querySelector('nav'));
+window.addEventListener('resize', measureNav);
+
 // The toast never covers something else: with a sheet or screen open it shows at the top (a sheet's
 // main button is at its bottom), and above the "new version" button when that is showing.
 function placeToast() {
@@ -6602,7 +6616,7 @@ function renderHistChart() {
   let histSummary = `${histWhat}, ${n} days from ${histFmtDate(data[0].dateKey)} to ${histFmtDate(data[n - 1].dateKey)}. `;
   if (withData.length) {
     const avgKcal = Math.round(withData.reduce((a, d) => a + d.totals.kcal, 0) / withData.length);
-    histSummary += `${withData.length} days with food logged, average ${avgKcal} kcal a day.`;
+    histSummary += `${plural(withData.length, 'day', 'days')} with food logged, average ${avgKcal} kcal a day.`;
   } else histSummary += 'No food logged in this period.';
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', histSummary);
@@ -7047,7 +7061,7 @@ function renderTrends() {
   // Text alternative: a summary and the same numbers as a table
   const kcalDays = data.filter(d => d.kcal != null && d.kcal > 0);
   let trendsSummary = `Calories and weight, ${n} days from ${histFmtDate(data[0].date)} to ${histFmtDate(data[n - 1].date)}. `;
-  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${kcalDays.length} days with food logged, against a target of ${Math.round(kcalTarget)}. `;
+  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${plural(kcalDays.length, 'day', 'days')} with food logged, against a target of ${Math.round(kcalTarget)}. `;
   else trendsSummary += 'No food logged. ';
   const wDays = data.filter(d => d.weight != null);
   if (wDays.length) trendsSummary += `Weight ${num(wDays[0].weight)} kg on ${histFmtDate(wDays[0].date)} to ${num(wDays[wDays.length - 1].weight)} kg on ${histFmtDate(wDays[wDays.length - 1].date)}.`;

@@ -3299,7 +3299,7 @@ test.describe('seeing: contrast', () => {
   test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
     await seedA11y(page);
-    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--border-ctl'];
+    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok', '--border-ctl'];
     for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/');
@@ -3307,7 +3307,7 @@ test.describe('seeing: contrast', () => {
       const v = await page.evaluate(names => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(names.map(n => [n, s.getPropertyValue(n).trim()])); }, vars);
       const label = `${theme}/${scheme}`;
       // Text colours against every surface they are drawn on (4.5:1)
-      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water'];
+      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok'];
       const surfaces = ['--bg', '--bg2'];
       for (const t of texts) for (const s of surfaces) expect(ratio(v[t], v[s]), `${label} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
       // Muted text and the lilac tab label also sit on the grey button/tab surface
@@ -3465,6 +3465,44 @@ test.describe('seeing: text size', () => {
           await page.waitForTimeout(name === 'History' ? 500 : 120);
           const problems = await page.evaluate('(' + LAYOUT_PROBLEMS.trim() + ')()');
           expect(problems, `${name} at ${w}x${h}, text ${scale}%`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  test('a bottom menu that wraps at larger text covers no sheet button, toast or "new version" button', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedA11y(page);
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        await page.waitForTimeout(50);
+        const where = `${w}x${h}, text ${scale}%`;
+        // Toast and "new version" button sit above the menu
+        await page.evaluate(() => { showUpdateNotice(); toast('Saved'); });
+        await page.waitForTimeout(400); // the toast slides up into place
+        const notices = await page.evaluate(() => {
+          const navTop = document.querySelector('nav').getBoundingClientRect().top;
+          const out = ['toast', 'update-notice'].map(id => document.getElementById(id).getBoundingClientRect().bottom - navTop);
+          document.getElementById('update-notice').remove(); placeToast();
+          return out;
+        });
+        expect(Math.max(...notices), `${where}: toast or update button behind the menu`).toBeLessThanOrEqual(0);
+        // The last button of a sheet, scrolled to the bottom, is not under the menu
+        for (const open of [() => openEditTargets(), () => openExerciseModal(), () => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 })]) {
+          const covered = await page.evaluate('(' + open + ')();(' + (() => {
+            const m = [...document.querySelectorAll('.modal-backdrop.open .modal')].pop();
+            m.scrollTop = 1e6;
+            const b = [...m.querySelectorAll('button')].filter(x => x.getClientRects().length).pop();
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const res = b.contains(hit) ? '' : b.textContent.trim() + ' under ' + (hit && hit.closest('nav') ? 'the menu' : hit && hit.tagName);
+            document.querySelectorAll('.modal-backdrop.open').forEach(x => closeModal(x.id));
+            return res;
+          }) + ')()');
+          expect(covered, where).toBe('');
         }
       }
     }
