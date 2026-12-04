@@ -527,4 +527,28 @@ test.describe('updates', () => {
     const now = await storage(page);
     expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
   });
+
+  // A worker of this version can be left waiting behind the live one (the live page's reload got
+  // the old page again). The next version must still wait while the live version is in charge,
+  // even though the waiting worker's cache has the entry that says "safe to take over".
+  test('the next version waits while the live version is in charge, even with this version left waiting', async () => {
+    const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500);
+    await page.goto('/');
+    const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT] });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
+    await page.waitForTimeout(3000);
+    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next] });
+  });
 });
