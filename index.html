@@ -3838,6 +3838,7 @@ function openEditRecipe(i) {
   document.getElementById('recipe-total-weight').value = r.totalWeight || '';
   // A draft keeps its pan weights; anything else starts with none (never the previous sheet's)
   setRecipePanFields(r.draft ? r.panEmpty : null, r.draft ? r.panPlusFood : null);
+  document.getElementById('recipe-clear-draft-btn').style.display = 'none'; // that button belongs to the new-recipe sheet
   renderRecipeIngredients();
   updateRecipeSaveButtons();
   openModal('recipe-edit-modal');
@@ -4143,7 +4144,7 @@ function saveRecipe() {
     recipes.push(recipe);
   }
   LS.set('mt_recipes', recipes);
-  localStorage.removeItem('mt_recipe_draft');
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();
@@ -4206,7 +4207,7 @@ function saveRecipeAsDraft(autosave) {
 
   LS.set('mt_recipes', recipes);
   if (autosave) { editingRecipe = draft; renderRecipes(); return; }
-  localStorage.removeItem('mt_recipe_draft');
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();

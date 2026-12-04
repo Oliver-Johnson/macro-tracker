@@ -471,6 +471,30 @@ test.describe('returning user', () => {
       await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
     });
 
+    test('saving another recipe keeps the unsaved new recipe', async ({ page }) => {
+      const DRAFT = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, ingredients: [],
+        totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+      await seedRecipes(page, [DRAFT, FINISHED]);
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.fill('#recipe-name-input', 'Soup idea');
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+      const autosaved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft') || 'null'));
+
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await expect(page.locator('#recipe-clear-draft-btn')).toBeHidden();
+      await page.fill('#recipe-name-input', 'Family chilli v2');
+      await page.click('#save-recipe-btn');
+      await expect(page.locator('#toast')).toHaveText('Recipe saved!');
+      expect(await autosaved()).toMatchObject({ name: 'Soup idea' });
+
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).click();
+      await page.click('#save-draft-btn');
+      await expect(page.locator('#toast')).toHaveText('Saved as draft');
+      expect(await autosaved()).toMatchObject({ name: 'Soup idea' });
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(page.locator('#recipe-name-input')).toHaveValue('Soup idea');
+    });
+
     test('an empty-pan weight typed on its own is kept', async ({ page }) => {
       await openView(page, 'Recipes');
       await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
