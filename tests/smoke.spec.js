@@ -528,6 +528,29 @@ test.describe('updates', () => {
     expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
   });
 
+  // GitHub Pages' cache can serve the old page after the new worker. The page then reloads once
+  // for the newer worker, gets the old page again, and must stop there rather than loop.
+  test('an old copy of the page under a newer worker reloads once, not in a loop', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await page.waitForLoadState();
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
+    await page.waitForTimeout(5000);
+    // (not inCharge: asking the version here would make this old page reload again, as it should)
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, await caches.keys()])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(loads).toBe(1);
+    expect(await version(page)).toBe(CURRENT);
+  });
+
   // A worker of this version can be left waiting behind the live one (the live page's reload got
   // the old page again). The next version must still wait while the live version is in charge,
   // even though the waiting worker's cache has the entry that says "safe to take over".
