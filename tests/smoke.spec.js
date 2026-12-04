@@ -753,6 +753,34 @@ test.describe('returning user', () => {
     await expect(results).toContainText('No results found'); // the normal results still follow
   });
 
+  // Copying from Excel, Word or some web pages puts the text and a picture of it on the clipboard
+  test('pasting text is never taken for a barcode picture', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'paste handling, checked on one device');
+    await openView(page, 'Log Food');
+    const paste = (id, withText, withImage) => page.evaluate(async ([id, withText, withImage]) => {
+      const dt = new DataTransfer();
+      if (withText) dt.setData('text/plain', 'chicken breast');
+      if (withImage) {
+        const blob = await new Promise(r => { const c = document.createElement('canvas'); c.width = 200; c.height = 40; c.toBlob(r, 'image/png'); });
+        dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+      }
+      const el = document.getElementById(id);
+      el.focus();
+      document.getElementById('toast').textContent = '';
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, [id, withText, withImage]);
+    expect(await paste('ocr-paste-input', true, true), 'text + picture into the label text box').toBe(false);
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    expect(await paste('search-input', true, true), 'text + picture into Search').toBe(false);
+    expect(await paste('search-input', true, false), 'text only').toBe(false);
+    await expect(page.locator('#toast')).toHaveText('');
+    // A picture on its own is still read as a barcode
+    expect(await paste('search-input', false, true), 'picture only').toBe(true);
+    await expect(page.locator('#toast')).toContainText(/barcode/i);
+  });
+
   test('export then import on a wiped device restores the log', async ({ page }, testInfo) => {
     await quickAdd(page, SNACK);
 

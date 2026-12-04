@@ -3343,6 +3343,10 @@ function firstImageFile(files) {
     else toast('Drop a photo or screenshot of a barcode');
   });
   document.addEventListener('paste', e => {
+    // Text pasted into a text box always goes in, even when the clipboard also holds a picture
+    // of it (as Excel, Word and some web pages put there)
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) &&
+        e.clipboardData && e.clipboardData.getData('text/plain')) return;
     const handler = barcodeImageHandler();
     const file = handler && firstImageFile(e.clipboardData && e.clipboardData.files);
     if (!file) return; // let text pastes through
