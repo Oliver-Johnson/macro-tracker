@@ -607,6 +607,37 @@ test.describe('visual styles', () => {
     }
   });
 
+  test('every label drawn on the accent colour reaches WCAG AA in every style and theme', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of STYLES) for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light']]) {
+      if (style === 'current') continue; // the default palette is shared with the live app and not changed here
+      await test.step(`${style} ${theme}`, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: scheme });
+        await seedStyle(p, style, theme);
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        // Render the History pills and the calendar's "today" circle as well as the Ko-fi buttons;
+        // colours are read at once, so stop transitions from reporting a half-way colour
+        await p.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+        await p.evaluate(() => { openHistoryScreen(); showDatePicker(); });
+        const bad = await p.evaluate(() => {
+          const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => m - n); return (y + 0.05) / (x + 0.05); };
+          const probe = document.createElement('div'); probe.style.background = 'var(--accent)'; document.body.appendChild(probe);
+          const accent = getComputedStyle(probe).backgroundColor; probe.remove();
+          return [...document.querySelectorAll('body *')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+            .filter(e => getComputedStyle(e).backgroundColor === accent)
+            .map(e => ({ text: e.textContent.trim().slice(0, 20), ratio: +ratio(rgb(getComputedStyle(e).color), rgb(accent)).toFixed(2) }))
+            .filter(x => x.ratio < 4.5);
+        });
+        expect(bad, 'labels on the accent colour below 4.5:1').toEqual([]);
+        await p.close();
+      });
+    }
+  });
+
   test('Bold style tiles fit a 320px phone with three-digit gram values', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-narrow-320', 'only the narrowest phone');
     await seedStyle(page, 'bold');
