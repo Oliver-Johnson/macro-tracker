@@ -395,3 +395,366 @@ test.describe('returning user', () => {
     await expectLoggedToday(page, SNACK);
   });
 });
+
+// ─── Updates, with the service worker allowed (the normal fixture blocks it) ──
+test.describe('updates', () => {
+  const path = require('path');
+  const ROOT = path.join(__dirname, '..');
+  const OLD = path.join(__dirname, 'fixtures', 'live-2026-10-08.1');
+  const CURRENT = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7' || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    serve.files = null;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    await context.addInitScript(() => {
+      if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_onboarding_offered', '1');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: '2025-01-02', entries: [{ id: 'a1', name: 'Porridge', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6 }] }]));
+    });
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
+  // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
+  // serves those in place of the page and the worker (the browser's update check for a worker
+  // does not go through context.route, so a test server of its own is needed).
+  const serve = { files: null };
+  let server;
+  test.beforeAll(async () => {
+    const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+    server = require('http').createServer((req, res) => {
+      const p = new URL(req.url, 'http://x').pathname;
+      const file = p.endsWith('/') ? p + 'index.html' : p;
+      let body;
+      if (serve.files && (file === '/index.html' || file === '/sw.js')) body = serve.files[file === '/sw.js' ? 'sw' : 'page'];
+      else { const f = path.join(ROOT, file); if (f.startsWith(ROOT + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f); }
+      if (body === undefined) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+      res.end(body);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+  });
+  test.afterAll(() => server && server.close());
+
+  // The worker in charge answers with its version; none is left waiting; only its cache is left
+  const inCharge = p => p.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    const c = navigator.serviceWorker.controller;
+    const answer = c && await new Promise(res => {
+      navigator.serviceWorker.addEventListener('message', e => res(e.data.version), { once: true });
+      c.postMessage({ type: 'version' });
+      setTimeout(() => res('no answer'), 1000);
+    });
+    return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
+  });
+
+  test('a first visit installs the app for offline use without reloading', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(1500);
+    expect(loads).toBe(1);
+    expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+  });
+
+  // The live app before December 2026 reloads its page when a new worker installs and again when
+  // one takes over. A new worker that took over at once made those reloads cut each other off:
+  // the app froze, or the new worker was left waiting. The old page and worker come from
+  // tests/fixtures (their update code, unchanged, stored as .txt).
+  test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
+    serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
+    await page.goto('/'); // the old app, opened again
+    expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
+    const before = await storage(page);
+    const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = null; // this version is published; the open app looks for it
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+    await page.waitForTimeout(1000);
+    expect(loads).toBe(1);
+    expect(await kept(page)).toEqual(before); // what was saved is untouched
+
+    // Opening the app again is quick and gives this version
+    await page.close();
+    const again = await context.newPage();
+    const t = Date.now();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(await version(again)).toBe(CURRENT);
+    expect(await kept(again)).toEqual(before);
+  });
+
+  test('the next update after this version reloads the open app once, by itself', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const bump = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split(CURRENT).join(next);
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    const before = await storage(page);
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: bump('index.html'), sw: bump('sw.js') };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
+    await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
+    expect(loads).toBe(1);
+    const now = await storage(page);
+    expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
+  });
+
+  // GitHub Pages' cache can serve the old page after the new worker. The page then reloads once
+  // for the newer worker, gets the old page again, and must stop there rather than loop.
+  test('an old copy of the page under a newer worker reloads once, not in a loop', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await page.waitForLoadState();
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
+    await page.waitForTimeout(5000);
+    // (not inCharge: asking the version here would make this old page reload again, as it should)
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, await caches.keys()])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(loads).toBe(1);
+    expect(await version(page)).toBe(CURRENT);
+  });
+
+  // A worker of this version can be left waiting behind the live one (the live page's reload got
+  // the old page again). The next version must still wait while the live version is in charge,
+  // even though the waiting worker's cache has the entry that says "safe to take over".
+  test('the next version waits while the live version is in charge, even with this version left waiting', async () => {
+    const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500);
+    await page.goto('/');
+    const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
+    await page.waitForTimeout(3000);
+    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() });
+  });
+});
+
+// ─── Dates: the user's local calendar day (UK clock, faked time) ─────────────
+// Not about screen size, so these run on one phone project only.
+
+const DAY_PROJECT = 'android-pixel-7';
+
+// Seeds storage once per tab, like seedReturningUser, plus any extra mt_* keys.
+async function seedWith(page, extra) {
+  await page.addInitScript(({ targets, extra }) => {
+    if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, JSON.stringify(v));
+  }, { targets: TARGETS, extra });
+}
+
+function stored(page, key) {
+  return page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+}
+
+function dayWith(date, kcal) {
+  return { date, notes: '', entries: [{ id: 'e' + date, name: 'Seeded ' + date, meal: 'Lunch', kcal, protein: 10, carbs: 10, fat: 10 }] };
+}
+
+test.describe('dates in Europe/London', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'date logic does not depend on screen size');
+  });
+
+  test('00:30 on a July day logs to that local day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T00:30:00+01:00') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-07-15']);
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-07-15': 250 });
+    expect(Object.keys(await stored(page, 'mt_daily_targets'))).toEqual(['2026-07-15']);
+  });
+
+  test('left open across midnight, logging lands on the new day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:50:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await page.clock.fastForward('08:20:00'); // 08:10 on 2 Dec, no reload
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expectLoggedToday(page, SNACK);
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-12-02']);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-02');
+
+    // Someone deliberately looking at another day is not moved at the next midnight.
+    await page.evaluate(() => calSelectDate('2026-11-28'));
+    const label = await page.locator('#today-date-label').textContent();
+    await page.clock.fastForward('24:00:00');
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText(label);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-03');
+  });
+
+  test('midnight does not wipe a weight being typed, and it saves to the day shown', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:58:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.locator('#weight-today-input').focus();
+    await page.keyboard.type('72.5');
+    await page.clock.runFor(180000); // past midnight while still typing
+    await expect(page.locator('#weight-today-input')).toHaveValue('72.5');
+    await page.keyboard.press('Tab');
+    expect(await stored(page, 'mt_weight_log')).toEqual([{ date: '2026-12-01', weight: 72.5 }]);
+    await page.clock.runFor(60000); // the next check, now nothing is being typed
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expect(page.locator('#weight-today-input')).toHaveValue('');
+  });
+
+  test('7-day average includes today in July, and the streak survives an empty morning', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: [dayWith('2026-07-08', 3000), dayWith('2026-07-15', 1000)] });
+    await page.goto('/');
+    await expect(page.locator('#weekly-summary-body')).toContainText('1 days logged this week');
+    await expect(page.locator('#weekly-summary-body .week-val').first()).toHaveText('1000');
+
+    await page.evaluate(() => {
+      localStorage.setItem('mt_logs', JSON.stringify(['2026-07-12', '2026-07-13', '2026-07-14'].map(date => (
+        { date, entries: [{ id: date, name: 'x', meal: 'Lunch', kcal: 500 }] }))));
+      renderToday();
+    });
+    await expect(page.locator('#streak-badge')).toBeVisible();
+    await expect(page.locator('#streak-badge')).toContainText('3 days');
+  });
+
+  test('Trends includes today on 10 April and keeps 25 October', async ({ page }) => {
+    const oct = Array.from({ length: 22 }, (_, i) => dayWith(`2026-10-${String(10 + i).padStart(2, '0')}`, 1000 + i));
+    await page.clock.install({ time: new Date('2026-04-10T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: oct });
+    await page.goto('/');
+    const april = await page.evaluate(() => getTrendsData().map(d => d.date));
+    expect(april).toHaveLength(30);
+    expect(april[0]).toBe('2026-03-12');
+    expect(april[29]).toBe('2026-04-10');
+
+    await page.clock.setSystemTime(new Date('2026-11-10T12:00:00Z'));
+    const nov = await page.evaluate(() => getTrendsData());
+    expect(nov).toHaveLength(30);
+    expect(nov[0].date).toBe('2026-10-12');
+    expect(nov[29].date).toBe('2026-11-10');
+    expect(nov.find(d => d.date === '2026-10-25')).toMatchObject({ kcal: 1015 });
+  });
+
+  test('viewing yesterday shows and adds to yesterday\'s water and exercise', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-11-30', 1000)],
+      mt_water_log: { '2026-11-30': 750, '2026-12-01': 250 },
+      mt_exercise_log: [{ id: 'run1', date: '2026-12-01', name: 'Run', duration_min: 30, kcal_burned: 500 }],
+    });
+    await page.goto('/');
+    await expect(page.locator('#water-display')).toHaveText('250 / 2000 ml');
+    await page.evaluate(() => calSelectDate('2026-11-30'));
+    await expect(page.locator('#today-date-label')).not.toHaveText('Today');
+    await expect(page.locator('#water-display')).toHaveText('750 / 2000 ml');
+    await expect(page.locator('#exercise-list')).toContainText('No exercise logged yet');
+    await expect(page.locator('#net-kcal-display')).toBeHidden();
+
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    await expect(page.locator('#water-display')).toHaveText('1000 / 2000 ml');
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-11-30': 1000, '2026-12-01': 250 });
+
+    await page.locator('#exercise-card').getByRole('button', { name: '+ Add' }).click();
+    await page.fill('#ex-name', 'Walk');
+    await page.fill('#ex-kcal', '200');
+    await page.locator('#exercise-modal').getByRole('button', { name: 'Add Exercise', exact: true }).click();
+    await expect(page.locator('#net-kcal-display')).toContainText('Net: 800 kcal');
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.date)).toEqual(['2026-12-01', '2026-11-30']);
+  });
+
+  test('a fast started at 20:00 can be ended at 12:00 the next day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await expect(btn).toHaveText('Start fast now');
+    await btn.click();
+    await expect(btn).toHaveText('End fast');
+
+    await page.clock.fastForward('16:00:00'); // 12:00 on 2 Dec
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast \(started/);
+    await expect(page.locator('#if-history-chips .if-day-dot.broken')).toHaveCount(0);
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    const log = await stored(page, 'mt_if_log');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ date: '2026-12-01', completed: true });
+    expect(log[0].fastEnd).toBeTruthy();
+    await expect(page.locator('#if-history-chips .if-day-dot.completed')).toHaveCount(1);
+  });
+
+  test('an "End fast" button left on screen past the 48-hour limit does not start a new fast', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await btn.click();
+    await page.clock.fastForward('47:00:00');
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast/);
+    await page.clock.fastForward('02:00:00'); // now 49 hours, button not redrawn
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    expect(await stored(page, 'mt_if_log')).toHaveLength(1);
+  });
+});
