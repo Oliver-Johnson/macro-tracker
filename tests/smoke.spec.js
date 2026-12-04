@@ -2300,6 +2300,62 @@ test.describe('offline and updates', () => {
     expect(await version(page)).toBe(v);
     expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
   });
+
+  // The live app before December 2026 reloads its page when a new worker installs and again when
+  // one takes over. A new worker that took over at once made those reloads cut each other off:
+  // the app froze, or the new worker was left waiting. The old page and worker come from
+  // tests/fixtures (their update code, unchanged, stored as .txt), served at the app's own address.
+  test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
+    const OLD = require('path').join(__dirname, 'fixtures', 'live-2026-10-08.1');
+    let old = true;
+    await context.route(url => old && ['/', '/index.html', '/sw.js'].includes(url.pathname), route => route.fulfill({
+      contentType: route.request().url().endsWith('.js') ? 'application/javascript' : 'text/html',
+      headers: { 'cache-control': 'max-age=600' },
+      body: fs.readFileSync(require('path').join(OLD, route.request().url().endsWith('.js') ? 'sw.js.txt' : 'index.html.txt')),
+    }));
+    const page = await context.newPage();
+    await page.addInitScript(() => { if (!localStorage.getItem('mt_logs')) { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); localStorage.setItem('mt_logs', JSON.stringify([{ date: '2025-01-02', entries: [{ id: 'a1', name: 'Porridge', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6 }] }])); } });
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
+    await page.goto('/'); // the old app, opened again
+    expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
+    const before = await storageSnapshot(page);
+    // What was saved before is untouched (the new version adds today's targets, as it always does)
+    const kept = async p => { const now = await storageSnapshot(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    old = false; // the new version is published; the open app looks for it
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect(page.locator('#app-version')).toBeAttached({ timeout: 10000 });
+    const v = await version(page);
+    // The new worker is in charge (it answers with its version), none is left waiting, the old
+    // copy of the app is gone, and the page did not reload again
+    await expect.poll(() => page.evaluate(async () => {
+      const r = await navigator.serviceWorker.getRegistration();
+      const c = navigator.serviceWorker.controller;
+      const answer = c && await new Promise(res => {
+        navigator.serviceWorker.addEventListener('message', e => res(e.data.version), { once: true });
+        c.postMessage({ type: 'version' });
+        setTimeout(() => res('no answer'), 1000);
+      });
+      return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) };
+    }), { timeout: 10000 }).toEqual({ waiting: false, worker: v.replace('Version ', ''), caches: ['macro-tracker-' + v.replace('Version ', '')] });
+    await page.waitForTimeout(500);
+    expect(loads).toBe(1);
+    await expect(page.locator('#update-notice')).toHaveCount(0);
+    expect(await kept(page)).toEqual(before);
+
+    // Opening the app again is quick and gives the new version
+    await page.close();
+    const again = await context.newPage();
+    const t = Date.now();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(await version(again)).toBe(v);
+    expect(await kept(again)).toEqual(before);
+  });
 });
 
 // ─── Phone layout ────────────────────────────────────────────────────────────
