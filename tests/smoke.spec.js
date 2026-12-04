@@ -395,3 +395,1891 @@ test.describe('returning user', () => {
     await expectLoggedToday(page, SNACK);
   });
 });
+
+// ─── Updates, with the service worker allowed (the normal fixture blocks it) ──
+test.describe('updates', () => {
+  const path = require('path');
+  const ROOT = path.join(__dirname, '..');
+  const OLD = path.join(__dirname, 'fixtures', 'live-2026-10-08.1');
+  const CURRENT = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7' || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    serve.files = null;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    await context.addInitScript(() => {
+      if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_onboarding_offered', '1');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: '2025-01-02', entries: [{ id: 'a1', name: 'Porridge', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6 }] }]));
+    });
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
+  // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
+  // serves those in place of the page and the worker (the browser's update check for a worker
+  // does not go through context.route, so a test server of its own is needed).
+  const serve = { files: null };
+  let server;
+  test.beforeAll(async () => {
+    const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+    server = require('http').createServer((req, res) => {
+      const p = new URL(req.url, 'http://x').pathname;
+      const file = p.endsWith('/') ? p + 'index.html' : p;
+      let body;
+      if (serve.files && (file === '/index.html' || file === '/sw.js')) body = serve.files[file === '/sw.js' ? 'sw' : 'page'];
+      else { const f = path.join(ROOT, file); if (f.startsWith(ROOT + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f); }
+      if (body === undefined) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+      res.end(body);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+  });
+  test.afterAll(() => server && server.close());
+
+  // The worker in charge answers with its version; none is left waiting; only its cache is left
+  const inCharge = p => p.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    const c = navigator.serviceWorker.controller;
+    const answer = c && await new Promise(res => {
+      navigator.serviceWorker.addEventListener('message', e => res(e.data.version), { once: true });
+      c.postMessage({ type: 'version' });
+      setTimeout(() => res('no answer'), 1000);
+    });
+    return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
+  });
+
+  test('a first visit installs the app for offline use without reloading', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(1500);
+    expect(loads).toBe(1);
+    expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+  });
+
+  // The live app before December 2026 reloads its page when a new worker installs and again when
+  // one takes over. A new worker that took over at once made those reloads cut each other off:
+  // the app froze, or the new worker was left waiting. The old page and worker come from
+  // tests/fixtures (their update code, unchanged, stored as .txt).
+  test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
+    serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
+    await page.goto('/'); // the old app, opened again
+    expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
+    const before = await storage(page);
+    const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = null; // this version is published; the open app looks for it
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+    await page.waitForTimeout(1000);
+    expect(loads).toBe(1);
+    expect(await kept(page)).toEqual(before); // what was saved is untouched
+
+    // Opening the app again is quick and gives this version
+    await page.close();
+    const again = await context.newPage();
+    const t = Date.now();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(await version(again)).toBe(CURRENT);
+    expect(await kept(again)).toEqual(before);
+  });
+
+  test('the next update after this version reloads the open app once, by itself', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const bump = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split(CURRENT).join(next);
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    const before = await storage(page);
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: bump('index.html'), sw: bump('sw.js') };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
+    await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
+    expect(loads).toBe(1);
+    const now = await storage(page);
+    expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
+  });
+
+  // GitHub Pages' cache can serve the old page after the new worker. The page then reloads once
+  // for the newer worker, gets the old page again, and must stop there rather than loop.
+  test('an old copy of the page under a newer worker reloads once, not in a loop', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await page.waitForLoadState();
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
+    await page.waitForTimeout(5000);
+    // (not inCharge: asking the version here would make this old page reload again, as it should)
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, await caches.keys()])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(loads).toBe(1);
+    expect(await version(page)).toBe(CURRENT);
+  });
+
+  // A worker of this version can be left waiting behind the live one (the live page's reload got
+  // the old page again). The next version must still wait while the live version is in charge,
+  // even though the waiting worker's cache has the entry that says "safe to take over".
+  test('the next version waits while the live version is in charge, even with this version left waiting', async () => {
+    const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500);
+    await page.goto('/');
+    const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
+    await page.waitForTimeout(3000);
+    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() });
+  });
+});
+
+// ─── Dates: the user's local calendar day (UK clock, faked time) ─────────────
+// Not about screen size, so these run on one phone project only.
+
+const DAY_PROJECT = 'android-pixel-7';
+
+// Seeds storage once per tab, like seedReturningUser, plus any extra mt_* keys.
+async function seedWith(page, extra) {
+  await page.addInitScript(({ targets, extra }) => {
+    if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, JSON.stringify(v));
+  }, { targets: TARGETS, extra });
+}
+
+function stored(page, key) {
+  return page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+}
+
+function dayWith(date, kcal) {
+  return { date, notes: '', entries: [{ id: 'e' + date, name: 'Seeded ' + date, meal: 'Lunch', kcal, protein: 10, carbs: 10, fat: 10 }] };
+}
+
+test.describe('dates in Europe/London', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'date logic does not depend on screen size');
+  });
+
+  test('00:30 on a July day logs to that local day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T00:30:00+01:00') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-07-15']);
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-07-15': 250 });
+    expect(Object.keys(await stored(page, 'mt_daily_targets'))).toEqual(['2026-07-15']);
+  });
+
+  test('left open across midnight, logging lands on the new day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:50:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await page.clock.fastForward('08:20:00'); // 08:10 on 2 Dec, no reload
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expectLoggedToday(page, SNACK);
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-12-02']);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-02');
+
+    // Someone deliberately looking at another day is not moved at the next midnight.
+    await page.evaluate(() => calSelectDate('2026-11-28'));
+    const label = await page.locator('#today-date-label').textContent();
+    await page.clock.fastForward('24:00:00');
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText(label);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-03');
+  });
+
+  test('midnight does not wipe a weight being typed, and it saves to the day shown', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:58:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.locator('#weight-today-input').focus();
+    await page.keyboard.type('72.5');
+    await page.clock.runFor(180000); // past midnight while still typing
+    await expect(page.locator('#weight-today-input')).toHaveValue('72.5');
+    await page.keyboard.press('Tab');
+    expect(await stored(page, 'mt_weight_log')).toEqual([{ date: '2026-12-01', weight: 72.5 }]);
+    await page.clock.runFor(60000); // the next check, now nothing is being typed
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expect(page.locator('#weight-today-input')).toHaveValue('');
+  });
+
+  test('7-day average includes today in July, and the streak survives an empty morning', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: [dayWith('2026-07-08', 3000), dayWith('2026-07-15', 1000)] });
+    await page.goto('/');
+    await expect(page.locator('#weekly-summary-body')).toContainText('1 days logged this week');
+    await expect(page.locator('#weekly-summary-body .week-val').first()).toHaveText('1000');
+
+    await page.evaluate(() => {
+      localStorage.setItem('mt_logs', JSON.stringify(['2026-07-12', '2026-07-13', '2026-07-14'].map(date => (
+        { date, entries: [{ id: date, name: 'x', meal: 'Lunch', kcal: 500 }] }))));
+      renderToday();
+    });
+    await expect(page.locator('#streak-badge')).toBeVisible();
+    await expect(page.locator('#streak-badge')).toContainText('3 days');
+  });
+
+  test('Trends includes today on 10 April and keeps 25 October', async ({ page }) => {
+    const oct = Array.from({ length: 22 }, (_, i) => dayWith(`2026-10-${String(10 + i).padStart(2, '0')}`, 1000 + i));
+    await page.clock.install({ time: new Date('2026-04-10T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: oct });
+    await page.goto('/');
+    const april = await page.evaluate(() => getTrendsData().map(d => d.date));
+    expect(april).toHaveLength(30);
+    expect(april[0]).toBe('2026-03-12');
+    expect(april[29]).toBe('2026-04-10');
+
+    await page.clock.setSystemTime(new Date('2026-11-10T12:00:00Z'));
+    const nov = await page.evaluate(() => getTrendsData());
+    expect(nov).toHaveLength(30);
+    expect(nov[0].date).toBe('2026-10-12');
+    expect(nov[29].date).toBe('2026-11-10');
+    expect(nov.find(d => d.date === '2026-10-25')).toMatchObject({ kcal: 1015 });
+  });
+
+  test('viewing yesterday shows and adds to yesterday\'s water and exercise', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-11-30', 1000)],
+      mt_water_log: { '2026-11-30': 750, '2026-12-01': 250 },
+      mt_exercise_log: [{ id: 'run1', date: '2026-12-01', name: 'Run', duration_min: 30, kcal_burned: 500 }],
+    });
+    await page.goto('/');
+    await expect(page.locator('#water-display')).toHaveText('250 / 2000 ml');
+    await page.evaluate(() => calSelectDate('2026-11-30'));
+    await expect(page.locator('#today-date-label')).not.toHaveText('Today');
+    await expect(page.locator('#water-display')).toHaveText('750 / 2000 ml');
+    await expect(page.locator('#exercise-list')).toContainText('No exercise logged yet');
+    await expect(page.locator('#net-kcal-display')).toBeHidden();
+
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    await expect(page.locator('#water-display')).toHaveText('1000 / 2000 ml');
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-11-30': 1000, '2026-12-01': 250 });
+
+    await page.locator('#exercise-card').getByRole('button', { name: '+ Add' }).click();
+    await page.fill('#ex-name', 'Walk');
+    await page.fill('#ex-kcal', '200');
+    await page.locator('#exercise-modal').getByRole('button', { name: 'Add Exercise', exact: true }).click();
+    await expect(page.locator('#net-kcal-display')).toContainText('Net: 800 kcal');
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.date)).toEqual(['2026-12-01', '2026-11-30']);
+  });
+
+  test('a fast started at 20:00 can be ended at 12:00 the next day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await expect(btn).toHaveText('Start fast now');
+    await btn.click();
+    await expect(btn).toHaveText('End fast');
+
+    await page.clock.fastForward('16:00:00'); // 12:00 on 2 Dec
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast \(started/);
+    await expect(page.locator('#if-history-chips .if-day-dot.broken')).toHaveCount(0);
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    const log = await stored(page, 'mt_if_log');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ date: '2026-12-01', completed: true });
+    expect(log[0].fastEnd).toBeTruthy();
+    await expect(page.locator('#if-history-chips .if-day-dot.completed')).toHaveCount(1);
+  });
+
+  test('an "End fast" button left on screen past the 48-hour limit does not start a new fast', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await btn.click();
+    await page.clock.fastForward('47:00:00');
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast/);
+    await page.clock.fastForward('02:00:00'); // now 49 hours, button not redrawn
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    expect(await stored(page, 'mt_if_log')).toHaveLength(1);
+  });
+});
+
+// ─── Backups and damaged saved data ──────────────────────────────────────────
+// Not about screen size either, so these also run on one phone project only.
+
+function allStorage(page) {
+  return page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
+}
+
+// Picks a file through the real Import JSON code path. `answer` handles the confirm.
+async function importFile(page, testInfo, name, content) {
+  const file = testInfo.outputPath(name);
+  fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.evaluate(() => importData())]);
+  await chooser.setFiles(file);
+}
+
+test.describe('backups and damaged data', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  test('a wrong or damaged backup file never replaces good data', async ({ page }, testInfo) => {
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-12-01', 500)],
+      mt_weight_log: [{ date: '2026-12-01', weight: 80 }],
+      mt_display_prefs: { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} },
+    });
+    await page.goto('/');
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const before = await allStorage(page);
+    const dialogs = [];
+    let answer = 'dismiss';
+    page.on('dialog', d => { dialogs.push(d.message()); d[answer](); });
+
+    // Refused before any question is asked, with nothing written.
+    for (const [name, content, said] of [
+      ['unrelated.json', { hello: 'world' }, 'Nothing Macrolog can use'],
+      ['array.json', [1, 2, 3], 'not a Macrolog backup'],
+      ['logs-null.json', { logs: null }, 'could not be read (food log)'],
+      ['logs-object.json', { logs: { '2026-12-01': [] } }, 'could not be read (food log)'],
+      ['settings-null.json', { settings: null }, 'could not be read (targets and settings)'],
+      ['other-app.json', { app: 'something-else', logs: [] }, 'different app'],
+      ['not-json.json', 'this is not json', 'not a JSON file'],
+    ]) {
+      await importFile(page, testInfo, name, content);
+      await expect(page.locator('#toast'), name).toContainText(said);
+      expect(await allStorage(page), name).toEqual(before);
+    }
+    expect(dialogs).toEqual([]);
+
+    // A day without entries is usable: the question says what is in the file, and saying no changes nothing.
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await expect.poll(() => dialogs.length).toBe(1);
+    expect(dialogs[0]).toContain('1 day of food logs');
+    expect(await allStorage(page)).toEqual(before);
+
+    // An empty displayPrefs object is merged over the defaults and keeps this device's Developer Mode.
+    answer = 'accept';
+    let reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'display-prefs-empty.json', { displayPrefs: {} });
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const after = await allStorage(page);
+    const prefs = JSON.parse(after.mt_display_prefs);
+    expect(prefs.adminMode).toBe(true);
+    expect(prefs.tabs).toMatchObject({ today: true, log: true, recipes: true, trends: true, fasting: true });
+    expect(prefs.sections).toMatchObject({ 'today-food-log': true });
+    delete after.mt_display_prefs;
+    const { mt_display_prefs, ...rest } = before;
+    expect(after).toEqual(rest);
+
+    // Accepting the day without entries: Today still works after the reload.
+    reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await reloaded;
+    await expect(page.locator('#food-log-list')).toContainText('No foods logged yet');
+    expect(await stored(page, 'mt_logs')).toEqual([{ date: '2026-12-01', notes: 'hi', entries: [] }]);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('export then import gives back every saved item exactly', async ({ page }, testInfo) => {
+    const day = (date, extra) => ({ date, notes: 'Felt good', entries: [
+      { id: 'e1' + date, name: 'Porridge', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, satFat: 1.2, sodium: 0.1, potassium: 0, cholesterol: 0, weight: 300, barcode: null, per100kcal: 106.7, per100protein: 3.7, per100carbs: 17.3, per100fat: 2.3, ...extra },
+      { id: 'e2' + date, name: 'Quick snack', meal: 'Snacks', kcal: 150, protein: 3, carbs: 20, fat: 6, fibre: 0, sugar: 0, weight: null, barcode: null },
+    ] });
+    await seedWith(page, {
+      mt_settings: { kcal: 2100, protein: 150, carbs: 220, fat: 70, fibre: 32, sugarLimit: 50, waterTarget: 2500 },
+      // A field this version does not know (as a newer or beta version might write) must survive.
+      mt_logs: [day('2026-11-30', { betaField: { keep: 'me' } }), day('2026-12-01')],
+      mt_recipes: [{ id: 'r1', name: 'Chilli', totalWeight: 1200, totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 },
+        ingredients: [{ name: 'Beef mince', weight: 500, kcal: 250, protein: 26, carbs: 0, fat: 15 }] }],
+      mt_custom_foods: [{ id: 'c1', name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' }],
+      mt_barcode_cache: { '5011': { name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' } },
+      mt_daily_targets: { '2026-11-30': { kcal: 2900, protein: 160, carbs: 400, fat: 80, fibre: 32 } },
+      mt_weight_log: [{ date: '2026-11-30', weight: 80.4 }, { date: '2026-12-01', weight: 80.1 }],
+      mt_water_log: { '2026-11-30': 2000, '2026-12-01': 750 },
+      mt_exercise_log: [{ id: 'x1', date: '2026-11-30', name: 'Run', duration_min: 45, kcal_burned: 520 }],
+      mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 },
+      mt_if_log: [{ date: '2026-11-30', fastStart: '2026-11-30T20:00:00.000Z', fastEnd: '2026-12-01T12:00:00.000Z', completed: true }],
+      mt_recipe_draft: { name: 'Soup', totalWeight: '900', ingredients: [{ name: 'Leek', weight: 300, kcal: 31, protein: 1.5, carbs: 7, fat: 0.3 }], panEmpty: '', panPlusFood: '' },
+      mt_ai_daily_summary: { '2026-11-30': { headline: 'Good day', wins: ['Protein'], improvements: [], focus_tomorrow: 'Fibre' } },
+      mt_ai_weekly_summary: { '2026-11-30': { headline: 'Solid week' } },
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret-ai-key', model: '' },
+    });
+    await page.goto('/');
+    await quickAdd(page, SNACK); // one entry made by the live code path
+    await page.evaluate(() => {
+      localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
+      localStorage.setItem('syncApiKey', 'secret-sync-key');
+      setTheme('light');
+      populateDisplayPrefToggles();
+      document.getElementById('pref-admin-mode').checked = true;
+      document.getElementById('pref-sec-today-notes').checked = false;
+      saveDisplayPrefs();
+    });
+    const before = await allStorage(page);
+
+    await openDataSection(page);
+    await expect(page.locator('#data-body')).toContainText('API keys and sync settings are not included');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('full-backup.json');
+    await download.saveAs(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const backup = JSON.parse(text);
+    expect(backup).toMatchObject({ app: 'macrolog', formatVersion: 2, theme: 'light', recipeDraft: { name: 'Soup' } });
+    expect(backup.appVersion).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
+    expect(Number.isNaN(Date.parse(backup.exportedAt))).toBe(false);
+    expect(Object.keys(backup.barcodeCache)).toEqual(['5011']);
+    expect(backup.aiDailySummary).toHaveProperty('2026-11-30');
+    for (const secret of ['sk-secret-ai-key', 'secret-sync-key', '127.0.0.1:9']) expect(text).not.toContain(secret);
+
+    // Change things, then restore the file over them.
+    await page.evaluate(() => {
+      setTheme('dark');
+      localStorage.removeItem('mt_recipe_draft');
+      addWater(250);
+      deleteCustomFood(0);
+    });
+    let confirmText = '';
+    page.once('dialog', d => { confirmText = d.message(); d.accept(); });
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'full-backup.json', text);
+    await reloaded;
+    expect(confirmText).toContain('2 days of food logs');
+    expect(confirmText).toContain('1 recipe');
+    expect(confirmText).toContain('1 saved food');
+    expect(confirmText).not.toContain('left out');
+    expect(await allStorage(page)).toEqual(before);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('an older backup without the newer parts still imports', async ({ page }, testInfo) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const old = { logs: [dayWith('2026-12-01', 640)], recipes: [], customFoods: [], settings: TARGETS,
+      dailyTargets: {}, weightLog: [], waterLog: {}, exerciseLog: [], ifSettings: { enabled: false, windowHours: 8, startHour: 12 }, ifLog: [],
+      displayPrefs: { adminMode: false, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} } };
+    page.once('dialog', d => d.accept());
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'old-format.json', old);
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('640');
+  });
+
+  test('damaged saved data: the app still starts, says so, and keeps the original', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const notice = page.locator('#data-problem-notice');
+    await expect(notice).toBeHidden();
+    for (const [key, raw] of [
+      ['mt_logs', 'null'],
+      ['mt_logs', JSON.stringify([{ date: '2026-12-01', notes: 'x' }])],
+      ['mt_weight_log', '{}'],
+      ['mt_display_prefs', '{"tabs":null}'],
+      ['mt_settings', '{not json'],
+    ]) {
+      await page.evaluate(([key, raw, targets]) => {
+        localStorage.clear();
+        localStorage.setItem('mt_tour_complete', '1');
+        localStorage.setItem('mt_settings', JSON.stringify(targets));
+        localStorage.setItem(key, raw);
+      }, [key, raw, TARGETS]);
+      await page.reload();
+      await expect(notice, raw).toBeVisible();
+      await expect(page.locator('#food-log-list'), raw).toContainText('No foods logged yet');
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+      await notice.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(notice).toBeHidden();
+      await quickAdd(page, SNACK);
+      await openView(page, 'Today');
+      await expect(page.locator('#food-log-list .log-entry').filter({ hasText: SNACK.name })).toBeVisible();
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+    }
+    // Trends and Fasting still open after starting with damaged data.
+    await openView(page, 'Trends');
+    await openView(page, 'Fasting');
+
+    // If the original cannot be kept (storage full), ordinary saves leave it alone.
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (String(k).startsWith('mt_corrupt_')) throw new DOMException('full', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+    });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_logs', 'null'); });
+    await page.reload();
+    await expect(notice).toBeVisible();
+    await page.evaluate(() => saveDayLog(todayKey(), { date: todayKey(), entries: [] }));
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe('null');
+    // The notice's export still carries that original, since no copy of it could be made.
+    const [download] = await Promise.all([page.waitForEvent('download'), notice.getByRole('button', { name: 'Export backup' }).click()]);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+    expect(backup.unreadableData).toEqual({ mt_corrupt_mt_logs: 'null' });
+  });
+
+  test('numbers from the sync server are checked, and its targets apply to today only', async ({ page }) => {
+    // No fibre recorded (missing), sugar set to 0 by the user
+    const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', weight: 100, kcal: 100, protein: 5, carbs: 10, fat: 2, sugar: 0, ...extra });
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b'), entry('c')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const body = req.url().endsWith('/sync/targets')
+        ? { date: '2026-12-01', kcal: '2900', protein: 200, carbs: 'lots', fat: -5 }
+        : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', name: 'Food a', weight: 100, fibre: '5', sugar: 3 },
+            { id: 'b', name: 'Food b', weight: 100, fibre: '7', sugar: '99999' },
+            { id: 'c', name: 'Food c', weight: 200, fibre: 4 }, null] }, null] }; // c was edited here since
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    });
+    await page.goto('/');
+    await expect.poll(async () => (await stored(page, 'mt_daily_targets'))['2026-12-01'])
+      .toEqual({ kcal: 2900, protein: 200, carbs: TARGETS.carbs, fat: TARGETS.fat, fibre: TARGETS.fibre });
+    expect(await stored(page, 'mt_settings')).toEqual(TARGETS);
+    // Only missing values are filled, a 0 the user set stays, and an edited entry is left alone
+    await expect.poll(async () => (await stored(page, 'mt_logs'))[0].entries.map(e => [e.fibre, e.sugar]))
+      .toEqual([[5, 0], [7, 0], [undefined, 0]]);
+    await expect(page.locator('#kcal-remaining')).toHaveText('2600');
+    await expect(page.locator('#macro-bars .bar-text').last()).toHaveText('12/30g');
+  });
+});
+
+// ─── Saved and synced values are shown as text, never as markup ──────────────
+
+test.describe('hostile stored values', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  const BAD = '<img src=x onerror="window.__xss=1">';
+  const ADMIN = { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} };
+
+  // Nothing in the page may have been built from a stored value.
+  async function expectNothingInjected(page, where) {
+    await page.waitForTimeout(100);
+    expect(await page.evaluate(() => window.__xss), `script ran: ${where}`).toBeUndefined();
+    expect(await page.locator('img[src="x"]').count(), `element built from data: ${where}`).toBe(0);
+  }
+
+  function hostileStorage() {
+    return {
+      mt_settings: { kcal: BAD, protein: BAD, carbs: BAD, fat: BAD, fibre: BAD, sugarLimit: 60 },
+      mt_daily_targets: { '2026-12-01': { kcal: BAD, protein: BAD, carbs: BAD, fat: BAD } },
+      mt_logs: [{ date: '2026-12-01', notes: '', entries: [
+        { id: 'a', name: 'Plain', meal: BAD, kcal: 300, protein: 20, carbs: 10, fat: 5, weight: BAD },
+        { id: 'b', name: 'Other', meal: 'Lunch', kcal: 200, protein: 10, carbs: 10, fat: 5, weight: BAD,
+          per100kcal: BAD, per100protein: BAD },
+      ] }],
+      mt_weight_log: [
+        { date: '2026-11-30', weight: 80 },
+        { date: '2026-12-01', weight: BAD },
+        { date: BAD, weight: BAD },
+      ],
+      mt_exercise_log: [
+        { id: "x');window.__xss=1;('", date: '2026-12-01', name: 'Bad one', duration_min: BAD, kcal_burned: BAD },
+        { id: 'keep', date: '2026-12-01', name: 'Good one', duration_min: 20, kcal_burned: 100 },
+      ],
+      mt_custom_foods: [{ id: 'f1', name: 'Hostile food', kcal: BAD, protein: BAD, carbs: BAD, fat: BAD }],
+      mt_recipes: [{ id: 'r1', name: 'Hostile recipe', totalWeight: 100,
+        totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: 'Ing', kcal: 10, protein: 1, carbs: 1, fat: 1, weight: BAD }] }],
+      mt_display_prefs: ADMIN,
+    };
+  }
+
+  test('no screen turns a stored value into markup', async ({ page }) => {
+    await seedWith(page, hostileStorage());
+    await page.goto('/');
+    await page.waitForTimeout(300);
+    await expectNothingInjected(page, 'Today');
+
+    await page.evaluate(() => showMacroBreakdown('protein', 'Protein', 'g'));
+    await expectNothingInjected(page, 'macro breakdown');
+    await page.evaluate(() => closeMacroBreakdown());
+
+    await page.evaluate(() => openHistoryScreen());
+    await page.evaluate(() => { const b = document.querySelector('.hist-bar'); if (b) b.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 100 })); });
+    await expectNothingInjected(page, 'History');
+    await page.evaluate(() => closeHistoryScreen());
+
+    await page.evaluate(() => openWeightHistory());
+    await expectNothingInjected(page, 'weight history');
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    await openView(page, 'Trends');
+    await expectNothingInjected(page, 'Trends');
+    // Tooltips read values back out of the chart's data attributes; even if one held markup it must stay text.
+    await page.evaluate(bad => {
+      document.querySelectorAll('#trends-svg [data-date]').forEach(el => {
+        for (const k of ['kcal', 'target', 'protein', 'carbs', 'fat', 'weight', 'date']) el.dataset[k] = bad;
+        el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 60, clientY: 60 }));
+      });
+    }, BAD);
+    await expectNothingInjected(page, 'Trends tooltips');
+    expect(await page.locator('#trends-tooltip').textContent()).toContain('<img');
+
+    await openView(page, 'Settings');
+    await expect(page.locator('#custom-foods-list')).toContainText('Hostile food');
+    await expectNothingInjected(page, 'saved foods');
+
+    await openView(page, 'Recipes');
+    await page.evaluate(() => openEditRecipe(0));
+    await expect(page.locator('#recipe-ingredients-list')).toContainText('Ing');
+    await expectNothingInjected(page, 'recipe editor');
+
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { switchLogTab('search', document.querySelector('#view-log .tabs button')); renderFrequentFoods(); });
+    await expectNothingInjected(page, 'frequent foods');
+  });
+
+  test('deleting a weight entry or an exercise removes the right one', async ({ page }) => {
+    await seedWith(page, {
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [
+        { id: 'one', date: '2026-12-01', name: 'First', duration_min: 10, kcal_burned: 100 },
+        { id: 'two', date: '2026-11-30', name: 'Elsewhere', duration_min: 10, kcal_burned: 50 },
+        { id: 'three', date: '2026-12-01', name: 'Third', duration_min: 20, kcal_burned: 200 },
+      ],
+    });
+    await page.goto('/');
+    await page.evaluate(() => openWeightHistory());
+    const rows = page.locator('#weight-history-list button[title="Delete"]');
+    await expect(rows).toHaveCount(3);
+    await rows.nth(1).click(); // newest first: 82, 81, 80 -> removes 81
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 82]);
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    await expect(page.locator('#exercise-list .exercise-entry')).toHaveCount(2);
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: 'Third' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['one', 'two']);
+    await expect(page.locator('#exercise-list')).not.toContainText('Third');
+    await expect(page.locator('#exercise-list')).toContainText('First');
+  });
+
+  test('a badly shaped saved AI reply no longer breaks Today', async ({ page }) => {
+    await seedWith(page, {
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'k' },
+      mt_ai_daily_summary: { '2026-12-01': { headline: 5, wins: 'a sentence, not a list', improvements: { a: 1 }, focus_tomorrow: ['x'] } },
+      mt_display_prefs: ADMIN,
+    });
+    await page.goto('/');
+    await expect(page.locator('#ai-daily-body')).toContainText('a sentence, not a list');
+    await expect(page.locator('#water-card, #exercise-card').first()).toBeVisible();
+    expect(await page.evaluate(() => formatAIDailySummary(null))).toBeTruthy();
+    expect(await page.evaluate(() => formatAIWeeklySummary({ patterns: 'one', recommendations: 7 }))).toContain('one');
+  });
+
+  test('only product barcodes are looked up', async ({ page }) => {
+    await seedWith(page, {});
+    const requested = [];
+    await page.route('https://world.openfoodfacts.org/**', route => {
+      requested.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ status: 1, product: { product_name: 'Test beans', nutriments: { 'energy-kcal_100g': 80 } } }) });
+    });
+    await page.goto('/');
+    const qr = await page.evaluate(async () => ({ r: await lookupBarcode('https://example.com/a?b#c'), msg: barcodeFailMessage() }));
+    expect(qr.r).toBeNull();
+    expect(qr.msg).toContain('not a product barcode');
+    expect(await page.evaluate(() => lookupBarcode('12345'))).toBeNull(); // too short
+    expect(await page.evaluate(() => lookupBarcode('123456789012345'))).toBeNull(); // too long
+    expect(requested).toEqual([]);
+    const ok = await page.evaluate(() => lookupBarcode('  5000169005743 '));
+    expect(ok.name).toBe('Test beans');
+    expect(ok.barcode).toBe('5000169005743');
+    expect(requested).toEqual(['https://world.openfoodfacts.org/api/v0/product/5000169005743.json']);
+    // Spaces inside a code and a 14-digit case code (ITF-14) are still looked up
+    expect((await page.evaluate(() => lookupBarcode('5000 1690 0574 3'))).barcode).toBe('5000169005743');
+    expect((await page.evaluate(() => lookupBarcode('15000169005740'))).barcode).toBe('15000169005740');
+  });
+
+  test('a Delete drawn before another tab changed the list removes the record shown, or nothing', async ({ page }) => {
+    const seed = {
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [
+        { id: 'one', date: '2026-12-01', name: 'First', duration_min: 10, kcal_burned: 100 },
+        { date: '2026-12-01', name: 'No id', duration_min: 5, kcal_burned: 30 },
+        { id: 'three', date: '2026-12-01', name: 'Third', duration_min: 20, kcal_burned: 200 },
+      ],
+    };
+    await seedWith(page, seed);
+    await page.goto('/');
+    await page.evaluate(() => openWeightHistory());
+    // Another tab adds an earlier weigh-in (the list is kept in date order, so positions shift)
+    await page.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem('mt_weight_log'));
+      w.unshift({ date: '2026-11-27', weight: 79 });
+      localStorage.setItem('mt_weight_log', JSON.stringify(w));
+    });
+    await page.locator('#weight-history-list button[title="Delete"]').nth(1).click(); // shown as 81
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([79, 80, 82]);
+    await page.evaluate(() => closeModal('weight-history-modal'));
+
+    const ex = page.locator('#exercise-list .exercise-entry');
+    const otherTab = fn => page.evaluate(fn);
+    // Another tab deletes "First"; this tab still shows it: deleting it here does nothing
+    await otherTab(() => localStorage.setItem('mt_exercise_log', JSON.stringify(JSON.parse(localStorage.getItem('mt_exercise_log')).slice(1))));
+    await ex.filter({ hasText: 'First' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.name)).toEqual(['No id', 'Third']);
+    // Another tab logs an exercise at the front; deleting "No id" here still removes "No id"
+    await otherTab(() => localStorage.setItem('mt_exercise_log', JSON.stringify([{ id: 'new', date: '2026-12-01', name: 'New', duration_min: 1, kcal_burned: 5 }, ...JSON.parse(localStorage.getItem('mt_exercise_log'))])));
+    await ex.filter({ hasText: 'No id' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.name)).toEqual(['New', 'Third']);
+    // A weigh-in changed in the other tab is not deleted either
+    await page.evaluate(() => openWeightHistory());
+    await page.evaluate(() => {
+      const w = JSON.parse(localStorage.getItem('mt_weight_log'));
+      w[w.length - 1].weight = 83;
+      localStorage.setItem('mt_weight_log', JSON.stringify(w));
+    });
+    await page.locator('#weight-history-list button[title="Delete"]').first().click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([79, 80, 83]);
+  });
+
+  test('names with quotes, backslashes and markup work in every list button', async ({ page }) => {
+    const NAME = `Sainsbury's "best" \\ <b>beans</b> & '); window.__xss=1; ('`;
+    await seedWith(page, {
+      mt_logs: [{ date: '2026-12-01', notes: '', entries: [
+        { id: 'a', name: NAME, meal: 'Lunch', kcal: 300, protein: 20, carbs: 10, fat: 5, weight: 150 },
+        { id: 'b', name: 'Plain', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 },
+      ] }],
+      mt_custom_foods: [{ id: 'f1', name: NAME, kcal: 100, protein: 1, carbs: 1, fat: 1 }],
+      mt_recipes: [{ id: 'r1', name: NAME, totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: NAME, kcal: 10, protein: 1, carbs: 1, fat: 1, weight: 100 }] }],
+      mt_exercise_log: [{ id: NAME, date: '2026-12-01', name: NAME, duration_min: 10, kcal_burned: 100 }],
+      mt_weight_log: [{ date: '2026-11-30', weight: 80 }],
+      mt_display_prefs: ADMIN,
+    });
+    await page.goto('/');
+    await expect(page.locator('#view-today')).toContainText(NAME);
+    await page.locator('.log-entry').filter({ hasText: NAME }).locator('button[title="Edit"]').click();
+    await expect(page.locator('#edit-entry-name, #edit-name').first()).toHaveValue(NAME);
+    await page.evaluate(() => closeModal('edit-entry-modal'));
+    await page.locator('.log-entry').filter({ hasText: NAME }).locator('button[title="Delete"]').click();
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.id)).toEqual(['b']);
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: NAME }).locator('button').click();
+    expect(await stored(page, 'mt_exercise_log')).toEqual([]);
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: NAME }).click();
+    await expect(page.locator('#recipe-log-title')).toHaveText(NAME);
+    await openView(page, 'Settings');
+    await page.evaluate(() => renderSettings());
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: NAME }).locator('button').evaluate(b => b.click()); // the list is folded away
+    expect(await stored(page, 'mt_custom_foods')).toEqual([]);
+    await expectNothingInjected(page, 'list buttons');
+  });
+
+  test('sync settings always save, and only warn about public addresses', async ({ page }) => {
+    await seedWith(page, { mt_display_prefs: ADMIN });
+    await page.goto('/');
+    const save = (url, key) => page.evaluate(([url, key]) => {
+      document.getElementById('set-sync-url').value = url;
+      document.getElementById('set-sync-key').value = key;
+      saveSyncSettings();
+      return [document.getElementById('toast').textContent, localStorage.getItem('syncServerUrl')];
+    }, [url, key]);
+    for (const url of ['http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001', 'http://10.0.0.5:5001',
+      'http://172.20.1.2:5001', 'http://macbook.local:5001', 'http://nas:5001']) {
+      expect(await save(url, '')).toEqual(['Sync settings saved!', url]);
+    }
+    const [plain, s1] = await save('http://sync.example.com', 'k');
+    expect(s1).toBe('http://sync.example.com');
+    expect(plain).toContain('https');
+    const [nokey, s2] = await save('https://abc.trycloudflare.com', '');
+    expect(s2).toBe('https://abc.trycloudflare.com');
+    expect(nokey).toContain('API key');
+    expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
+  });
+});
+
+// ─── Storage full, tour clean-up, Clear All Data ─────────────────────────────
+
+test.describe('storage full, tour clean-up and Clear All Data', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  test('when storage is full, adding a food says so, keeps what was typed and claims nothing', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.fill('#manual-name', 'Full storage soup');
+    await page.fill('#manual-kcal', '80');
+    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.fill('#weight-input', '250');
+    await page.evaluate(() => {
+      window.realSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); };
+    });
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+
+    const notice = page.locator('#storage-full-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('storage is full');
+    await expect(notice).toContainText('Export a backup');
+    await expect(page.locator('#toast')).not.toContainText('Added');
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#weight-input')).toHaveValue('250');
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(0);
+
+    // Once there is room again, the same form saves.
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#toast')).toHaveText('Added Full storage soup');
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.weight])).toEqual([['Full storage soup', 250]]);
+  });
+
+  test('a reload mid-tour removes only the demo records, not an entry added during the tour', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    await page.evaluate(() => {
+      document.getElementById('qa-name').value = 'Real toast';
+      document.getElementById('qa-kcal').value = '150';
+      confirmQuickAdd();
+    });
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(s.mt_water_log).toBeUndefined();
+    expect(JSON.parse(s.mt_logs).flatMap(d => d.entries.map(e => e.name))).toEqual(['Real toast']);
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(1);
+    await expect(page.locator('#food-log-list')).toContainText('Real toast');
+  });
+
+  test('Clear All Data removes every app key and the saved keys, and starts afresh', async ({ page }) => {
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-11-30', 500)], mt_weight_log: [{ date: '2026-11-30', weight: 80 }],
+      mt_water_log: { '2026-11-30': 750 }, mt_exercise_log: [], mt_if_log: [], mt_daily_targets: {},
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret' }, mt_ai_daily_summary: {},
+      mt_display_prefs: { adminMode: true }, mt_corrupt_mt_recipes: 'damaged', mt_onboarding_offered: '1'
+    });
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('mt_test_more')) return;
+      sessionStorage.setItem('mt_test_more', '1');
+      localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9/never');
+      localStorage.setItem('syncApiKey', 'sync-secret');
+      localStorage.setItem('mt_theme', 'light');
+      localStorage.setItem('another_site_key', 'keep me');
+    });
+    await page.goto('/');
+    await openDataSection(page);
+    const messages = [];
+    const syncCalls = [];
+    page.on('dialog', d => { messages.push(d.message()); d.accept(); });
+    page.on('request', r => { if (r.url().includes('/sync/')) syncCalls.push(r.url()); });
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Clear All Data' }).click(),
+    ]);
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('AI API key');
+    expect(messages[0]).toContain('sync server address and key');
+    expect(messages[0]).toContain('Export JSON');
+
+    // A new user again: the targets wizard is offered, and only non-personal keys survive.
+    await expect(page.locator('#onboarding-backdrop')).toHaveClass(/\bopen\b/);
+    const left = await allStorage(page);
+    expect(left.another_site_key).toBe('keep me');
+    expect(left.mt_theme).toBe('light');
+    const appKeys = Object.keys(left).filter(k => k.startsWith('mt_') || k.startsWith('sync'));
+    // Today's default targets and the wizard flag are written afresh by start-up.
+    expect(appKeys.filter(k => !['mt_theme', 'mt_tour_complete', 'mt_daily_targets', 'mt_onboarding_offered'].includes(k))).toEqual([]);
+    await expect(page.locator('#kcal-val')).toHaveText('0');
+    expect(syncCalls).toEqual([]);
+  });
+
+  // Water logged before the tour is the user's own, and the tour adds 1,500 ml to today's.
+  async function tourWithRealWater(page) {
+    await seedWith(page, { mt_logs: [] });
+    await page.goto('/');
+    const water = await page.evaluate(() => {
+      const w = JSON.stringify({ '2026-11-30': 750, [todayKey()]: 500 });
+      localStorage.setItem('mt_water_log', w);
+      tourStart();
+      return w;
+    });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    return water;
+  }
+
+  test('a tab still running an older version puts the real water back, not deletes it', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    // What versions up to 2026-12-01.3 do when their tab is hidden or closed during a tour.
+    await page.evaluate(() => {
+      ['mt_logs', 'mt_weight_log', 'mt_water_log'].forEach(k => {
+        const backup = localStorage.getItem('mt_tour_backup_' + k);
+        if (backup) { localStorage.setItem(k, backup); localStorage.removeItem('mt_tour_backup_' + k); }
+        else localStorage.removeItem(k);
+      });
+      localStorage.removeItem('mt_tour_demo_active');
+    });
+    const s = await allStorage(page);
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+  });
+
+  test('a tour clean-up that could not be saved is retried later without taking the water off twice', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, k, v);
+      };
+      tourFinish();
+    });
+    expect(await page.evaluate(() => localStorage.getItem('mt_tour_demo_active'))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+  });
+
+  test('Restore pre-tour backup during the tour removes only the tour examples', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => restoreTourBackup());
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+  });
+});
+
+// ─── Nutrition maths: edits, re-logs, sodium, scans, recipes, targets ───────
+
+test.describe('nutrition maths', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
+  });
+  const OATS = { id: 'oats1', name: 'Oats', meal: 'Breakfast', weight: 250, kcal: 972.5, protein: 42.3, carbs: 165.8, fat: 17.3,
+    fibre: 26.5, sugar: 2.5, sodium: 0.025, per100kcal: 389, per100protein: 16.9, per100carbs: 66.3, per100fat: 6.9 };
+  const offProduct = product => route => route.fulfill({ status: 200, contentType: 'application/json',
+    headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ status: 1, product }) });
+
+  test('changing an entry\'s weight rescales its calories, macros and extras', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [OATS] }] });
+    await page.goto('/');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Oats' }).getByTitle('Edit').click();
+    await page.fill('#edit-weight', '500');
+    await expect(page.locator('#edit-kcal')).toHaveValue('1945');
+    await expect(page.locator('#edit-protein')).toHaveValue('84.5');
+    await page.fill('#edit-fat', '30'); // a figure typed after the weight is kept
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.weight, e.kcal, e.fat, e.fibre, e.sugar, e.sodium]).toEqual([500, 1945, 30, 53, 5, 0.05]);
+  });
+
+  test('re-logging from Frequent keeps fibre, sugar and sodium right', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-11-19', notes: '', entries: [OATS] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.locator('#frequent-foods .result-item').filter({ hasText: 'Oats' }).click();
+    await expect(page.locator('#weight-modal-macros')).toContainText('Fibre 10.6g · Sugar 1g · Na 10mg');
+    await expect(page.locator('#weight-input')).toHaveValue('250');
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs')).find(d => d.date === '2026-11-20').entries[0];
+    expect([e.kcal, e.fibre, e.sugar, e.sodium]).toEqual([972.5, 26.5, 2.5, 0.025]);
+  });
+
+  test('sodium typed in mg is shown as the same mg, and old mg records read right', async ({ page }) => {
+    // Logged by the old Manual form: 480 mg per 100 g typed, 30 g eaten, stored as 144 "grams"
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [
+      { id: 'old', name: 'Old crisps', meal: 'Lunch', weight: 30, kcal: 156, protein: 2, carbs: 15, fat: 10, sodium: 144 }] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.fill('#manual-name', 'Crisps');
+    await page.fill('#manual-kcal', '520');
+    await page.fill('#manual-sodium', '480');
+    await page.getByRole('button', { name: 'Log Only' }).click();
+    await expect(page.locator('#weight-modal-macros')).toContainText('Na 480mg');
+    await page.fill('#weight-input', '30');
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const entries = (await stored(page, 'mt_logs'))[0].entries;
+    expect(entries.map(e => e.sodium)).toEqual([144, 0.144]); // the old record is not rewritten
+    await page.evaluate(() => showMacroBreakdown('sodium', 'Sodium', 'mg'));
+    await expect(page.locator('#macro-breakdown-modal')).toContainText('Old crisps');
+    await expect(page.locator('#macro-breakdown-modal')).not.toContainText('144000');
+    expect(await page.locator('#macro-breakdown-modal').getByText('144mg', { exact: true }).count()).toBe(2);
+    // Quick Add stores grams too; a negative figure is refused
+    await page.evaluate(() => {
+      document.getElementById('qa-kcal').value = '-500';
+      confirmQuickAdd();
+    });
+    await expect(page.locator('#toast')).toHaveText('Numbers can\'t be negative');
+    await page.evaluate(() => {
+      document.getElementById('qa-kcal').value = '100';
+      document.getElementById('qa-sodium').value = '480';
+      confirmQuickAdd();
+    });
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.sodium)).toEqual([144, 0.144, 0.48]);
+    // A label scan: salt in g becomes sodium in mg
+    expect(await page.evaluate(() => [parseNutritionTable('Salt 1.2g').sodium, parseNutritionTable('Sodium 480mg').sodium,
+      parseNutritionTable('Sodium 0.4g').sodium])).toEqual([480, 480, 400]);
+  });
+
+  test('a second product with the same name keeps its own numbers and the first keeps its barcode', async ({ page }) => {
+    await seedWith(page, { mt_custom_foods: [
+      { id: 'y1', name: 'Greek Style Yogurt', kcal: 121, protein: 4.1, carbs: 4.8, fat: 9.4, defaultWeight: 150, barcode: '22222222' },
+      { id: 'b1', name: 'Baked Beans', kcal: 80, protein: 5, carbs: 13, fat: 0.5, defaultWeight: 200 }] });
+    await page.route('https://world.openfoodfacts.org/**', route => offProduct(route.request().url().includes('33333333')
+      ? { product_name: 'Greek Style Yogurt', nutriments: { 'energy-kcal_100g': 57, proteins_100g: 9.9 } }
+      : { product_name: 'Baked Beans', nutriments: { 'energy-kcal_100g': 78 } })(route));
+    await page.goto('/');
+    const yog = await page.evaluate(() => lookupBarcode('33333333'));
+    expect([yog.kcal, yog.protein, yog.defaultWeight, yog.barcode]).toEqual([57, 9.9, 100, '33333333']);
+    const beans = await page.evaluate(() => lookupBarcode('44444444'));
+    expect([beans.name, beans.kcal]).toEqual(['Baked Beans', 80]); // a hand-made food with no barcode is linked
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.barcode)).toEqual(['22222222', '44444444']);
+  });
+
+  test('a product with energy only in kJ has calories and a serving-sized portion', async ({ page }) => {
+    await seedWith(page, {});
+    await page.route('https://world.openfoodfacts.org/**', offProduct({ product_name: 'Soup', product_quantity: '400',
+      nutriments: { energy_100g: 180, 'energy-kj_100g': 180, proteins_100g: 0.9, carbohydrates_100g: '6.5', fat_100g: 1.5 } }));
+    await page.goto('/');
+    const food = await page.evaluate(() => lookupBarcode('55555555'));
+    expect([food.kcal, food.defaultWeight]).toEqual([43, 100]);
+    await page.evaluate(() => showWeightModal({ name: 'No energy', kcal: 0, protein: 3, carbs: 10, fat: 1 }));
+    await expect(page.locator('#weight-modal-warning')).toBeVisible();
+  });
+
+  test('edits keep hand-typed figures and old negatives; labels, servings and recipe delete read sensibly', async ({ page }) => {
+    // Oats whose calories were corrected by hand after logging (per 100 g says 972.5)
+    const OVERRIDDEN = { ...OATS, id: 'o2', kcal: 900 };
+    const NEG = { id: 'n1', name: 'Old negative', meal: 'Snacks', weight: null, kcal: -200, protein: 0, carbs: 0, fat: 0 };
+    await seedWith(page, { mt_logs: [{ date: '2026-11-20', notes: '', entries: [OVERRIDDEN, NEG] }], mt_recipes: [
+      { name: 'No id A', totalWeight: 500, servings: 1e9, totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] },
+      { name: 'No id B', totalWeight: 500, servings: 'lots', totalNutrition: { kcal: 500, protein: 1, carbs: 1, fat: 1 }, ingredients: [] }] });
+    await page.goto('/');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Oats' }).getByTitle('Edit').click();
+    await page.fill('#edit-weight', '500');
+    await expect(page.locator('#edit-kcal')).toHaveValue('1800'); // in proportion to the corrected figure
+    await expect(page.locator('#edit-protein')).toHaveValue('84.5');
+    await page.fill('#edit-weight', '250');
+    await expect(page.locator('#edit-kcal')).toHaveValue('900');
+    await expect(page.locator('#edit-protein')).toHaveValue('42.3');
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // An entry that already holds a negative can still be moved to another meal
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Old negative' }).getByTitle('Edit').click();
+    await page.locator('#edit-meal-pills').getByRole('button', { name: 'Lunch' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    const neg = (await stored(page, 'mt_logs'))[0].entries.find(e => e.id === 'n1');
+    expect([neg.meal, neg.kcal]).toEqual(['Lunch', -200]);
+    // Label figures: a bare whole number is US milligrams, a bare decimal UK grams; never "2" out of "20%"
+    expect(await page.evaluate(() => ['Sodium 35', 'Sodium 0.4', 'Sodium 1,200mg', 'Sodium 20%', 'Sodium 160mg 7%']
+      .map(t => parseNutritionTable(t).sodium))).toEqual([35, 400, 1200, null, 160]);
+    // Silly servings fall back to the whole-recipe buttons, and deleting removes one recipe only
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).click();
+    await expect(page.locator('#recipe-log-modal .portion-btn')).toHaveText(['Whole recipe', 'Half', 'Quarter']);
+    await page.locator('#recipe-log-modal .modal-close').click();
+    page.once('dialog', d => d.accept());
+    await page.locator('.recipe-card').filter({ hasText: 'No id A' }).getByRole('button', { name: 'Edit' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Delete recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['No id B']);
+  });
+
+  test('a recipe logs to the chosen meal with a servings-based portion, and can be deleted', async ({ page }) => {
+    const total = { kcal: 1200, protein: 80, carbs: 100, fat: 40, fibre: 20, sugar: 12, sodium: 2 };
+    await seedWith(page, { mt_recipes: [
+      { id: 'r1', name: 'Chilli', totalWeight: 800, servings: 4, totalNutrition: total, ingredients: [] },
+      { id: 'r2', name: 'Soup pot', totalWeight: 1000, totalNutrition: { kcal: 500, protein: 20, carbs: 60, fat: 10 }, ingredients: [] }] });
+    await page.goto('/');
+    await openView(page, 'Recipes');
+    await page.locator('.recipe-card').filter({ hasText: 'Soup pot' }).click();
+    await expect(page.locator('#recipe-log-modal .portion-btn')).toHaveText(['Whole recipe', 'Half', 'Quarter']);
+    await page.locator('#recipe-log-modal .modal-close').click();
+    await page.locator('.recipe-card').filter({ hasText: 'Chilli' }).click();
+    await expect(page.locator('#recipe-meal-pills .meal-pill.active')).toHaveText('Dinner');
+    await page.locator('#recipe-log-modal').getByRole('button', { name: '½ serving' }).click();
+    await expect(page.locator('#recipe-weight-input')).toHaveValue('100');
+    await page.locator('#recipe-meal-pills').getByRole('button', { name: 'Snacks' }).click();
+    await page.locator('#recipe-log-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.meal, e.weight, e.kcal, e.fibre, e.sugar, e.sodium]).toEqual(['Snacks', 100, 150, 2.5, 1.5, 0.25]);
+    page.once('dialog', d => d.accept());
+    await page.locator('.recipe-card').filter({ hasText: 'Chilli' }).getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('#recipe-clear-draft-btn')).toBeHidden();
+    await expect(page.locator('#recipe-servings')).toHaveValue('4');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Delete recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['Soup pot']);
+    expect((await stored(page, 'mt_logs'))[0].entries.map(x => x.name)).toEqual(['Chilli']);
+  });
+
+  test('the targets wizard keeps water and sugar settings and never saves a negative target', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => {
+      if (!sessionStorage.getItem('mt_test_wiz')) {
+        sessionStorage.setItem('mt_test_wiz', '1');
+        localStorage.setItem('mt_settings', JSON.stringify({ kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30, sugarLimit: 40, waterTarget: 3000 }));
+      }
+    });
+    await page.goto('/');
+    await openView(page, 'Settings');
+    await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+    await page.locator('#ob-sex-female').click();
+    await page.fill('#ob-weight', '45');
+    await page.fill('#ob-height', '150');
+    await page.fill('#ob-age', '60');
+    await page.locator('#ob-step-1').getByRole('button', { name: 'Next' }).click();
+    await page.locator('#ob-step-2').getByRole('button', { name: 'Next' }).click();
+    await page.locator('#ob-step-3 [data-adj="custom"]').click();
+    await page.fill('#ob-custom-adj-input', '-1500');
+    await expect(page.locator('#ob-preview')).toContainText('limited to 1000 kcal');
+    await expect(page.locator('#ob-preview')).toContainText('Target raised to');
+    await page.locator('#ob-step-3').getByRole('button', { name: 'Next' }).click();
+    await expect(page.locator('#ob-step-4 [data-diet].selected')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Set Targets' }).click();
+    const s = await stored(page, 'mt_settings');
+    expect([s.waterTarget, s.sugarLimit]).toEqual([3000, 40]);
+    expect(s.kcal).toBe(1112); // her own maintenance, as that is under 1200
+    for (const k of ['kcal', 'protein', 'carbs', 'fat']) expect(s[k]).toBeGreaterThan(0);
+    // In Settings, a blank field keeps its value and a negative one is refused
+    await page.fill('#set-protein', '');
+    await page.fill('#set-fat', '-5');
+    await page.getByRole('button', { name: 'Save Targets' }).click();
+    await expect(page.locator('#toast')).toHaveText('Targets must be more than 0');
+    expect((await stored(page, 'mt_settings')).fat).toBe(s.fat);
+    await page.fill('#set-fat', '50');
+    await page.getByRole('button', { name: 'Save Targets' }).click();
+    const s2 = await stored(page, 'mt_settings');
+    expect([s2.protein, s2.fat, s2.waterTarget]).toEqual([s.protein, 50, 3000]);
+  });
+});
+
+test.describe('food search and AI estimates', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
+  });
+  const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const json = (status, body) => ({ status, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
+  const offBody = name => ({ products: [{ product_name: name, nutriments: { 'energy-kcal_100g': 380, proteins_100g: 10, carbohydrates_100g: 60, fat_100g: 7 } }] });
+  const ADMIN_PREFS = { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} };
+
+  // Stubs for both food databases; returns the list of every outside request made.
+  async function stubFoodDatabases(page, { off, usda, delay } = {}) {
+    const seen = [];
+    await page.route(/openfoodfacts\.org/, async route => {
+      const q = new URL(route.request().url()).searchParams.get('search_terms');
+      seen.push('off:' + q);
+      if (delay && delay[q]) await new Promise(r => setTimeout(r, delay[q]));
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      await route.fulfill(off ? off(q) : json(200, offBody(q + ' result')));
+    });
+    await page.route(/api\.nal\.usda\.gov/, async route => {
+      seen.push('usda:' + new URL(route.request().url()).searchParams.get('query'));
+      await route.fulfill(usda || json(200, { foods: [] }));
+    });
+    return seen;
+  }
+  async function openSearch(page) {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+  }
+
+  test('typing sends only a few outside requests, and Enter sends none twice', async ({ page }) => {
+    const seen = await stubFoodDatabases(page);
+    await openSearch(page);
+    await page.locator('#search-input').pressSequentially('chickenbreas', { delay: 60 });
+    await expect(page.locator('#search-results')).toContainText('chickenbreas result', { timeout: 5000 });
+    await page.clock.runFor(2000);
+    expect(seen).toEqual(['off:chickenbreas']); // one request, one host, after the pause
+    // Enter: asks at once, cancels the pending timer, USDA joins, and nothing is sent twice
+    seen.length = 0;
+    await page.fill('#search-input', 'porridge oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('porridge oats result');
+    await page.clock.runFor(3000);
+    expect(seen.sort()).toEqual(['off:porridge oats', 'off:porridge oat', 'usda:porridge oats'].sort());
+    // The same search again is answered from memory
+    seen.length = 0;
+    await page.fill('#search-input', 'porridge oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('porridge oats result');
+    await page.clock.runFor(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test('saved foods filter instantly, before any outside request', async ({ page }) => {
+    const seen = await stubFoodDatabases(page);
+    await openSearch(page);
+    await page.locator('#search-input').pressSequentially('ch');
+    await expect(page.locator('#search-results .result-item').first()).toBeVisible();
+    expect(seen).toEqual([]);
+  });
+
+  test('a refused or failed food database says so instead of "No results"', async ({ page }) => {
+    await stubFoodDatabases(page, { off: () => json(503, {}), usda: json(429, { error: { code: 'OVER_RATE_LIMIT' } }) });
+    await openSearch(page);
+    await page.fill('#search-input', 'chicken');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('The food database is busy or offline');
+    await expect(page.locator('#search-results')).toContainText('Chicken'); // common foods kept
+    await expect(page.locator('#search-results')).not.toContainText('No results found');
+    // and a refused ingredient search says the same
+    await page.evaluate(() => addRecipeIngredient('search'));
+    await page.fill('#ing-search', 'chicken');
+    await page.press('#ing-search', 'Enter');
+    await expect(page.locator('#ing-search-results')).toContainText('busy or offline');
+  });
+
+  test('a slow older search does not replace a newer one, and clearing the box clears the list', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 2500 } });
+    await openSearch(page);
+    await page.fill('#search-input', 'zzfirst');
+    await page.press('#search-input', 'Enter');
+    await page.fill('#search-input', 'qqsecond');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('qqsecond result');
+    await page.waitForTimeout(3200); // the older reply has arrived by now
+    await expect(page.locator('#search-results')).toContainText('qqsecond result');
+    await expect(page.locator('#search-results')).not.toContainText('zzfirst result');
+    await page.fill('#search-input', '');
+    await expect(page.locator('#search-results')).toHaveText('');
+  });
+
+  test('the recipe ingredient search keeps the newest answer', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 2500 } });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.evaluate(() => addRecipeIngredient('search'));
+    const box = page.locator('#ing-search');
+    await box.fill('zzfirst');
+    await box.press('Enter');
+    await box.fill('qqsecond');
+    await box.press('Enter');
+    await expect(page.locator('#ing-search-results')).toContainText('qqsecond result');
+    await page.waitForTimeout(3200);
+    await expect(page.locator('#ing-search-results')).not.toContainText('zzfirst result');
+  });
+
+  test('a hung or unreachable database times out to the busy line, and a retry asks again', async ({ page }) => {
+    let mode = 'hang';
+    const seen = await stubFoodDatabases(page, { off: () => json(200, offBody('late oats')) });
+    await page.route(/openfoodfacts\.org/, async route => {
+      seen.push('off:' + new URL(route.request().url()).searchParams.get('search_terms'));
+      if (mode === 'hang') return; // never answers
+      if (mode === 'down') return route.abort('internetdisconnected');
+      return route.fulfill(json(200, offBody('late oats')));
+    });
+    await openSearch(page);
+    await page.fill('#search-input', 'oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('Searching online');
+    await page.clock.runFor(11000);
+    await expect(page.locator('#search-results')).toContainText('busy or offline');
+    await expect(page.locator('#search-results')).toContainText('Oats'); // common foods kept
+    mode = 'down';
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('busy or offline');
+    mode = 'ok';
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('late oats');
+    expect(seen.filter(s => s === 'off:oats').length).toBe(3); // the failures were not remembered
+  });
+
+  test('USDA failing alone keeps Open Food Facts results; a real empty answer says no results; under 3 letters asks nothing', async ({ page }) => {
+    let offEmpty = false;
+    const seen = await stubFoodDatabases(page, { off: q => json(200, offEmpty ? { products: [] } : offBody('Branded ' + q)), usda: json(429, {}) });
+    await openSearch(page);
+    await page.fill('#search-input', 'oats');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('Branded oats');
+    await expect(page.locator('#search-results')).toContainText('some online results may be missing');
+    await expect(page.locator('#search-results')).not.toContainText('busy or offline');
+    offEmpty = true;
+    await page.unroute(/api\.nal\.usda\.gov/);
+    await page.route(/api\.nal\.usda\.gov/, route => { seen.push('usda'); return route.fulfill(json(200, { foods: [] })); });
+    await page.fill('#search-input', 'qqzzxx');
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results')).toContainText('No results found');
+    seen.length = 0;
+    await page.fill('#search-input', 'qz');
+    await page.press('#search-input', 'Enter');
+    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.clock.runFor(2000);
+    await expect(page.locator('#search-results')).toContainText('at least 3 letters');
+    expect(seen).toEqual([]);
+  });
+
+  test('a short local-only search is not replaced by an older outside reply', async ({ page }) => {
+    await stubFoodDatabases(page, { delay: { zzfirst: 1500 } });
+    await openSearch(page);
+    await page.fill('#search-input', 'zzfirst');
+    await page.press('#search-input', 'Enter');
+    await page.fill('#search-input', 'zz');
+    await page.waitForTimeout(2200);
+    await expect(page.locator('#search-results')).not.toContainText('zzfirst result');
+  });
+
+  test('tapping a row of the filtered Frequent list logs that food', async ({ page }) => {
+    const e = (id, name, kcal) => ({ id, name, meal: 'Lunch', kcal, protein: 1, carbs: 1, fat: 1, weight: 100 });
+    await stubFoodDatabases(page);
+    await seedWith(page, { mt_logs: [{ date: '2026-11-19', notes: '', entries: [e('a', 'Apple', 52), e('b', 'Apple', 52), e('c', 'Oat milk', 46), e('d', `Bob's "oat" <b>bar</b> & co`, 400)] }] });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.locator('#search-input').pressSequentially('oat');
+    await expect(page.locator('#frequent-foods .result-item')).toHaveCount(2);
+    await expect(page.locator('#frequent-foods .result-item').nth(1)).toContainText(`Bob's "oat" <b>bar</b> & co`);
+    await page.locator('#frequent-foods .result-item').nth(1).click();
+    await expect(page.locator('#weight-modal-title')).toHaveText(`Bob's "oat" <b>bar</b> & co`);
+  });
+
+  // ── AI estimates ──
+  const MEAL ={ name: 'Chicken fried rice', estimated_weight_g: 400, kcal: 650, protein_g: 32, carbs_g: 70, fat_g: 24, fibre_g: 3, confidence: 'high', assumptions: 'one bowl' };
+  const PROVIDERS = {
+    claude: { url: /api\.anthropic\.com/, ok: () => json(200, { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: JSON.stringify(MEAL) }] }),
+      bad: () => json(429, { error: { type: 'rate_limit_error', message: 'Slow down please' } }), empty: () => json(200, { content: [{ type: 'text', text: '{"name":"x"}' }] }) },
+    gemini: { url: /generativelanguage\.googleapis\.com/, ok: () => json(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(MEAL) }] } }] }),
+      bad: () => json(404, { error: { message: 'model not found' } }), empty: () => json(200, { candidates: [{ content: { parts: [{ text: '{"meal":"x"}' }] } }] }) },
+    openai: { url: /api\.openai\.com/, ok: () => json(200, { choices: [{ message: { content: JSON.stringify(MEAL) } }] }),
+      bad: () => json(400, { error: { message: "'messages' must contain the word 'json'" } }), empty: () => json(200, { choices: [{ message: { content: '{}' } }] }) },
+  };
+  async function estimate(page, provider, kind) {
+    const p = PROVIDERS[provider];
+    const bodies = [];
+    await page.route(p.url, route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      bodies.push(route.request().postData());
+      return route.fulfill(p[kind]());
+    });
+    await seedWith(page, { mt_ai_settings: { enabled: true, provider, key: 'k' }, mt_display_prefs: ADMIN_PREFS });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('ai', document.getElementById('tab-ai-btn')));
+    await page.fill('#ai-describe-input', 'a bowl of chicken fried rice');
+    await page.click('#ai-estimate-btn');
+    return bodies;
+  }
+  for (const provider of Object.keys(PROVIDERS)) {
+    test(`AI estimate with ${provider}: good reply, error status, and a reply without calories`, async ({ page }) => {
+      const bodies = await estimate(page, provider, 'ok');
+      await expect(page.locator('#ai-res-kcal')).toHaveValue('650');
+      await expect(page.locator('#ai-res-protein')).toHaveValue('32');
+      expect(bodies[0]).toContain('protein_g'); // the format instruction reached the provider
+      expect(bodies[0]).toMatch(/json/i);
+      if (provider === 'claude') expect(JSON.parse(bodies[0]).model).toBe('claude-sonnet-5-5');
+    });
+    test(`AI estimate with ${provider}: failures are reported, never zeros`, async ({ page }) => {
+      await estimate(page, provider, 'bad');
+      await expect(page.locator('#toast')).toContainText(/AI error — (429|404|400) /);
+      await expect(page.locator('#ai-results')).toBeHidden();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.route(PROVIDERS[provider].url, route => route.request().method() === 'OPTIONS'
+        ? route.fulfill({ status: 204, headers: CORS }) : route.fulfill(PROVIDERS[provider].empty()));
+      await page.click('#ai-estimate-btn');
+      await expect(page.locator('#toast')).toContainText('no calorie figure');
+      await expect(page.locator('#ai-results')).toBeHidden();
+    });
+  }
+  test('the provider\'s own error message is shown with the status', async ({ page }) => {
+    await estimate(page, 'claude', 'bad');
+    await expect(page.locator('#toast')).toHaveText('AI error — 429 Slow down please');
+  });
+
+  test('no part of the API key is shown or logged when the provider quotes it', async ({ page }) => {
+    const logs = [];
+    page.on('console', m => logs.push(m.text()));
+    await page.route(/api\.openai\.com/, route => route.request().method() === 'OPTIONS'
+      ? route.fulfill({ status: 204, headers: CORS })
+      : route.fulfill(json(401, { error: { message: 'Incorrect API key provided: sk-proj-****WXYZ. See your keys.' } })));
+    await seedWith(page, { mt_ai_settings: { enabled: true, provider: 'openai', key: 'sk-proj-ABCDWXYZ' }, mt_display_prefs: ADMIN_PREFS });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('ai', document.getElementById('tab-ai-btn')));
+    await page.fill('#ai-describe-input', 'toast');
+    await page.click('#ai-estimate-btn');
+    await expect(page.locator('#toast')).toContainText('AI error — 401 Incorrect API key provided: [key]');
+    expect(await page.textContent('#toast')).not.toMatch(/sk-|WXYZ/);
+    expect(logs.join('\n')).not.toMatch(/sk-|WXYZ/);
+  });
+
+  test('Add to Log on an AI estimate adds one entry under the right meal and clears the card', async ({ page }) => {
+    await estimate(page, 'claude', 'ok');
+    await expect(page.locator('#ai-res-kcal')).toHaveValue('650');
+    await page.getByRole('button', { name: /Add to Log/ }).click();
+    await page.getByRole('button', { name: /Add to Log/ }).click({ timeout: 500, force: true }).catch(() => {});
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await expect(navButton(page, 'Today')).toHaveClass(/\bactive\b/);
+    await expect(page.locator('#toast')).toHaveText('Added to log!');
+    const day = (await stored(page, 'mt_logs')).find(d => d.date === '2026-11-20');
+    expect(day.entries.map(e => [e.name, e.meal, e.kcal])).toEqual([['Chicken fried rice', 'Dinner', 650]]);
+    await openView(page, 'Log Food');
+    await expect(page.locator('#ai-results')).toBeHidden();
+    await expect(page.locator('#ai-describe-input')).toHaveValue('');
+  });
+});
+
+// ─── Two tabs, Undo, Back button, camera, sync button, targets wizard ────────
+
+test.describe('two tabs, undo and the back button', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+  const food = name => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 }); // no ids, like old data
+  const names = async page => (await stored(page, 'mt_logs'))[0].entries.map(e => e.name);
+  const row = (page, name) => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+  const undo = page => page.locator('#toast .toast-action');
+
+  test('with two tabs open, Edit and Delete act only on the food shown, and lists redraw', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread'), food('Cheese')] }] });
+    await page.goto('/');
+    const other = await page.context().newPage();
+    await other.goto('/');
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(3);
+    // Something typed in this tab survives the redraw caused by the other tab
+    await page.locator('#weight-today-input').fill('7');
+    await row(other, 'Apple').getByTitle('Delete').click();
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(2);
+    await expect(page.locator('#weight-today-input')).toHaveValue('7');
+    await page.locator('#weight-today-input').fill('');
+    await other.close();
+
+    // A change this tab has not drawn yet (written without a storage event): positions shift
+    const write = fn => page.evaluate(fn);
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.unshift({ name: 'Toast', meal: 'Lunch', kcal: 50, protein: 1, carbs: 1, fat: 1 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await row(page, 'Cheese').getByTitle('Delete').click();
+    expect(await names(page)).toEqual(['Toast', 'Bread']);
+    // Edit saves nothing over a food that changed since the form opened
+    await row(page, 'Bread').getByTitle('Edit').click();
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await page.fill('#edit-name', 'Bread X');
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await expect(page.locator('#toast')).toContainText('out of date');
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.kcal])).toEqual([['Toast', 50], ['Bread', 999]]);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // Edit on a food that has gone does not open another one
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.shift(); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await row(page, 'Toast').getByTitle('Edit').click();
+    await expect(page.locator('#edit-entry-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#food-log-list')).not.toContainText('Toast');
+
+    // Recipes: Edit is refused when the recipe changed in another window
+    await write(() => localStorage.setItem('mt_recipes', JSON.stringify([
+      { name: 'Stew', totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ingredients: [{ name: 'Beef', weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 }] },
+      { name: 'Soup', totalWeight: 100, totalNutrition: { kcal: 50, protein: 1, carbs: 1, fat: 1 }, ingredients: [{ name: 'Leek', weight: 100, kcal: 50, protein: 1, carbs: 1, fat: 1 }] }])));
+    await openView(page, 'Recipes');
+    await write(() => localStorage.setItem('mt_recipes', JSON.stringify(JSON.parse(localStorage.getItem('mt_recipes')).slice(1))));
+    await page.locator('.recipe-card').filter({ hasText: 'Stew' }).getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('#recipe-edit-modal')).not.toHaveClass(/\bopen\b/);
+    await page.locator('.recipe-card').filter({ hasText: 'Soup' }).getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-name-input', 'Soup 2');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['Soup 2']);
+  });
+
+  test('a deleted food, weigh-in, exercise or saved food can be put back with Undo, once', async ({ page }) => {
+    await seedWith(page, {
+      mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread'), food('Cheese')] }],
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [{ id: 'one', date: '2026-12-01', name: 'Run', duration_min: 10, kcal_burned: 100 },
+        { id: 'two', date: '2026-12-01', name: 'Swim', duration_min: 10, kcal_burned: 50 }],
+      mt_custom_foods: [{ id: 'f1', name: 'Saved one', kcal: 1, protein: 1, carbs: 1, fat: 1 }, { id: 'f2', name: 'Saved two', kcal: 2, protein: 1, carbs: 1, fat: 1 }],
+    });
+    await page.goto('/');
+    // Food: back in the same place
+    await row(page, 'Bread').getByTitle('Delete').click();
+    await expect(page.locator('#toast')).toContainText('Deleted');
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Apple', 'Bread', 'Cheese']);
+    await expect(page.locator('#toast')).toContainText('Restored');
+    await expect(undo(page)).toHaveCount(0);
+    // The list changed meanwhile: added back to the same day
+    await row(page, 'Apple').getByTitle('Delete').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.push({ name: 'Toast', meal: 'Lunch', kcal: 5 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Bread', 'Cheese', 'Toast', 'Apple']);
+    // Already put back elsewhere: Undo adds no second copy
+    await row(page, 'Toast').getByTitle('Delete').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.push({ name: 'Toast', meal: 'Lunch', kcal: 5 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await undo(page).click();
+    expect((await names(page)).filter(n => n === 'Toast')).toHaveLength(1);
+
+    // Weigh-in
+    await page.evaluate(() => openWeightHistory());
+    await page.locator('#weight-history-list button[title="Delete"]').nth(1).click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 82]);
+    await undo(page).click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 81, 82]);
+    await expect(page.locator('#weight-history-list button[title="Delete"]')).toHaveCount(3);
+    await page.locator('#weight-history-modal .modal-close').click();
+
+    // Exercise
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: 'Run' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['two']);
+    await undo(page).click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['one', 'two']);
+    await expect(page.locator('#exercise-list')).toContainText('Run');
+
+    // Saved food, and an Undo that cannot be stored claims nothing
+    await openView(page, 'Settings');
+    await page.locator('#saved-foods-header').click();
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: 'Saved one' }).locator('button').click();
+    await undo(page).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.id)).toEqual(['f1', 'f2']);
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: 'Saved two' }).locator('button').click();
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'mt_custom_foods') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); };
+    });
+    await undo(page).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.id)).toEqual(['f1']);
+    await expect(page.locator('#storage-full-notice')).toBeVisible();
+    await expect(page.locator('#toast')).not.toContainText('Restored');
+  });
+
+  test('Back and Escape close the top sheet, and leave the app only when nothing is open', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/manifest.json');
+    await page.goto('/');
+    const isOpen = id => page.locator('#' + id);
+    // One sheet: Back closes it and stays in the app
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await expect(isOpen('date-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('date-modal')).not.toHaveClass(/\bopen\b/);
+    expect(page.url()).not.toContain('manifest');
+    // Escape closes it too, and takes its history entry with it
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('date-modal')).not.toHaveClass(/\bopen\b/);
+    // Macro History, and the Targets button no longer opens it underneath
+    await page.locator('#dashboard-card').click({ position: { x: 10, y: 10 } });
+    await expect(isOpen('view-history')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('view-history')).not.toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '✎ Targets' }).click();
+    await page.locator('#edit-targets-modal').getByRole('button', { name: /Save/ }).click();
+    await expect(isOpen('edit-targets-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('view-history')).not.toHaveClass(/\bopen\b/);
+    // Stacked: ingredient sheet over the recipe editor
+    await openView(page, 'Recipes');
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Manual' }).click();
+    await expect(isOpen('ingredient-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '+ Manual' }).click();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('recipe-edit-modal')).not.toHaveClass(/\bopen\b/);
+    // Escape in a date field is the date picker's, not the sheet's
+    await openView(page, 'Today');
+    await page.evaluate(() => localStorage.setItem('mt_logs', JSON.stringify([{ date: '2026-12-01', entries: [{ name: 'Apple', meal: 'Lunch', kcal: 1 }] }])));
+    await page.evaluate(() => renderToday());
+    await row(page, 'Apple').getByTitle('Edit').click();
+    await page.locator('#edit-date').focus();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('edit-entry-modal')).toHaveClass(/\bopen\b/);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // A reload with a sheet open leaves no entry that swallows the next Back
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await page.waitForTimeout(200);
+    // With nothing open, Back leaves the app as before
+    await page.goBack();
+    await expect(page).toHaveURL(/manifest\.json$/);
+  });
+
+  test('a sync result that arrives during an Undo waits for it instead of taking it away', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
+    });
+    await page.goto('/');
+    await row(page, 'Apple').getByTitle('Delete').click();
+    await expect(undo(page)).toHaveCount(1);
+    await page.evaluate(() => syncFoodLog());
+    await page.waitForTimeout(500); // the reply has arrived
+    await expect(undo(page)).toHaveCount(1);
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Apple', 'Bread']);
+    await expect(page.locator('#toast')).toHaveText('Synced to server', { timeout: 6000 });
+  });
+
+  test('the Sync button reports success only when the server kept the upload', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    let reply = { status: 200, body: '{"ok":true}' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: reply.status, contentType: 'application/json', headers: cors, body: reply.body });
+    });
+    await page.goto('/');
+    const sync = async () => { await page.evaluate(() => { document.getElementById('toast').textContent = ''; syncFoodLog(); }); };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Synced to server');
+    reply = { status: 409, body: JSON.stringify({ error: 'This server uses two-way sync. Update the app and sync again.' }) };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed: This server uses two-way sync. Update the app and sync again.');
+    reply = { status: 500, body: '<html>Internal Server Error</html>' };
+    await sync();
+    await expect(page.locator('#toast')).toContainText('Sync failed');
+    await expect(page.locator('#toast')).toContainText('500');
+  });
+});
+
+test.describe('targets wizard on a later day', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  test('a new user who comes back another day is offered it; an existing user is not', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await page.goto('/');
+    await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+    await page.clock.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    await page.reload();
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Skip Tutorial' }).click();
+    const wizard = page.locator('#onboarding-backdrop');
+    await expect(wizard).toHaveClass(/\bopen\b/);
+    // A reload before it is finished or closed does not lose it
+    await page.reload();
+    await expect(wizard).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+
+    // Someone who set a day's targets (no saved settings, nothing logged) is never shown it uninvited
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_daily_targets', JSON.stringify({ '2026-12-01': { kcal: 1800, protein: 120, carbs: 180, fat: 60, fibre: 30 } }));
+    });
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await page.waitForTimeout(100);
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+  });
+});
+
+// The fake camera needs its own browser (launch flags cannot be set per test).
+test.describe('camera', () => {
+  let browser, page, errors;
+  test.beforeEach(async ({ playwright, browserName, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT || browserName !== 'chromium', 'fake camera is Chromium only');
+    browser = await playwright.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL,
+      serviceWorkers: 'block', permissions: ['camera'], timezoneId: 'Europe/London' });
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    page = await context.newPage();
+    errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await seedWith(page, {});
+    await page.addInitScript(() => {
+      window.__detects = 0;
+      window.__streams = [];
+      // Stand-in for the platform detector (headless Chromium has none); __code is "in view"
+      window.BarcodeDetector = class { detect() { window.__detects++; return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []); } };
+      const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async c => {
+        if (window.__slowCamera) await new Promise(r => setTimeout(r, 400));
+        const s = await gum(c); window.__streams.push(s); return s;
+      };
+    });
+    await page.route('https://world.openfoodfacts.org/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ status: 1, product: { product_name: 'Test beans', nutriments: { 'energy-kcal_100g': 80 } } }) }));
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const live = page => page.evaluate(() => window.__streams.filter(s => s.getTracks().some(t => t.readyState === 'live')).length);
+  const setHidden = (page, hidden) => page.evaluate(h => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+  test('the camera is released on leaving Log Food, when hidden, and when started then left', async () => {
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    const btn = page.locator('[onclick="toggleScan()"]');
+    await expect(btn).toHaveText('Start Camera');
+    expect(await live(page)).toBe(0);
+    await btn.click();
+    await expect.poll(() => live(page)).toBe(1);
+    await expect(btn).toHaveText('Stop Camera');
+    // About 9 reads a second (it used to be about 120)
+    const d0 = await page.evaluate(() => window.__detects);
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => window.__detects) - d0).toBeLessThan(20);
+    await openView(page, 'Today');
+    expect(await live(page)).toBe(0);
+    const d1 = await page.evaluate(() => window.__detects);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__detects)).toBe(d1);
+
+    // Hidden: released; shown again on Log Food: started again
+    await openView(page, 'Log Food');
+    await btn.click();
+    await expect.poll(() => live(page)).toBe(1);
+    await setHidden(page, true);
+    expect(await live(page)).toBe(0);
+    await setHidden(page, false);
+    await expect.poll(() => live(page)).toBe(1);
+
+    // Camera permission still pending when the user moves on: released when it arrives
+    await btn.click();
+    expect(await live(page)).toBe(0);
+    await page.evaluate(() => { window.__slowCamera = true; });
+    await btn.click();
+    await openView(page, 'Today');
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.__streams.length)).toBe(4); // the late one arrived
+    expect(await live(page)).toBe(0);
+  });
+
+  test('a barcode not found after the user moved to another Log tab does not restart the camera', async () => {
+    await page.route('https://world.openfoodfacts.org/**', async route => {
+      await new Promise(r => setTimeout(r, 600));
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":0}' });
+    });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#scan-status')).toHaveText('Looking up barcode…');
+    await page.evaluate(() => { window.__code = null; });
+    await page.getByRole('button', { name: '🔍 Search' }).click();
+    await page.waitForTimeout(1200);
+    expect(await live(page)).toBe(0);
+    expect(await page.evaluate(() => scanActive)).toBe(false);
+  });
+
+  test('scanning keeps going after the weight sheet closes, and the recipe scanner always lets go', async () => {
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.evaluate(() => { window.__code = null; });
+    await page.locator('#weight-modal .modal-close').click();
+    await expect.poll(() => page.evaluate(() => scanActive)).toBe(true);
+    await expect.poll(() => live(page)).toBe(1);
+    await openView(page, 'Recipes');
+    expect(await live(page)).toBe(0);
+
+    // Recipe ingredient scanner: closed with the backdrop, with Back, and by a scanned item
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.locator('#ingredient-modal').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    expect(await live(page)).toBe(0);
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.goBack();
+    expect(await live(page)).toBe(0);
+    await expect(page.locator('#recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#ing-weight-final')).toBeVisible();
+    expect(await live(page)).toBe(0);
+  });
+});

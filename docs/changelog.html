@@ -224,13 +224,207 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-10-08.1 (Wearable sync note removed) ── -->
+    <!-- ── v2026-12-01.7 (Undo, Back button and camera) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
+        <span class="release-version">v2026-12-01.7</span>
+        <span class="release-date">2 December 2026</span>
+        <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Added</div>
+          <ul class="changes">
+            <li><strong>Undo after a delete</strong> — deleting a logged food, a weigh-in, an exercise or a saved food shows "Deleted" with an Undo button for about 5 seconds. Undo puts it back where it was, or back on the same day if the list has changed since, and never adds a second copy. A sync message that arrives meanwhile waits until the Undo has gone</li>
+            <li><strong>Back closes what is open</strong> — on Android the Back button closes the open sheet, calendar, Macro History, nutrient breakdown, targets wizard or tour (the top one first, if two are open) instead of leaving the app. Escape does the same on a computer. With nothing open, Back works as before</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>The camera switches off when you leave the scanner</strong> — leaving Log Food, closing the recipe ingredient scanner (any way), picking an item, or switching to another app now turns the camera off, even if it was still starting. It is also off while a scanned barcode is looked up, and does not come back on if you moved to another tab meanwhile. The scanner button now says "Start Camera" when the camera is off, and scanning uses less battery</li>
+            <li><strong>Two windows open at once</strong> — Edit and Delete on a food, a saved food or a recipe only ever change the one you tapped. If it was changed in the other window, nothing is changed and you are told the list was out of date. Lists now update when the other window changes something, without closing what you are typing in</li>
+            <li><strong>✎ Targets no longer opens Macro History underneath</strong></li>
+            <li><strong>Sync to Server tells the truth</strong> — it only says "Synced to server" when the server kept your data; otherwise it shows the server's own message or a plain failure</li>
+            <li><strong>Server values no longer overwrite your corrections</strong> — a fibre, sugar or salt value you set to 0 is no longer filled back in from the server, and a food you have edited since it was synced keeps its own values</li>
+            <li><strong>The targets wizard for new users who come back later</strong> — someone new who opened the app and came back on another day is now offered it, and it is offered again if a reload interrupted it. Anyone who has already set targets or logged anything is never shown it uninvited</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.6 (Search and AI estimates) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.6</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Food search no longer floods the free databases</strong> — saved foods, common foods and Frequent filter as you type; Open Food Facts is asked once, after a pause of about a second (at least 3 letters) or when you press Enter or Go, and USDA only on Enter or Go. Nothing is sent online for fewer than 3 letters. Pressing Enter no longer searches twice, and repeating a search reuses the earlier answer</li>
+            <li><strong>"Busy or offline" instead of "No results"</strong> — when a food database is refused, unreachable or takes longer than 10 seconds you now see a plain message and your saved and common foods, not "No results found". If only USDA fails, the Open Food Facts results stay with a note that some may be missing</li>
+            <li><strong>Older searches no longer overwrite newer ones</strong> — in Log Food and in the recipe ingredient search, and clearing the box clears the list</li>
+            <li><strong>Developer Mode: AI estimates</strong> — OpenAI and Gemini are now told the reply format, so they no longer return zeros. A failed request shows the provider's own message and status, a reply with no calories is reported instead of shown as zeros, and the default Claude model is now Claude Sonnet 5.5 (the previous default has been retired). A model you type in Settings still wins, and no part of your API key is shown in an error</li>
+            <li><strong>Developer Mode: Add to Log on an AI estimate</strong> — it now files the meal under the meal for the time of day, highlights Today, clears the estimate and can no longer be added twice</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.5 (Nutrition maths) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.5</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Added</div>
+          <ul class="changes">
+            <li><strong>Recipe servings, meals and delete</strong> — a recipe can now have a number of servings, and logging it offers 1, ½ or ¼ of a serving. Without servings the buttons say "Whole recipe", "Half" and "Quarter", so it is clear what you are logging. You choose the meal when you log a recipe (it starts on the meal for the time of day), and a recipe can be deleted from its Edit screen; anything already logged from it stays in your log</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Changing an entry's weight updates its numbers</strong> — when you edit a logged food and change the weight, the calories, protein, carbs and fat now update to match, and fibre, sugar and salt follow when you save. You can still type your own figures after changing the weight</li>
+            <li><strong>Frequent foods log the right fibre, sugar and salt</strong> — re-logging a favourite from the Frequent list no longer multiplies these a second time</li>
+            <li><strong>Sodium in milligrams</strong> — sodium typed into Manual or Quick Add is now shown as the same number of milligrams, instead of a thousand times more. A label scan now reads salt and sodium correctly. Older entries that were stored a thousand times too high are shown correctly where that is certain; small amounts typed in before this update stay as they were</li>
+            <li><strong>Scanning a product with the same name as a saved food</strong> — a different product (another brand, or the low-fat version) now keeps its own nutrition, and your saved food keeps its barcode. A food you typed in yourself (with no barcode) and then scan is linked to that barcode: it keeps your calories, protein, carbs and fat, and takes fibre, sugar and salt from Open Food Facts, as every scanned food does</li>
+            <li><strong>Products listed only in kJ now have calories</strong> — calories are worked out from kJ, or from protein, carbs and fat if there is no energy figure. You are warned when a product has no calories on record, and a scanned product starts at its serving size or 100 g, never the whole pack</li>
+            <li><strong>Recipes count fibre, sugar and salt</strong>, and editing a saved recipe no longer shows "Clear draft" or the last recipe's pan weights</li>
+            <li><strong>The targets wizard keeps your other settings</strong> — re-running it no longer resets your water target or sugar limit. It never sets a calorie target below 1200 kcal (or your maintenance, if that is lower), limits a custom change to 1000 kcal a day either way, and says when it has done so. Your diet choice now shows as selected on the last step</li>
+            <li><strong>No more accidental negatives</strong> — a negative number in Quick Add, Manual, Edit or a recipe ingredient is refused with a message (an older entry that already holds one can still be edited). A blank target in Settings keeps its previous value, a target of zero or less is refused, and a body weight outside 20 to 300 kg tells you it was not saved</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.4 (Full storage, tour clean-up, Clear All Data) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.4</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>When storage is full, nothing is claimed as saved</strong> — if your device has no more room for Macrolog's data, the app now says so and keeps what you typed on screen, instead of showing "Added" for an entry that was never kept. It suggests exporting a backup from Settings and removing things you no longer need. Nothing is ever deleted to make room</li>
+            <li><strong>Tour examples never stay behind</strong> — if the app was closed suddenly during the tour, or opened in a second window, the example foods, weigh-ins and water could stay in your history. They are now always removed, and anything you added yourself during the tour is kept</li>
+            <li><strong>Clear All Data clears everything</strong> — it now deletes your weight, water, exercise and fasting history, targets, settings, AI summaries, your saved AI key and your sync server address and key, as well as your food log, recipes and saved foods. It explains exactly what will go, suggests exporting a backup first and asks twice. Your colour theme is kept</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.3 (Saved values shown as plain text) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.3</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Saved and synced values are plain text</strong> — numbers, dates and meal names that come from a backup file or a sync server are now always shown as text, so a doctored file can no longer run anything inside the app. Normal data looks exactly the same</li>
+            <li><strong>Deleting a weight or exercise entry</strong> — removes the one you tapped, even if two have the same date. If the app is also open in another tab or window and the entry was changed or removed there, nothing is deleted</li>
+            <li><strong>Only product barcodes are looked up</strong> — scanning a QR code or a text label now says "not a product barcode" instead of searching for it. The scanner reads EAN, UPC and ITF-14 barcodes</li>
+            <li><strong>Unexpected AI replies</strong> — a saved AI summary in the wrong shape is tidied up and no longer stops Today from loading</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Gemini key kept out of the address</strong> — Developer Mode: the Gemini API key is sent in a request header instead of the web address</li>
+            <li><strong>Clearer sync settings</strong> — the sync key field now says a key is required unless the server is local-only, and saving settings warns gently if a public address is not https or has no key (addresses on your own computer or home network get no warning). Settings are always saved. The key field is no longer offered to password managers</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.2 (Safer backups) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.2</span>
+        <span class="release-date">1 December 2026</span>
+        
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Import JSON checks the file first</strong> — picking the wrong file, or a damaged one, now gives a clear message and changes nothing. Before, it said "Import successful" and could leave the app blank</li>
+            <li><strong>See what you are importing</strong> — before anything is replaced, Import lists what the backup holds (for example days of food logs, recipes and saved foods). If the import cannot finish, everything is put back as it was</li>
+            <li><strong>Developer Mode stays on</strong> — importing a backup no longer switches Developer Mode off on this device</li>
+            <li><strong>Damaged saved data</strong> — if some saved data cannot be read, the app still opens, tells you, and offers to export a backup. The unreadable original is kept on the device, never deleted</li>
+            <li><strong>Sync server targets are for today only</strong> — for Developer Mode users with a sync server, the server's targets now apply to the current day and no longer replace the targets in Settings for every later day. Numbers from the server are checked before they are saved</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Fuller backups</strong> — Export JSON now also saves your theme, scanned products, an unsaved recipe draft and AI summaries, plus the date and app version. API keys and sync settings are still left out, and older backups still import</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.1 (Logging to the right day) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.1</span>
+        <span class="release-date">1 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Your own calendar day</strong> — food, water, weight and targets now go on your local day. Before, anything logged between midnight and 1am in summer (or for hours a day outside the UK) went on the wrong day. Entries already saved stay where they are</li>
+            <li><strong>Open past midnight</strong> — if the app is left open overnight, it now moves to the new day by itself, so breakfast no longer lands on yesterday. If you were looking at another date, it stays there</li>
+            <li><strong>Water and exercise follow the day you are viewing</strong> — looking back at an earlier day shows that day's water, exercise and net calories, and anything you add there goes on that day</li>
+            <li><strong>Overnight fasts</strong> — a fast started in the evening can now be ended the next morning and counts as completed. A fast in progress shows as … in the 7-day history instead of ✗</li>
+            <li><strong>7-day average and Trends</strong> — the 7-day average includes today all year round, and Trends no longer misses today after the spring clock change or skips the day the clocks go back</li>
+            <li><strong>Streak</strong> — your logging streak no longer disappears each morning before you have logged anything; it only ends once a whole day is missed</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.0 (Smoother updates) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.0</span>
+        <span class="release-date">1 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Updates no longer freeze the app</strong> — when an update arrived while the app was open, it reloaded itself twice at once. The two reloads could cut each other off, and the app could freeze on the screen it was showing until it was closed and opened again, or open slowly the next time. Now an update reloads the app once, and the app opens straight away afterwards. Your saved food, weights and settings were never touched</li>
+            <li><strong>No reload on your first visit</strong> — the first time you open Macrolog it no longer reloads itself a moment after opening while it gets ready to work offline</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-10-08.1 (Wearable sync note removed) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
         <span class="release-version">v2026-10-08.1</span>
         <span class="release-date">8 October 2026</span>
-        <span class="release-badge">Latest</span>
       </div>
       <div class="release-body">
         <div class="change-group">
