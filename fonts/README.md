@@ -14,6 +14,10 @@ Files are the Latin subset (`*-latin-<weight>-normal.woff2`) taken unchanged fro
 previously requested from Google Fonts. Characters outside the Latin subset fall back
 to the system font.
 
+The service worker keeps these files in their own cache (`FONT_CACHE` in `sw.js`), cache-first and
+without expiry. If a file here is ever replaced under the same name, bump `FONT_CACHE` (for example
+`macro-tracker-fonts-2`) so the old copy is dropped; otherwise users keep the old file.
+
 | Package | Version | File | SHA-384 |
 |---|---|---|---|
 | @fontsource/archivo | 5.3.0 | archivo-latin-400-normal.woff2 | 3f757ae257b49a89b583894e74c30cd967687c8fd50edc9f39e0aeee5eae6ab9f0f6c5f60578558167f5c5b0f8b8763e |
