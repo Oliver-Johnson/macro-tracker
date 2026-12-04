@@ -458,7 +458,7 @@ test.describe('updates', () => {
       c.postMessage({ type: 'version' });
       setTimeout(() => res('no answer'), 1000);
     });
-    return { waiting: !!r.waiting, worker: answer, caches: await caches.keys() };
+    return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
   });
 
   test('a first visit installs the app for offline use without reloading', async () => {
