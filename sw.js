@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-03.3';
-const APP_VERSION = '2026-12-03.3';
+const CACHE_NAME = 'macro-tracker-2026-12-04.2';
+const APP_VERSION = '2026-12-04.2';
 // Paths are relative to this file, so the app also works from a sub-folder (BASE is "/" on
 // macroslog.co.uk and the beta site, "/<folder>/" elsewhere).
 const BASE = new URL('./', self.location.href).pathname;
@@ -22,13 +22,35 @@ const KEEP_CACHES = [CACHE_NAME, ...LIBRARIES.map(l => LIB_CACHE_PREFIX + l)];
 // How long opening the app waits for the network before using the stored copy
 const APP_OPEN_WAIT_MS = 2500;
 
+// Versions before December 2026 reload their pages when a new worker installs, and again when
+// it takes over. Taking over at once from one of them makes those two reloads cut each other off,
+// which can freeze the open app. So this worker waits while one of them is in charge, and takes
+// over when the app's page asks (the page that reload brings up is this version's, which never
+// reloads by itself). A version from December 2026 on leaves this entry in its app cache.
+const MARKER = new URL('./__update-on-request', self.location.href).href;
+
+// True when no page of a version from before December 2026 can be open. Every other app cache
+// must have the entry: a worker of this version can be left waiting behind an older one, and its
+// cache alone does not make it safe. Library caches (kept across versions) never have it and are
+// not counted.
+function safeToTakeOverNow() {
+  if (!self.registration.active) return Promise.resolve(true); // first install: nothing to replace
+  return caches.keys().then(keys => Promise.all(keys
+    .filter(k => k !== CACHE_NAME && k.startsWith('macro-tracker-') && !k.startsWith(LIB_CACHE_PREFIX))
+    .map(k => caches.open(k).then(c => c.match(MARKER)))))
+    .then(hits => hits.length > 0 && hits.every(Boolean));
+}
+
 self.addEventListener('install', e => {
   e.waitUntil(
     // "reload": never store a stale copy from the browser's own cache as the new version
     caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' })))
+      .then(() => cache.put(MARKER, new Response(APP_VERSION)))
       .then(() => Promise.all(ICONS.map(u => cache.add(new Request(u, { cache: 'reload' })).catch(() => {})))))
+      // activate immediately; open pages offer "Tap to update" instead of reloading
+      .then(() => safeToTakeOverNow().catch(() => true))
+      .then(now => { if (now) return self.skipWaiting(); })
   );
-  self.skipWaiting(); // activate immediately; open pages offer "Tap to update" instead of reloading
 });
 
 self.addEventListener('activate', e => {
@@ -73,6 +95,8 @@ function appPage(e, url) {
 
 self.addEventListener('message', e => {
   const d = e.data || {};
+  // A page of this version or later asks a waiting worker to take over (see MARKER)
+  if (d.type === 'take-over') self.skipWaiting();
   // A page asks which version is in charge, to offer "Tap to update" when it is older
   if (d.type === 'version' && e.source) e.source.postMessage({ type: 'version', version: APP_VERSION });
   // A page asks for a library to be kept for offline use (only files in vendor/)
