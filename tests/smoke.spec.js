@@ -638,6 +638,48 @@ test.describe('visual styles', () => {
     }
   });
 
+  test('AI summary headings drawn in the accent colour stay readable in Editorial and Gradient dark', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of ['editorial', 'gradient', 'current']) {
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await seedStyle(p, style, 'dark');
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        // The app's own summary formatters, so the real "Improvements" and "Patterns" headings are measured
+        const m = await p.evaluate(() => {
+          const rgba = s => s.match(/[\d.]+/g).map(Number);
+          const card = document.createElement('div'); card.className = 'card';
+          card.innerHTML = formatAIDailySummary({ headline: 'h', improvements: ['x'] }) + formatAIWeeklySummary({ headline: 'h', patterns: ['x'] });
+          document.body.appendChild(card);
+          const headings = [...card.querySelectorAll('div')].filter(e => /^(↑ Improvements|Patterns)$/.test(e.textContent));
+          const probe = document.createElement('div'); probe.style.background = 'var(--accent)'; document.body.appendChild(probe);
+          const out = {
+            n: headings.length,
+            colours: headings.map(e => rgba(getComputedStyle(e).color).slice(0, 3)),
+            accent: rgba(getComputedStyle(probe).backgroundColor).slice(0, 3),
+            card: rgba(getComputedStyle(card).backgroundColor),
+            // Gradient's card is translucent: every colour stop of the gradient behind it is a possible backdrop
+            stops: (getComputedStyle(document.getElementById('app')).backgroundImage.match(/rgb\([^)]*\)/g) || []).map(s => rgba(s).slice(0, 3)),
+          };
+          probe.remove(); card.remove();
+          return out;
+        });
+        expect(m.n, 'summary headings found').toBe(2);
+        if (style === 'current') {
+          for (const c of m.colours) expect(c, 'Current keeps the plain accent colour').toEqual(m.accent);
+        } else {
+          const a = m.card[3] === undefined ? 1 : m.card[3];
+          const backdrops = a === 1 ? [m.card.slice(0, 3)] : m.stops.map(s => s.map((v, i) => v * (1 - a) + m.card[i] * a));
+          expect(backdrops.length).toBeGreaterThan(0);
+          for (const c of m.colours) for (const bg of backdrops) expect(contrast(c, bg), 'heading on card').toBeGreaterThanOrEqual(4.5);
+        }
+        await p.close();
+      });
+    }
+  });
+
   test('Bold style tiles fit a 320px phone with three-digit gram values', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-narrow-320', 'only the narrowest phone');
     await seedStyle(page, 'bold');

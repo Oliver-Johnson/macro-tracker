@@ -605,6 +605,9 @@
 
   /* GRADIENT ─── */
   html.style-gradient { --accent:#7956ff; --accent2:#5bd0c0; --kcal:#bdacff; --muted:#b5b5ce; --fat:#fba264; }
+  /* The darker dark-mode accent is for button fills; accent-coloured text keeps the lighter tint */
+  html.style-gradient.theme-dark { --accent-text:#bdacff; }
+  @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto { --accent-text:#bdacff; } }
   html.style-gradient.theme-light { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; }
   @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; } }
   html.style-gradient .water-btn, html.style-editorial .water-btn { color: var(--kcal); }
@@ -798,6 +801,8 @@
 
   /* EDITORIAL ─── */
   html.style-editorial { --accent:#1c6ef5; --accent2:#60a5fa; --bg:#0c0d0f; --bg2:#141618; --bg3:#1c1e22; --border:#2a2d33; --text:#f0f2f5; --muted:#808695; --kcal:#3b82f6; }
+  html.style-editorial.theme-dark { --accent-text:#3b82f6; }
+  @media (prefers-color-scheme: dark) { html.style-editorial.theme-auto { --accent-text:#3b82f6; } }
   html.style-editorial .card, html.style-editorial .water-card, html.style-editorial .exercise-card { border-radius:4px; }
   html.style-editorial nav { border-radius:0; }
   html.style-editorial.theme-light { --accent:#1d4ed8; --accent2:#0765da; --bg:#f8f9fa; --bg2:#ffffff; --bg3:#e9ecef; --border:#dee2e6; --text:#111827; --muted:#646a77; --kcal:#1d4ed8; }
@@ -4603,7 +4608,7 @@ function formatAIDailySummary(r) {
     html += r.wins.map(w => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(w)}</div>`).join('');
   }
   if (r.improvements && r.improvements.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--accent);margin:8px 0 4px;">↑ Improvements</div>`;
+    html += `<div style="font-size:12px;font-weight:600;color:var(--accent-text, var(--accent));margin:8px 0 4px;">↑ Improvements</div>`;
     html += r.improvements.map(i => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(i)}</div>`).join('');
   }
   if (r.focus_tomorrow) {
@@ -4673,7 +4678,7 @@ async function generateWeeklySummary() {
 function formatAIWeeklySummary(r) {
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.patterns && r.patterns.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px;">Patterns</div>`;
+    html += `<div style="font-size:12px;font-weight:600;color:var(--accent-text, var(--accent));margin-bottom:4px;">Patterns</div>`;
     html += r.patterns.map(p => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(p)}</div>`).join('');
   }
   if (r.recommendations && r.recommendations.length) {
