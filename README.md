@@ -14,7 +14,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 |---|---|
 | Barcode scanning | Camera scan, Open Food Facts lookup, log by weight |
 | Food search | Open Food Facts and USDA FoodData Central |
-| Nutrition label scanning | Photograph a label and the values are read with on-device OCR |
+| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the OCR library is downloaded from a public CDN when you scan; the photo is not uploaded) |
 | Custom foods and quick add | Save your own foods, or log raw macros |
 | Recipes | Build from ingredients, log by weight or portion |
 | Today dashboard | Calories ring, protein, carbs, fat and fibre against your targets, plus a sugar limit |
@@ -31,7 +31,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 Turn on **Developer Mode** at the bottom of **Settings** to show:
 
 - **Sync server:** a small self-hosted Flask server (`sync-server/`) that keeps a copy of your log. See [the developer docs](https://macroslog.co.uk/docs/developer.html).
-- **AI features:** describe a meal in words to log it, plus daily and weekly summaries, using your own Claude, Gemini or OpenAI key. The key stays on your device and requests go straight to the provider.
+- **AI features:** describe a meal in words to log it, plus daily and weekly summaries, using your own Claude, Gemini or OpenAI key. The key is stored in your browser on your device, and requests go straight to the provider.
 
 ---
 

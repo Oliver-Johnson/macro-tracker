@@ -1428,7 +1428,7 @@
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-03.3</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.1</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
@@ -6035,6 +6035,19 @@ function showUpdateNotice() {
 if ('serviceWorker' in navigator) {
   let swLastCheck = Date.now();
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
+    // A new worker that replaces a version from before December 2026 waits until a page of this
+    // version asks it to take over (see sw.js). This page never reloads by itself, so it asks,
+    // after a moment that lets open pages of the older version finish their own reload first.
+    const askToTakeOver = w => {
+      if (!w) return;
+      const ask = () => {
+        if (w.state === 'installed') setTimeout(() => { if (w.state === 'installed') w.postMessage({ type: 'take-over' }); }, 3000);
+      };
+      ask();
+      w.addEventListener('statechange', ask);
+    };
+    askToTakeOver(registration.waiting || registration.installing);
+    registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
     // An app left open for a long time looks for a new version when it comes back to the front
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || Date.now() - swLastCheck < 30 * 60 * 1000) return;
