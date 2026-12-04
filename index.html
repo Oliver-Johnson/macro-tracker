@@ -4007,6 +4007,7 @@ function renderRecipeIngredients() {
 }
 
 function removeIngredient(i) {
+  if (isRepeatClick()) return;
   editingRecipeIngredients.splice(i, 1);
   renderRecipeIngredients();
   saveRecipeDraft();
@@ -5539,8 +5540,8 @@ let toastTimer;
 function toast(msg, action) {
   const el = document.getElementById('toast');
   el.textContent = msg;
-  if (!action) pendingUndo = null;
-  else {
+  pendingUndo = null; // a new message takes the Undo on screen away; deleteWithUndo sets it again
+  if (action) {
     const b = document.createElement('button');
     b.className = 'toast-action';
     b.textContent = action.label;
@@ -5566,35 +5567,49 @@ function toastLater(msg) {
 }
 
 // ─── Undo after a delete ───
-// One undo at a time. It puts back exactly the record that was removed: at the same place if
-// the list is still as the delete left it, otherwise added to the same day or list. It never
-// brings a record back twice: if the list already holds as many copies as before the delete
-// (another tab, a sync or an earlier Undo put it back), nothing is added.
-var pendingUndo = null;
+// One Undo at a time, covering every delete made while its toast is showing. It puts back
+// exactly the records that were removed, newest first: each at the same place if its list is
+// still as the delete left it, otherwise added to the same day or list. It never brings a
+// record back twice: if the list already holds as many copies as before the delete (another
+// tab, a sync or an earlier Undo put it back), nothing is added.
+var pendingUndo = null; // the deletes the Undo on screen covers, oldest first
 function countSame(list, json) { return list.reduce((n, e) => n + (JSON.stringify(e) === json ? 1 : 0), 0); }
+// The second click of a double-click (or of a bouncing mouse button) lands on whichever row
+// slid under the pointer after the first one removed its row: it must not delete that too.
+function isRepeatClick() { const e = window.event; return !!(e && e.type === 'click' && e.detail > 1); }
 // o: { read() -> list, write(list) -> saved?, redraw(), add(list, record) -> false to refuse (optional) }
 function deleteWithUndo(list, idx, o) {
+  if (isRepeatClick()) return false;
   const json = JSON.stringify(list[idx]);
   const countBefore = countSame(list, json);
   list.splice(idx, 1);
   if (!o.write(list)) return false;
   const u = { ...o, idx, json, countBefore, after: JSON.stringify(list) };
-  toast('Deleted', { label: 'Undo', run: () => undoDelete(u) });
-  pendingUndo = u;
+  const batch = (pendingUndo || []).concat([u]);
+  toast(batch.length > 1 ? 'Deleted ' + batch.length : 'Deleted', { label: 'Undo', run: () => undoDelete(batch) });
+  pendingUndo = batch;
   return true;
 }
-function undoDelete(u) {
-  if (pendingUndo !== u) return; // already used, or replaced by a newer delete
-  pendingUndo = null;
+// Puts one record back; says how it went: 'done', 'already', 'refused' or 'failed'
+function restoreDeleted(u) {
   const list = u.read();
-  if (countSame(list, u.json) >= u.countBefore) { u.redraw(); toast('Already restored'); return; }
+  if (countSame(list, u.json) >= u.countBefore) return 'already';
   const record = JSON.parse(u.json);
   if (JSON.stringify(list) === u.after) list.splice(u.idx, 0, record);
-  else if (u.add) { if (u.add(list, record) === false) { u.redraw(); return; } }
+  else if (u.add) { if (u.add(list, record) === false) return 'refused'; }
   else list.push(record);
-  if (!u.write(list)) { u.redraw(); return; } // storage full: the notice says so; nothing is claimed
-  u.redraw();
-  toast('Restored');
+  return u.write(list) ? 'done' : 'failed'; // storage full: the notice says so; nothing is claimed
+}
+function undoDelete(batch) {
+  if (pendingUndo !== batch) return; // already used, or replaced by a newer message
+  pendingUndo = null;
+  const results = batch.slice().reverse().map(restoreDeleted);
+  const redraws = [];
+  batch.forEach(u => { if (redraws.indexOf(u.redraw) < 0) redraws.push(u.redraw); });
+  redraws.forEach(r => r());
+  if (results.indexOf('refused') >= 0 || results.indexOf('failed') >= 0) return;
+  if (results.indexOf('done') < 0) toast('Already restored');
+  else toast('Restored');
 }
 
 // ═══════════════════════════════════════════════════
