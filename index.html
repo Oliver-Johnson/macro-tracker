@@ -5467,6 +5467,19 @@ function showUpdateNotice() {
 if ('serviceWorker' in navigator) {
   let swLastCheck = Date.now();
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
+    // A new worker that replaces a version from before December 2026 waits until a page of this
+    // version asks it to take over (see sw.js). This page never reloads by itself, so it asks,
+    // after a moment that lets open pages of the older version finish their own reload first.
+    const askToTakeOver = w => {
+      if (!w) return;
+      const ask = () => {
+        if (w.state === 'installed') setTimeout(() => { if (w.state === 'installed') w.postMessage({ type: 'take-over' }); }, 3000);
+      };
+      ask();
+      w.addEventListener('statechange', ask);
+    };
+    askToTakeOver(registration.waiting || registration.installing);
+    registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
     // An app left open for a long time looks for a new version when it comes back to the front
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || Date.now() - swLastCheck < 30 * 60 * 1000) return;
