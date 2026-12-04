@@ -3236,32 +3236,41 @@ async function decodeBarcodeFromImage(file) {
   const w = img.naturalWidth, h = img.naturalHeight, longSide = Math.max(w, h);
   const tried = new Set(), seen = {}, started = Date.now();
   let other = null; // first accepted read that is not a product barcode, used only if none turns up
-  for (const [angle, size, tryHarder] of IMAGE_SCAN_PASSES) {
-    const scale = Math.min(1, size / longSide);
-    const key = `${angle}/${scale}/${tryHarder}`;
-    if (tried.has(key) || Date.now() - started > 10000) continue; // small images repeat sizes
-    tried.add(key);
-    const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
-    const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
-    canvas.width = Math.round(sw * cos + sh * sin);
-    canvas.height = Math.round(sw * sin + sh * cos);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    try {
-      const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
-      const text = readers[+tryHarder].decodeWithState(bitmap).getText();
-      // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
-      if (tryHarder) seen[text] = (seen[text] || 0) + 1;
-      if (!tryHarder || seen[text] >= 2) {
-        if (isValidGtin(text)) return text;
-        if (other === null) other = text; // keep looking for the product barcode
-      }
-    } catch(e) {} // nothing found at this size/angle
-    await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+  // The work runs on the page itself, so keep it short: phones and tablets skip the two heaviest passes,
+  // and reading stops after about 4 s unless a read is waiting for its confirming pass (10 s at most)
+  const passes = matchMedia('(pointer: coarse)').matches ? IMAGE_SCAN_PASSES.filter(([, size, tryHarder]) => !(tryHarder && size >= 2400)) : IMAGE_SCAN_PASSES;
+  try {
+    for (const [angle, size, tryHarder] of passes) {
+      const elapsed = Date.now() - started;
+      if (elapsed > 10000 || (elapsed > 4000 && !Object.values(seen).includes(1))) break;
+      const scale = Math.min(1, size / longSide);
+      const key = `${angle}/${scale}/${tryHarder}`;
+      if (tried.has(key)) continue; // small images repeat sizes
+      tried.add(key);
+      const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
+      const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+      canvas.width = Math.round(sw * cos + sh * sin);
+      canvas.height = Math.round(sw * sin + sh * cos);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      try {
+        const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
+        const text = readers[+tryHarder].decodeWithState(bitmap).getText();
+        // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
+        if (tryHarder) seen[text] = (seen[text] || 0) + 1;
+        if (!tryHarder || seen[text] >= 2) {
+          if (isValidGtin(text)) return text;
+          if (other === null) other = text; // keep looking for the product barcode
+        }
+      } catch(e) {} // nothing found at this size/angle
+      await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+    }
+  } finally {
+    canvas.width = canvas.height = 0; // hand the canvas memory back now (iOS Safari otherwise keeps it)
   }
   const reads = Object.keys(seen), gtins = reads.filter(isValidGtin);
   if (gtins.length === 1) return gtins[0];
@@ -3295,7 +3304,10 @@ async function scanBarcodeImage(file, resume = scanActive) {
   const statusEl = document.getElementById('scan-status');
   const onScanTab = document.getElementById('log-scan').style.display !== 'none';
   const food = await lookupBarcodeImage(file, msg => onScanTab ? (statusEl.textContent = msg) : toast(msg));
-  if (food) showWeightModal(food, resume);
+  if (food) {
+    showWeightModal(food, resume);
+    if (onScanTab) statusEl.textContent = ''; // don't leave "Found …, looking it up…" behind
+  }
 }
 
 async function pickIngredientBarcodeImage() {

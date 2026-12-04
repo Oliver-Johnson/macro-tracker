@@ -753,6 +753,55 @@ test.describe('returning user', () => {
     await expect(results).toContainText('No results found'); // the normal results still follow
   });
 
+  // Reading a photo runs on the page itself, so a photo with no readable code must not hold the phone for long
+  test('reading a barcode photo is capped in time and work, and tidies up after itself', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'touch-device limits, checked on one phone');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState, realNow = Date.now;
+      const canvases = [], realCreate = document.createElement.bind(document);
+      document.createElement = (tag, ...a) => { const el = realCreate(tag, ...a); if (/^canvas$/i.test(tag)) canvases.push(el); return el; };
+      const run = async (msPerPass, answer) => {
+        let calls = 0, fake = 0;
+        const base = realNow();
+        Date.now = () => base + fake;
+        proto.decodeWithState = function () { calls++; fake += msPerPass; const t = answer(calls); if (t) return { getText: () => t }; throw new Error('none'); };
+        try { return { result: await decodeBarcodeFromImage(file), calls }; }
+        finally { Date.now = realNow; proto.decodeWithState = real; }
+      };
+      const out = {};
+      out.allPasses = await run(0, () => null);           // no time passes: every pass a phone is given
+      out.slowPasses = await run(1500, () => null);       // each pass takes 1.5 s: stops after about 4 s
+      // A read waiting for its confirming pass may run past 4 s
+      out.waiting = await run(900, n => (n === 4 || n === 6) ? '5000112637922' : null);
+      document.createElement = realCreate;
+      out.canvasesReleased = canvases.length > 0 && canvases.every(c => c.width === 0 && c.height === 0);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      allPasses: { result: null, calls: 6 }, // 7 distinct passes for this picture, less the 45° 2400 px one
+      slowPasses: { result: null, calls: 3 },
+      waiting: { result: '5000112637922', calls: 6 },
+      canvasesReleased: true,
+    });
+
+    // Once the food's sheet opens, the "Found …, looking it up…" line is cleared
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Barcode from Image/ }).click(),
+    ]);
+    await chooser.setFiles(BARCODE_PHOTO);
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/, { timeout: 20_000 });
+    await expect(page.locator('#scan-status')).toHaveText('');
+  });
+
   // Copying from Excel, Word or some web pages puts the text and a picture of it on the clipboard
   test('pasting text is never taken for a barcode picture', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-pixel-7', 'paste handling, checked on one device');
