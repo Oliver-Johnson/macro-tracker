@@ -182,6 +182,13 @@
   .scan-overlay { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .scan-frame { width: 65%; aspect-ratio: 1; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.4); }
 
+  /* Typing a barcode: on a computer (mouse and keyboard), and wherever no camera was found */
+  #barcode-entry { display: none; gap: 8px; margin-bottom: 12px; }
+  #barcode-entry input { flex: 1; min-width: 0; }
+  #barcode-entry button { flex-shrink: 0; }
+  #log-scan.no-camera #barcode-entry { display: flex; }
+  @media (hover: hover) and (pointer: fine) { #barcode-entry { display: flex; } }
+
   /* ─── Search results ─── */
   .result-item { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
   .result-item:hover { background: var(--bg3); }
@@ -921,6 +928,10 @@
       <div id="scan-status" style="text-align:center; color:var(--muted); font-size:0.8125rem; margin-bottom:12px;">
         Point camera at a barcode
       </div>
+      <div id="barcode-entry">
+        <input type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" id="barcode-input" aria-label="Barcode number" placeholder="Type a barcode number" onkeydown="if(event.key==='Enter')lookupTypedBarcode()">
+        <button class="btn btn-primary btn-sm" onclick="lookupTypedBarcode()">Look up</button>
+      </div>
       <div style="display:flex;gap:8px;box-sizing:border-box;max-width:100%;">
         <button class="btn btn-secondary" onclick="toggleScan()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;">Start Camera</button>
         <button class="btn btn-secondary" onclick="flipCamera()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;" title="Flip camera">⟳</button>
@@ -1139,7 +1150,7 @@
   <!-- ═══ SETTINGS VIEW ═══ -->
   <div id="view-settings" role="main" class="view">
     <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Settings</div>
-    <div class="card">
+    <div class="card" id="settings-targets">
       <div class="card-title" role="heading" aria-level="2">Daily Targets</div>
       <div class="field">
         <label for="set-kcal">Calories (kcal)</label>
@@ -1173,7 +1184,7 @@
         <label for="set-water">Water target (ml)</label>
         <input type="number" inputmode="numeric" enterkeyhint="done" id="set-water" placeholder="2000" min="500" max="5000" step="250">
       </div>
-      <button class="btn btn-primary" onclick="saveSettings()">Save Targets</button>
+      <button class="btn btn-primary" data-enter onclick="saveSettings()">Save Targets</button>
       <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
     </div>
     <div class="card" id="settings-sync-card" style="margin-top:8px;">
@@ -2623,12 +2634,18 @@ function checkDayRolloverWhenIdle() {
 
 const NAV_ORDER = ['today', 'log', 'recipes', 'settings', 'trends', 'fasting'];
 function switchView(name, btn) {
+  const pressed = !!btn && (document.activeElement === btn || (window.event && window.event.type === 'click')); // chosen by the user, not by the app
+  // A page chosen in the menu is shown: what is open over the page closes first, as Escape
+  // would close it (the tour and the targets wizard move between pages themselves)
+  if (pressed && btn.closest && btn.closest('nav') && !overlayStack.some(id => /^(tour|tour-welcome|wizard)$/.test(id))) {
+    for (let n = overlayStack.length; n > 0 && overlayStack.length; n--) closeTopOverlay();
+  }
+  if (currentView === 'settings' && name !== 'settings') warnUnsavedTargets();
   checkDayRollover();
   // Leaving a screen releases its camera
   if (name !== 'log' && scanActive) stopScan();
   if (name !== 'recipes') stopIngredientScan();
   if (name !== 'log') stopOcrWorker();
-  const pressed = !!btn && (document.activeElement === btn || (window.event && window.event.type === 'click')); // chosen by the user, not by the app
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
@@ -3230,6 +3247,39 @@ function nativeScanFailed() {
   startScan();
 }
 
+// Says why the camera did not start. With no camera at all (most computers) it says so, and
+// points to typing the barcode, instead of sending the user to look for a permission.
+const NO_CAMERA_ERRORS = /^(NotFoundError|DevicesNotFoundError|OverconstrainedError)$/;
+function cameraFailed(e, showStatus) {
+  const none = !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (e && NO_CAMERA_ERRORS.test(e.name));
+  if (none) {
+    showStatus('No camera found on this device. You can type the barcode number instead.', true);
+    document.getElementById('log-scan').classList.add('no-camera');
+    toast('No camera found');
+  } else {
+    showStatus('Camera error: ' + (e && e.message));
+    toast('Camera unavailable — check permissions');
+  }
+}
+
+// The number printed under a barcode, typed in: looked up the way a scanned one is
+async function lookupTypedBarcode() {
+  const input = document.getElementById('barcode-input');
+  const code = input.value.replace(/[\s-]/g, '');
+  if (!/^\d{8,14}$/.test(code)) { toast('Enter the 8 to 14 digits printed under the barcode'); return; }
+  if (scanActive) stopScan();
+  const status = document.getElementById('scan-status');
+  status.textContent = 'Looking up barcode…';
+  const gen = scanGen;
+  const food = await lookupBarcode(code);
+  if (gen !== scanGen || !scanTabShown()) return; // moved on meanwhile
+  if (food) { status.textContent = ''; showWeightModal(food); }
+  else {
+    status.textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
+    toast(barcodeFailMessage());
+  }
+}
+
 async function startScanNative(formats) {
   const gen = scanGen;
   const video = document.getElementById('scan-video');
@@ -3285,8 +3335,7 @@ async function startScanNative(formats) {
   } catch(e) {
     if (gen !== scanGen) return;
     stopScan(); // releases the camera if it was opened
-    document.getElementById('scan-status').textContent = 'Camera error: ' + e.message;
-    toast('Camera unavailable — check permissions');
+    cameraFailed(e, m => { document.getElementById('scan-status').textContent = m; });
   }
 }
 
@@ -3320,8 +3369,7 @@ async function startScanZXing() {
   } catch(e) {
     if (gen !== scanGen) return;
     stopScan(); // releases the camera if it was opened
-    document.getElementById('scan-status').textContent = 'Camera error: ' + e.message;
-    toast('Camera unavailable — check permissions');
+    cameraFailed(e, m => { document.getElementById('scan-status').textContent = m; });
   }
 }
 
@@ -4121,8 +4169,7 @@ async function startIngredientScanNative(formats) {
     ingRafId = setTimeout(tick, 0);
   } catch(e) {
     if (gen !== ingScanGen) return;
-    ingredientScanStopped('Camera error: ' + e.message);
-    toast('Camera unavailable — check permissions');
+    cameraFailed(e, (m, none) => ingredientScanStopped(none ? 'No camera found on this device. Use Search instead.' : m));
   }
 }
 
@@ -4147,8 +4194,7 @@ async function startIngredientScanZXing() {
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
   } catch(e) {
     if (gen !== ingScanGen) return;
-    ingredientScanStopped('Camera error: ' + e.message);
-    toast('Camera unavailable — check permissions');
+    cameraFailed(e, (m, none) => ingredientScanStopped(none ? 'No camera found on this device. Use Search instead.' : m));
   }
 }
 
@@ -4269,6 +4315,7 @@ function showIngredientWeight(food) {
     <div style="font-size:0.75rem;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
     <div class="field"><label for="ing-weight-final">Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight-final" value="100" min="1"></div>
     <button class="btn btn-primary" data-enter onclick="confirmIngredient()">Add to Recipe</button>`;
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) focusMainField('ingredient-modal');
 }
 
 function confirmIngredient() {
@@ -4345,6 +4392,15 @@ function recalcKcal() {
   document.getElementById('set-kcal').value = Math.round(p * 4 + c * 4 + f * 9);
 }
 
+// Daily targets typed in Settings but not saved: leaving the page says so and offers Save
+const TARGET_FIELDS = ['set-kcal', 'set-protein', 'set-carbs', 'set-fat', 'set-fibre', 'set-sugar-limit', 'set-water'];
+let targetsShown = null; // the target fields as last filled from storage or saved
+function targetFieldValues() { return TARGET_FIELDS.map(id => document.getElementById(id).value).join('|'); }
+function warnUnsavedTargets() {
+  if (targetsShown === null || targetFieldValues() === targetsShown) return;
+  toast('Targets not saved', { label: 'Save', run: saveSettings });
+}
+
 function renderSettings() {
   const s = getSettings();
   document.getElementById('set-kcal').value = s.kcal;
@@ -4368,6 +4424,7 @@ function renderSettings() {
   populateDisplayPrefToggles();
   applyDisplayPrefs();
 
+  targetsShown = targetFieldValues();
   renderCustomFoodsList();
 }
 
@@ -4402,6 +4459,7 @@ function saveSettings() {
     s[key] = v;
   }
   if (!LS.set('mt_settings', s)) return;
+  targetsShown = targetFieldValues();
   const daily = getDailyTargets();
   daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre };
   if (!LS.set('mt_daily_targets', daily)) return;
@@ -5294,7 +5352,7 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   if (!t || !t.matches || !t.matches('input') || t.hasAttribute('onkeydown')) return;
   if (/^(checkbox|radio|button|submit|file|range)$/.test(t.type) || /pan-/.test(t.id)) return;
-  const scope = t.closest('.modal, #log-manual, #log-quickadd');
+  const scope = t.closest('.modal, #log-manual, #log-quickadd, #settings-targets');
   const btn = scope && scope.querySelector('[data-enter]');
   if (!btn) return;
   e.preventDefault();
@@ -5303,6 +5361,28 @@ document.addEventListener('keydown', e => {
   if (Date.now() - (btn._enterAt || 0) < 400) return;
   btn._enterAt = Date.now();
   btn.click();
+});
+
+// The mouse wheel over a number field with focus would change the number (a browser default).
+// It never does here: the wheel scrolls the page or sheet instead, and the field keeps its value
+// and its focus. The listener goes on each number field once it has focus, so scrolling anywhere
+// else stays as smooth as before.
+function numberFieldWheel(e) {
+  const t = e.currentTarget;
+  if (document.activeElement !== t || e.ctrlKey) return; // Ctrl+wheel is the browser's zoom
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  for (let el = t.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop += dy; return; }
+  }
+}
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && t.type === 'number' && !t._wheelGuard) {
+    t._wheelGuard = true;
+    t.addEventListener('wheel', numberFieldWheel, { passive: false });
+  }
 });
 
 // ═══════════════════════════════════════════════════
@@ -5345,7 +5425,7 @@ function announce(msg, urgent) {
   clearTimeout(el._timer);
   el._timer = setTimeout(() => { el.textContent = msg; }, 60);
 }
-const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
+const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|No camera|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
 
 // With larger text the bottom menu wraps onto two or three rows. --nav-h holds its height (0 when it is the
 // desktop sidebar), so the toast, the "new version" button and the bottom of every sheet stay above it.
@@ -5414,6 +5494,24 @@ function dialogOpened(id) {
   dialogBackground();
   placeToast();
   if (!panel.contains(document.activeElement)) focusQuietly(panel);
+  // With a mouse, the cursor starts in the sheet's main field, ready to type. Not on a touch
+  // screen, where a field with focus would bring the keyboard up over the sheet.
+  if (SHEET_MAIN_FIELD && SHEET_MAIN_FIELD[id] && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    setTimeout(() => { if (overlayStack[overlayStack.length - 1] === id) focusMainField(id); }, 0); // after the opener has filled it in
+  }
+}
+var SHEET_MAIN_FIELD = { // var: a sheet can open before this line has run
+  'weight-modal': '#weight-input', 'edit-entry-modal': '#edit-weight', 'recipe-log-modal': '#recipe-weight-input',
+  'exercise-modal': '#ex-name', 'edit-targets-modal': '#tgt-protein',
+  'ingredient-modal': '#ing-search, #ing-name, #ing-weight-final', 'recipe-edit-modal': '#recipe-name-input'
+};
+function focusMainField(id) {
+  const panel = dialogPanel(id), a = document.activeElement;
+  if (!panel || (a !== panel && a !== document.body && panel.contains(a))) return; // already somewhere in the sheet
+  const f = panel.querySelector(SHEET_MAIN_FIELD[id]);
+  if (!f || !isShown(f) || (id === 'recipe-edit-modal' && f.value)) return; // a named recipe opens as it was
+  try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); }
+  if (f.select) f.select();
 }
 function dialogClosed(id) {
   const panel = dialogPanel(id);
