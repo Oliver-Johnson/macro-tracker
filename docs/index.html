@@ -18,7 +18,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink:      #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent:   #6c63ff;
+      --sc-accent:   #675eff;
       --sc-accent2:  #9c94ff;
       --sc-protein:  #4ade80;
       --sc-carbs:    #facc15;
@@ -53,6 +53,7 @@
         --sc-ink:      #0e0e14;
         --sc-ink-soft: #6666808;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -80,6 +81,9 @@
     a:hover {
       text-decoration: underline;
     }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -225,7 +229,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -585,7 +589,7 @@
     .feature-card--dev .feature-card__icon { color: var(--sc-accent); }
     .feature-card__sub {
       font-size: 0.72rem !important;
-      color: var(--sc-accent) !important;
+      color: var(--sc-accent2) !important;
       margin-top: 0.5rem;
       font-weight: 500;
       letter-spacing: 0.03em;
@@ -1139,6 +1143,8 @@
 
     /* ── Reduced motion ── */
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .hero__eyebrow, #hero h1, #hero .t-lead, .hero__actions, #open h2, #open .t-lead, .cta-group, .feature-card, .step, .wipe-card { animation: none !important; opacity: 1 !important; transform: none !important; clip-path: none !important; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -1167,6 +1173,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -1187,11 +1194,11 @@
       <a class="site-nav__link" href="#features">Features</a>
       <a class="site-nav__link" href="#how-to-use">How to Use</a>
       <a class="site-nav__link" href="#developer">Developer</a>
-      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
-  <main>
+  <main id="main">
 
     <!-- ── 1. HERO ── -->
     <section id="hero" aria-labelledby="hero-heading">
@@ -1230,14 +1237,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-12-03.1 &middot; 3 Dec 2026</div>
+            <div class="version-badge">v2026-12-03.3 &middot; 3 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one helps keep your data safe on iPhone and iPad, lets you install the app from Settings and gives it a proper home-screen icon. The update before made the app fit phones properly: the tour can always be finished, iPhones stop zooming into fields, the top of the screen clears the notch and clock, Edit and Delete are easy to hit, long names no longer push screens sideways and the coffee card stays out of the way. The update before stopped the app reloading itself by surprise, opens it quickly on a weak signal and from any link when offline, and makes barcode scanning work on more phones and offline. The update before added Undo after a delete, made the Android Back button close what is open instead of leaving the app, and turned the camera off when you leave the scanner. The one before that made food search kinder to the free databases behind it, and the one before that made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
+              Every release is driven by real use. This one makes text easier to read in both themes, follows your device's text size, adds written versions of the charts, and respects the reduce-motion setting. The update before made the whole app work with a keyboard and with screen readers such as VoiceOver, TalkBack and NVDA, and stops messages covering buttons. The update before helped keep your data safe on iPhone and iPad, let you install the app from Settings and gave it a proper home-screen icon. The update before that made the app fit phones properly: the tour can always be finished, iPhones stop zooming into fields, the top of the screen clears the notch and clock, Edit and Delete are easy to hit, long names no longer push screens sideways and the coffee card stays out of the way. The update before stopped the app reloading itself by surprise, opens it quickly on a weak signal and from any link when offline, and makes barcode scanning work on more phones and offline. The update before added Undo after a delete, made the Android Back button close what is open instead of leaving the app, and turned the camera off when you leave the scanner. The one before that made food search kinder to the free databases behind it, and the one before that made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1253,48 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Improved: Easier to see">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Easier to read and see</h3>
+
+              <p class="t-body">
+                Small grey text, buttons and, in the Light theme, the calorie ring and the protein, carbs and fat figures are now clear enough to read in daylight. Dark looks almost the same as before; in Light those colours are deeper shades (carbs an olive yellow, fat a brown-orange), and field outlines are easier to see in both. Text follows the text size you set on your device, and the smallest figures are bigger. At larger text sizes the screens re-flow instead of being cut off.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Trends, Macro History and the weight chart now have a written summary for screen readers and a Show as table button listing every day's numbers (it works with a keyboard too), and carbs and fat are striped and dotted as well as coloured. If your device is set to reduce motion, sheets and bars no longer slide, and this site stops its scroll animations.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Keyboard and screen readers">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Works with a keyboard and a screen reader</h3>
+
+              <p class="t-body">
+                Everything you can tap can now be reached with Tab and used with Enter or Space, with a clear ring showing where you are (it never shows when you tap or click). Sheets keep the keyboard inside until you close them and then put you back where you were. Screen readers now read every field's name, say which food an Edit or Delete button is for, announce page changes, and read out messages such as "Added to log" or "Enter a food name".
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  While a sheet is open, messages now show at the top of the screen, so the Undo after a delete can no longer sit over a sheet's Add to Log button. A message no longer hides the "new version is ready" button, two warnings no longer sit on top of each other, and longer messages stay a little longer so there is time to read them.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Fix: iPhone storage and install">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1894,10 +1943,10 @@
             Run your own lightweight Flask sync server to keep every entry on infrastructure you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries — your API key stays on-device. Both are optional and off by default.
           </p>
           <p class="t-body">
-            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent)">github.com/Oliver-Johnson/macro-tracker</a>.
+            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent2);text-decoration:underline">github.com/Oliver-Johnson/macro-tracker</a>.
           </p>
           <p class="t-body">
-            <a href="developer.html" style="color:var(--sc-accent);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
+            <a href="developer.html" style="color:var(--sc-accent2);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
           </p>
         </div>
       </div>

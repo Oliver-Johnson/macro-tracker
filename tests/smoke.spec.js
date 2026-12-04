@@ -3031,3 +3031,742 @@ test.describe('keeping data and installing', () => {
     expect(await page.evaluate(() => ['mt_last_export', 'mt_persist_asked', 'mt_ios_storage_notice'].map(k => localStorage.getItem(k)))).toEqual([null, null, null]);
   });
 });
+
+// ─── Keyboard and screen readers ─────────────────────────────────────────────
+
+// Today's log has two entries, and there is a saved food and a recipe.
+async function seedA11y(page) {
+  await page.addInitScript(targets => {
+    if (sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    localStorage.setItem('mt_logs', JSON.stringify([{ date: today, notes: '', entries: [
+      { id: 'a1', name: 'Porridge oats', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6, weight: 80 },
+      { id: 'a2', name: 'Banana', meal: 'Snacks', kcal: 90, protein: 1, carbs: 23, fat: 0, weight: 100 }] }]));
+    localStorage.setItem('mt_custom_foods', JSON.stringify([{ id: 'c1', name: 'My oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }]));
+    localStorage.setItem('mt_recipes', JSON.stringify([{ id: 'r1', name: 'Chilli', totalWeight: 1200, ingredients: [],
+      totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 } }]));
+  }, TARGETS);
+}
+
+// Where keyboard focus is, and the dialog (if any) it is in
+function focusAt(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    const d = a && a.closest('[role="dialog"]');
+    const ids = d && (d.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean);
+    return {
+      inDialog: !!d,
+      dialog: d ? (d.getAttribute('aria-label') || ids.map(i => document.getElementById(i).textContent).join(' ')).trim() : null,
+      modal: d ? d.getAttribute('aria-modal') : null,
+      label: a === document.body ? 'BODY' : (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+    };
+  });
+}
+
+// Opened with Enter on `opener`: focus moves into a named modal dialog, Tab and Shift+Tab never
+// leave it, the page behind is hidden from screen readers, Escape closes it and focus is back.
+async function expectKeyboardDialog(page, opener, name, what) {
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  let f = await focusAt(page);
+  expect(f.inDialog, `${what}: focus moved into the dialog`).toBe(true);
+  expect(f.modal, what).toBe('true');
+  expect(f.dialog, what).toContain(name);
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), `${what}: page behind hidden`).toBe('true');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(key);
+      f = await focusAt(page);
+      expect(f.inDialog, `${what}: ${key} stayed in the dialog (at "${f.label}")`).toBe(true);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  await expect(opener, `${what}: focus is back on the opener`).toBeFocused();
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), what).toBeNull();
+}
+
+// Presses Tab until focus is on something matching `sel`
+async function tabUntil(page, sel, max = 150) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(q => document.activeElement.matches(q), sel)) return true;
+  }
+  return false;
+}
+
+test.describe('keyboard and screen readers', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    await page.keyboard.press('Tab'); // keyboard user from here on
+  });
+
+  test('sheets are dialogs: focus goes in, Tab stays inside, Escape closes and focus comes back', async ({ page }) => {
+    await expectKeyboardDialog(page, page.locator('button[onclick="showDatePicker()"]'), 'History', 'date sheet');
+    await expectKeyboardDialog(page, page.locator('#food-log-list .log-entry').first().locator('button[title="Edit"]'), 'Edit Entry', 'edit entry');
+    await expectKeyboardDialog(page, page.locator('#view-today').getByRole('button', { name: /Targets/ }), 'Edit Targets', 'targets');
+    // Nested: a recipe's ingredient sheet goes back to its button in the recipe sheet, then to "+ New"
+    await openView(page, 'Recipes');
+    const add = page.locator('button[onclick="openCreateRecipe()"]');
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const search = page.locator('#recipe-edit-modal button[onclick="addRecipeIngredient(\'manual\')"]');
+    await search.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).dialog).toContain('Add Ingredient');
+    await page.keyboard.press('Escape');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    // One sheet straight after another: Log Only opens the weight sheet, which goes back to Log Only
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.keyboard.press('Tab');
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log Only' });
+    await logOnly.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).inDialog).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(logOnly).toBeFocused();
+  });
+
+  test('Tab reaches rows, days, recipes, wizard choices and Settings sections, and Enter or Space works', async ({ page }) => {
+    // Today: the macro rows and the card's own way to Macro History
+    expect(await tabUntil(page, '#macro-bars .bar-row, .bar-row'), 'a macro row').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable'), 'Macro history').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A calendar day, chosen with Space
+    await page.locator('button[onclick="showDatePicker()"]').focus();
+    await page.keyboard.press('Enter');
+    expect(await tabUntil(page, '#date-modal .cal-day:not(.today)[role="button"]'), 'a calendar day').toBe(true);
+    const day = await page.evaluate(() => document.activeElement.getAttribute('onclick').match(/'(.+)'/)[1]);
+    await page.keyboard.press(' ');
+    await expect.poll(() => page.evaluate(() => viewingDate)).toBe(day);
+    // A search result opens the weight sheet
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await expect(page.locator('#search-results .result-item').first()).toBeVisible();
+    await page.locator('#search-input').focus();
+    expect(await tabUntil(page, '#search-results .result-item'), 'a search result').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A recipe
+    await openView(page, 'Recipes');
+    expect(await tabUntil(page, '.recipe-card [role="button"]'), 'a recipe').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // Settings: the three folded sections
+    await openView(page, 'Settings');
+    for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
+      const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
+      expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#' + body)).toBeVisible();
+      await expect(header).toHaveAttribute('aria-expanded', 'true');
+    }
+    expect(await tabUntil(page, '#theme-btn-light'), 'theme button').toBe(true);
+    expect(await tabUntil(page, 'button[onclick*="exportData"]'), 'Export JSON').toBe(true);
+    // Wizard choices
+    await page.evaluate(() => {
+      openTDEEWizard();
+      document.querySelectorAll('.onboarding-step').forEach(s => s.classList.remove('active'));
+      document.getElementById('ob-step-2').classList.add('active');
+    });
+    expect(await tabUntil(page, '.activity-option[data-mult="1.55"]'), 'an activity').toBe(true);
+    await page.keyboard.press(' ');
+    await expect(page.locator('.activity-option[data-mult="1.55"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.activity-option[data-mult="1.2"]')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => obActivityMult)).toBe(1.55);
+  });
+
+  test('every field on every view and sheet has a name of its own, not just a placeholder', async ({ page }) => {
+    const unnamed = new Set(), seen = new Set();
+    const steps = [
+      () => openView(page, 'Log Food'),
+      () => page.evaluate(() => ['scan', 'search', 'manual', 'quickadd', 'ai'].forEach((t, i) => switchLogTab(t, document.querySelectorAll('#view-log .tab')[i]))),
+      () => page.evaluate(() => { switchView('settings'); toggleSavedFoods(); toggleAppearance(); toggleData(); }),
+      () => page.evaluate(() => { switchView('fasting'); openTDEEWizard(); }),
+      () => page.evaluate(() => { closeTDEEWizard(); openEditEntry(todayKey(), 0); }),
+      () => page.evaluate(() => { closeModal('edit-entry-modal'); openEditTargets(); }),
+      () => page.evaluate(() => { closeModal('edit-targets-modal'); openExerciseModal(); }),
+      () => page.evaluate(() => { closeModal('exercise-modal'); showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }); }),
+      () => page.evaluate(() => { closeModal('weight-modal'); showRecipeOptions(0); }),
+      () => page.evaluate(() => { closeModal('recipe-log-modal'); openCreateRecipe(); addRecipeIngredient('manual'); }),
+    ];
+    for (const step of [async () => {}, ...steps]) {
+      await step();
+      const fields = await page.evaluate(() => Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea')).map(el => {
+        const by = (el.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean).map(i => (document.getElementById(i) || {}).textContent || '').join(' ');
+        const name = (el.getAttribute('aria-label') || by || Array.from(el.labels || []).map(l => l.textContent).join(' ')).trim();
+        return [el.id || el.outerHTML.slice(0, 60), name];
+      }));
+      for (const [id, name] of fields) { seen.add(id); if (name) unnamed.delete(id); else unnamed.add(id); }
+    }
+    expect(seen.size, 'fields checked').toBeGreaterThan(90);
+    expect([...unnamed], 'fields with no name').toEqual([]);
+    // A visible label now goes with its field: tapping it puts the cursor there
+    await page.evaluate(() => { closeModal('ingredient-modal'); closeModal('recipe-edit-modal'); });
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]));
+    await page.locator('label[for="manual-kcal"]').click();
+    await expect(page.locator('#manual-kcal')).toBeFocused();
+    await expect(page.locator('#manual-kcal')).toHaveAttribute('aria-required', 'true');
+  });
+
+  test('Edit and Delete say which food, and symbol buttons have names', async ({ page }) => {
+    const log = page.locator('#food-log-list');
+    for (const name of ['Porridge oats', 'Banana']) {
+      await expect(log.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(1);
+      await expect(log.getByRole('button', { name: `Delete ${name}`, exact: true })).toHaveCount(1);
+    }
+    await page.evaluate(() => showDatePicker());
+    for (const name of ['Close', 'Previous month', 'Next month']) await expect(page.locator('#date-modal').getByRole('button', { name, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    // Nothing on screen is a button with no name
+    const unnamed = await page.evaluate(() => Array.from(document.querySelectorAll('button, [role="button"]'))
+      .filter(b => b.getClientRects().length && !(b.getAttribute('aria-label') || b.textContent).trim()).map(b => b.outerHTML.slice(0, 80)));
+    expect(unnamed).toEqual([]);
+    // Today is the current page in the nav, headings and landmarks are there
+    await expect(page.locator('nav[aria-label="Main"] button[aria-current="page"]')).toHaveText('Today');
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
+    await openView(page, 'Recipes');
+    await expect(page.locator('nav button[aria-current="page"]')).toHaveText('Recipes');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recipes');
+  });
+
+  test('choosing a page from the keyboard moves focus to its heading; with a tap it is read out', async ({ page }) => {
+    await navButton(page, 'Trends').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-trends [aria-level="1"]')).toBeFocused();
+    await navButton(page, 'Settings').click();
+    await expect(page.locator('#a11y-status')).toHaveText('Settings');
+  });
+
+  test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-alert')).toHaveText(/./);
+    expect(await page.locator('#a11y-alert').getAttribute('aria-live')).toBe('assertive');
+    await page.fill('#qa-name', 'Apple');
+    await page.fill('#qa-kcal', '52');
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-status')).toHaveText('Added Apple');
+    expect(await page.locator('#a11y-status').getAttribute('aria-live')).toBe('polite');
+    // Loading states: a search says how it is going
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#a11y-status')).toHaveText(/\d+ results?$/);
+  });
+
+  test('a keyboard user sees a focus ring on fields and switches; a mouse user does not', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    const ring = loc => loc.evaluate(el => getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).outlineWidth);
+    await page.locator('#qa-name').click();
+    expect(await ring(page.locator('#qa-name')), 'mouse').toMatch(/^none/);
+    await page.keyboard.press('Tab');
+    expect(await ring(page.locator('#qa-kcal')), 'keyboard').toBe('solid 2px');
+    await openView(page, 'Settings');
+    const sw = page.locator('#view-settings .toggle-switch:visible input').first();
+    await sw.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await sw.evaluate(el => getComputedStyle(el.nextElementSibling).outlineStyle)).toBe('solid');
+  });
+});
+
+// Things that used to sit on top of each other: each now has its own place (measured by boxes)
+test.describe('nothing sits on top of anything else', () => {
+  const overlap = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'android-narrow-320', 'iphone-se', 'desktop-chrome'].includes(testInfo.project.name), 'small phones, one phone, one desktop');
+    await seedA11y(page);
+    await page.goto('/');
+  });
+
+  test('a message and the "new version is ready" button', async ({ page }) => {
+    await page.evaluate(() => { showUpdateNotice(); toast('Added Porridge oats with a fairly long name to see it wrap'); });
+    await page.waitForTimeout(400);
+    const t = await page.locator('#toast').boundingBox(), n = await page.locator('#update-notice').boundingBox();
+    expect(overlap(t, n), JSON.stringify({ t, n })).toBe(false);
+    expect(t.y, 'toast still on screen').toBeGreaterThan(0);
+  });
+
+  test('the storage-full and damaged-data notices together', async ({ page }) => {
+    await page.evaluate(() => ['data-problem-notice', 'storage-full-notice'].forEach(id => { document.getElementById(id).style.display = 'block'; }));
+    const a = await page.locator('#data-problem-notice').boundingBox(), b = await page.locator('#storage-full-notice').boundingBox();
+    expect(overlap(a, b), JSON.stringify({ a, b })).toBe(false);
+    await expect(page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' })).toBeInViewport();
+    // One alone is where it always was
+    await page.evaluate(() => { document.getElementById('data-problem-notice').style.display = 'none'; });
+    expect(Math.round((await page.locator('#storage-full-notice').boundingBox()).y)).toBe(Math.round(a.y));
+  });
+
+  test('an Undo toast never covers a sheet\'s main button, and Undo still works', async ({ page }) => {
+    await page.locator('#food-log-list').getByRole('button', { name: 'Delete Banana' }).click();
+    await expect(page.locator('#toast .toast-action')).toBeVisible();
+    const before = await page.locator('#toast .toast-action').boundingBox();
+    for (const [open, sheet] of [
+      [() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }), '#weight-modal'],
+      [() => openEditEntry(todayKey(), 0), '#edit-entry-modal'],
+      [() => openExerciseModal(), '#exercise-modal'],
+    ]) {
+      await page.evaluate(open);
+      await page.waitForTimeout(350);
+      const main = page.locator(`${sheet} [data-enter]`);
+      await main.evaluate(b => b.scrollIntoView({ block: 'nearest' }));
+      const u = await page.locator('#toast .toast-action').boundingBox(), m = await main.boundingBox();
+      expect(overlap(u, m), `${sheet}: ${JSON.stringify({ u, m })}`).toBe(false);
+      await expectNotCovered(main, `${sheet} main button`);
+      await page.evaluate(() => closeTopOverlay());
+    }
+    expect(before.y, 'with no sheet open the toast stays at the bottom').toBeGreaterThan(page.viewportSize().height / 2);
+    await page.evaluate(() => openExerciseModal());
+    await page.locator('#toast .toast-action').click();
+    await expect(page.locator('#toast')).toContainText('Restored');
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.name)).toEqual(['Porridge oats', 'Banana']);
+  });
+});
+
+// ─── Seeing: colour contrast, text size, charts and motion ───────────────────
+const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test.describe('seeing: contrast', () => {
+  test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok', '--border-ctl'];
+    for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/');
+      await page.evaluate(t => applyTheme(t), theme);
+      const v = await page.evaluate(names => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(names.map(n => [n, s.getPropertyValue(n).trim()])); }, vars);
+      const label = `${theme}/${scheme}`;
+      // Text colours against every surface they are drawn on (4.5:1)
+      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok'];
+      const surfaces = ['--bg', '--bg2'];
+      for (const t of texts) for (const s of surfaces) expect(ratio(v[t], v[s]), `${label} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
+      // Muted text and the lilac tab label also sit on the grey button/tab surface
+      for (const t of ['--text', '--muted', '--accent2', '--water']) expect(ratio(v[t], v['--bg3']), `${label} ${t} on --bg3`).toBeGreaterThanOrEqual(4.5);
+      // White button label on the accent
+      expect(ratio('#ffffff', v['--accent']), `${label} white on accent`).toBeGreaterThanOrEqual(4.5);
+      // Field outlines and switch tracks (3:1) and bar fills against their track
+      for (const s of ['--bg', '--bg2']) expect(ratio(v['--border-ctl'], v[s]), `${label} field outline on ${s}`).toBeGreaterThanOrEqual(3);
+      for (const t of ['--protein', '--carbs', '--fat', '--fibre', '--kcal']) expect(ratio(v[t], v['--bg3']), `${label} ${t} bar on its track`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+// What is wrong with the layout right now: sideways scrolling, text off the screen or cut off by a box,
+// and text drawn over other text. Looks only at the top sheet, or at the active view and the nav.
+const LAYOUT_PROBLEMS = String.raw`
+  () => {
+    const out = [];
+    const vw = document.documentElement.clientWidth;
+    const root = document.querySelector('.modal-backdrop.open .modal, .modal-backdrop.open') || document.querySelector('.view.active') || document.body;
+    const cands = [...document.querySelectorAll('#view-history.open, .modal-backdrop.open, #macro-breakdown-modal, #onboarding-backdrop, #tour-welcome-backdrop.open')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+    cands.sort((x, y) => (parseInt(getComputedStyle(x).zIndex) || 0) - (parseInt(getComputedStyle(y).zIndex) || 0));
+    const top = cands.length ? cands[cands.length - 1] : null;
+    const scope = top ? [top] : [...document.querySelectorAll('.view.active')];
+    const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'; };
+    // sideways scroll
+    for (const v of (top ? [top, ...top.querySelectorAll('*')] : [...document.querySelectorAll('.view.active')]).filter(e => /view|modal|backdrop|sheet|screen|card/i.test(e.id + ' ' + e.className))) {
+      if (v.scrollWidth > v.clientWidth + 1) out.push('sideways scroll in #' + (v.id || v.className) + ' ' + v.scrollWidth + '>' + v.clientWidth);
+    }
+    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways');
+    const texts = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (!n.nodeValue.trim()) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('script,style,svg,.sr-only,.sr-only-focusable,[hidden]')) continue;
+      if (!vis(el)) continue;
+    const closed = el.closest('details:not([open])'); if (closed && !el.closest('summary')) continue;
+    if (el.closest('.chart-table-scroll')) continue; // a table that scrolls inside its own box
+      // must be inside active scope
+      if (!scope.some(s => s.contains(el)) && !(!top && el.closest('nav'))) continue;
+      let hid = false; for (let p = el; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') { hid = true; break; } }
+      if (hid) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      let ell = null; for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).textOverflow === 'ellipsis') { ell = p; break; }
+      const er = ell && ell.getBoundingClientRect();
+      const rects = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5).map(q => ell ? { left: Math.min(q.left, er.right), right: Math.min(q.right, er.right), top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q);
+      if (!rects.length) continue;
+      const box = ell ? { left: Math.min(r.getBoundingClientRect().left, er.right), right: Math.min(r.getBoundingClientRect().right, er.right), top: r.getBoundingClientRect().top, bottom: r.getBoundingClientRect().bottom } : r.getBoundingClientRect();
+      texts.push({ n, el, box, rects });
+    }
+    const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : ''));
+    for (const t of texts) {
+      // outside the screen sideways
+      if (t.box.right > vw + 1 || t.box.left < -1) out.push('off-screen "' + t.n.nodeValue.trim().slice(0, 25) + '" ' + name(t.el));
+      // clipped by an ancestor that clips
+      for (let p = t.el; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const pr = p.getBoundingClientRect();
+          const scrollsY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+          const scrollsX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll');
+          if (!scrollsX && (t.box.right > pr.right + 1.5 || t.box.left < pr.left - 1.5)) { out.push('clipped sideways "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+          if (!scrollsY && (t.box.bottom > pr.bottom + 1.5 || t.box.top < pr.top - 1.5)) { out.push('clipped vertically "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+        }
+  
+      }
+    }
+    // overlaps between text of different elements (not nested)
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.el === b.el || !!a.el.closest('nav') !== !!b.el.closest('nav')) continue;
+      for (const ra of a.rects) for (const rb of b.rects) {
+        const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (ox > 2 && oy > 2.5) { out.push('overlap "' + a.n.nodeValue.trim().slice(0, 18) + '" / "' + b.n.nodeValue.trim().slice(0, 18) + '"'); }
+      }
+    }
+    return [...new Set(out)];
+  }
+`;
+
+test.describe('seeing: text size', () => {
+  test('text sizes follow the browser\'s font-size setting and are unchanged at the default', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    // No font size in the stylesheet or in an inline style is in fixed pixels any more
+    const fixed = await page.evaluate(() => {
+      const out = [];
+      for (const sheet of document.styleSheets) for (const r of sheet.cssRules) {
+        if (r.style && /px/.test(r.style.getPropertyValue('font-size'))) out.push(r.selectorText);
+      }
+      document.querySelectorAll('[style*="font-size"]').forEach(e => { if (/font-size:\s*[\d.]+px/.test(e.getAttribute('style'))) out.push(e.id || e.tagName); });
+      return out;
+    });
+    expect(fixed).toEqual([]);
+    const sizes = () => page.evaluate(() => ({
+      nav: parseFloat(getComputedStyle(document.querySelector('nav button')).fontSize),
+      title: parseFloat(getComputedStyle(document.querySelector('.card-title')).fontSize),
+      bar: parseFloat(getComputedStyle(document.querySelector('.bar-text')).fontSize),
+    }));
+    expect(await sizes()).toEqual({ nav: 10, title: 13, bar: 12 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    expect(await sizes()).toEqual({ nav: 20, title: 26, bar: 24 });
+  });
+
+  test('on a touch screen the fields stay 16px or more at the default and grow with larger text', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'touch screen');
+    await seedA11y(page);
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Manual/ }).click();
+    const px = () => page.locator('#manual-name').evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+    expect(await px()).toBe(16);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+    expect(await px()).toBeCloseTo(20.8, 1);
+  });
+
+  test('nothing scrolls sideways, is cut off or overlaps at 130% and 160% text on a small phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.setTimeout(120_000);
+    await seedA11y(page);
+    const closeAll = () => { document.querySelectorAll('.modal-backdrop.open').forEach(b => closeModal(b.id)); try { closeMacroBreakdown(); } catch (e) {} try { closeHistoryScreen(); } catch (e) {} try { closeTDEEWizard(); } catch (e) {} };
+    const states = {
+      'Today': () => switchView('today', document.querySelectorAll('nav button')[0]),
+      'Log Food, Scan': () => switchView('log', document.querySelectorAll('nav button')[1]),
+      'Log Food, Search': () => switchLogTab('search', document.querySelectorAll('#view-log .tab')[1]),
+      'Log Food, Manual': () => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]),
+      'Log Food, Quick Add': () => switchLogTab('quickadd', document.querySelectorAll('#view-log .tab')[3]),
+      'Recipes': () => switchView('recipes', document.querySelectorAll('nav button')[2]),
+      'Settings': () => { switchView('settings', document.querySelectorAll('nav button')[3]); toggleAppearance(); toggleData(); },
+      'Trends': () => switchView('trends', document.querySelectorAll('nav button')[4]),
+      'Trends, table open': () => { switchView('trends', document.querySelectorAll('nav button')[4]); document.querySelector('#trends-table details').open = true; },
+      'Fasting': () => switchView('fasting', document.querySelectorAll('nav button')[5]),
+      'History': () => { switchView('today', document.querySelectorAll('nav button')[0]); openHistoryScreen(); },
+      'Edit targets': () => { openEditTargets(); },
+      'Edit entry': () => { openEditEntry(todayKey(), 0); },
+      'Date picker': () => { showDatePicker(); },
+      'Add food': () => { showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7, fibre: 9, sugar: 1 }); },
+      'New recipe': () => { openCreateRecipe(); },
+      'Weight history': () => { openWeightHistory(); },
+      'Exercise': () => { openExerciseModal(); },
+      'Calories breakdown': () => { showMacroBreakdown('kcal', 'Calories', 'kcal'); },
+      'Targets wizard': () => { openTDEEWizard(); },
+    };
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        for (const [name, run] of Object.entries(states)) {
+          await page.evaluate(closeAll);
+          await page.evaluate(run);
+          await page.waitForTimeout(name === 'History' ? 500 : 120);
+          const problems = await page.evaluate('(' + LAYOUT_PROBLEMS.trim() + ')()');
+          expect(problems, `${name} at ${w}x${h}, text ${scale}%`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  test('a bottom menu that wraps at larger text covers no sheet button, toast or "new version" button', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedA11y(page);
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        await page.waitForTimeout(50);
+        const where = `${w}x${h}, text ${scale}%`;
+        // Toast and "new version" button sit above the menu
+        await page.evaluate(() => { showUpdateNotice(); toast('Saved'); });
+        await page.waitForTimeout(400); // the toast slides up into place
+        const notices = await page.evaluate(() => {
+          const navTop = document.querySelector('nav').getBoundingClientRect().top;
+          const out = ['toast', 'update-notice'].map(id => document.getElementById(id).getBoundingClientRect().bottom - navTop);
+          document.getElementById('update-notice').remove(); placeToast();
+          return out;
+        });
+        expect(Math.max(...notices), `${where}: toast or update button behind the menu`).toBeLessThanOrEqual(0);
+        // The last button of a sheet, scrolled to the bottom, is not under the menu
+        for (const open of [() => openEditTargets(), () => openExerciseModal(), () => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 })]) {
+          const covered = await page.evaluate('(' + open + ')();(' + (() => {
+            const m = [...document.querySelectorAll('.modal-backdrop.open .modal')].pop();
+            m.scrollTop = 1e6;
+            const b = [...m.querySelectorAll('button')].filter(x => x.getClientRects().length).pop();
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const res = b.contains(hit) ? '' : b.textContent.trim() + ' under ' + (hit && hit.closest('nav') ? 'the menu' : hit && hit.tagName);
+            document.querySelectorAll('.modal-backdrop.open').forEach(x => closeModal(x.id));
+            return res;
+          }) + ')()');
+          expect(covered, where).toBe('');
+        }
+      }
+    }
+  });
+});
+
+test.describe('seeing: reduced motion', () => {
+  test('with reduced motion asked for, sheets, bars and cards do not animate, but the spinner still turns', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const motion = () => page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="spin-probe" class="spinner"></div>');
+      const dur = s => Math.max(...s.split(',').map(x => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000)));
+      const get = sel => { const cs = getComputedStyle(document.querySelector(sel)); return { transition: dur(cs.transitionDuration), animation: dur(cs.animationDuration), delay: dur(cs.transitionDelay) }; };
+      const out = { history: get('#view-history'), bar: get('.bar-fill'), ring: get('#kcal-ring'), toast: get('#toast'), spinner: get('#spin-probe'), tourCard: get('#tour-tooltip') };
+      document.getElementById('spin-probe').remove();
+      return out;
+    });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const normal = await motion();
+    expect(normal.history.transition).toBeGreaterThan(100);
+    expect(normal.bar.transition).toBeGreaterThan(100);
+    expect(normal.spinner.animation).toBeGreaterThan(100);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await motion();
+    for (const k of ['history', 'bar', 'ring', 'toast']) {
+      expect(reduced[k].transition, `${k} transition`).toBeLessThan(1);
+      expect(reduced[k].delay, `${k} delay`).toBeLessThan(1);
+    }
+    expect(reduced.spinner.animation, 'spinner still turns').toBeGreaterThan(100);
+    // The history sheet still opens and closes
+    await page.evaluate(() => openHistoryScreen());
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#view-history')).toBeVisible();
+    await page.evaluate(() => closeHistoryScreen());
+    await expect(page.locator('#view-history')).toBeHidden();
+  });
+});
+
+test.describe('seeing: charts', () => {
+  async function seedCharts(page) {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = back => { const d = new Date(); d.setDate(d.getDate() - back); return d.toLocaleDateString('en-CA'); };
+      const day = (back, kcal, p, c, f) => ({ date: key(back), notes: '', entries: [{ id: 'x' + back, name: 'Meal', meal: 'Lunch', kcal, protein: p, carbs: c, fat: f, weight: 100 }] });
+      localStorage.setItem('mt_logs', JSON.stringify([day(0, 1500, 100, 150, 40), day(1, 2100, 120, 200, 70), day(3, 1800, 90, 180, 60)]));
+      localStorage.setItem('mt_weight_log', JSON.stringify([{ date: key(3), weight: 76.4 }, { date: key(1), weight: 75.8 }, { date: key(0), weight: 75.5 }]));
+    });
+    await page.reload();
+  }
+  const cells = (page, id) => page.locator(`#${id} tbody tr`).evaluateAll(rows => rows.map(r => [...r.children].map(c => c.textContent.trim())));
+
+  test('Trends has a text summary, a table of every day with data, and series that differ by more than colour', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    await openView(page, 'Trends');
+    const svg = page.locator('#trends-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    const label = await svg.getAttribute('aria-label');
+    expect(label).toContain('Average 1800 kcal a day over 3 days with food logged, against a target of 2000');
+    expect(label).toContain('Weight 76.4 kg');
+    expect(label).toContain('to 75.5 kg');
+    // The table is behind a "Show as table" control a keyboard can use
+    const summary = page.locator('#trends-table summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#trends-table table')).toBeVisible();
+    const rows = await cells(page, 'trends-table');
+    expect(rows.length).toBe(3); // the three days with food (all three also have a weigh-in)
+    expect(rows.map(r => r.slice(1))).toContainEqual(['2100', '2000', '120', '200', '70', '75.8']);
+    expect(rows.map(r => r.slice(1))).toContainEqual(['1500', '2000', '100', '150', '40', '75.5']);
+    // Carbs and fat bars carry a stripe and a dot pattern on top of their colour; so do the legend swatches
+    expect(await svg.locator('rect[fill="url(#tp-c)"]').count()).toBeGreaterThan(0);
+    expect(await svg.locator('rect[fill="url(#tp-f)"]').count()).toBeGreaterThan(0);
+    expect(await page.locator('.sw-c').count()).toBeGreaterThan(0);
+    // The table stays open when the range changes
+    await page.getByRole('button', { name: '2W' }).click();
+    await expect(page.locator('#trends-table details')).toHaveAttribute('open', '');
+  });
+
+  test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    // Weight chart on Today
+    await expect(page.locator('#weight-chart-body svg')).toHaveAttribute('aria-label', /3 weigh-ins: 76.4 kg on .* to 75.5 kg on .*, lowest 75.5, highest 76.4/);
+    await page.locator('#weight-chart-table summary').click();
+    expect(await cells(page, 'weight-chart-table')).toEqual(expect.arrayContaining([[expect.any(String), '76.4'], [expect.any(String), '75.5']]));
+    // Macro History: grams, kcal, percent
+    await page.evaluate(() => openHistoryScreen());
+    const svg = page.locator('#hist-chart-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    expect(await svg.getAttribute('aria-label')).toContain('3 days with food logged, average 1800 kcal a day');
+    await page.locator('#hist-table summary').click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['120', '200', '70', '420']);
+    await page.getByRole('button', { name: 'kcal', exact: true }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['480', '800', '630', '2100', '2000']);
+    await expect(page.locator('#hist-table details')).toHaveAttribute('open', '');
+    await page.getByRole('button', { name: '% of Target' }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['2100', '2000', '105%']);
+    expect(await svg.locator('rect[fill^="url(#hp-"]').count()).toBeGreaterThan(0);
+  });
+});
+
+test.describe('seeing: docs site', () => {
+  test('with reduced motion asked for, the docs landing page stops its scroll animations and smooth scrolling', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    const state = () => page.evaluate(() => ({ behavior: getComputedStyle(document.documentElement).scrollBehavior, animations: document.getAnimations().length }));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/docs/index.html');
+    expect((await state()).behavior).toBe('smooth');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/docs/index.html');
+    expect(await state()).toEqual({ behavior: 'auto', animations: 0 });
+  });
+
+  test('the changelog has a main area and one top heading, and the feature pages do not skip heading levels', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await page.goto('/docs/changelog.html');
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(1);
+    for (const f of ['trends', 'install', 'appearance']) {
+      await page.goto(`/docs/${f}.html`);
+      const levels = await page.locator('h1, h2, h3, h4').evaluateAll(hs => hs.map(h => +h.tagName[1]));
+      levels.forEach((l, i) => { if (i) expect(l, `${f}: heading level ${l} after ${levels[i - 1]}`).toBeLessThanOrEqual(levels[i - 1] + 1); });
+    }
+  });
+});
+
+// ─── A sheet never leaves the app dead ───────────────────────────────────────
+// The page behind an open sheet is inert; if that were ever left behind, no tap would work.
+test.describe('closing a sheet, page or overlay leaves the app working', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+  // Nothing left inert, hidden or marked, nothing on the stack, and a tap on the nav and on Today still work
+  async function expectAlive(page, what) {
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+    const left = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
+      .filter(e => e.inert || e.hasAttribute('data-behind-dialog') || (e.getAttribute('aria-hidden') === 'true' && !e.closest('svg') && !/chevron/.test(e.id)))
+      .map(e => e.id || e.tagName));
+    expect(left, `${what}: left inert or hidden`).toEqual([]);
+    await openView(page, 'Recipes');
+    await openView(page, 'Today');
+    await page.locator('button[onclick="showDatePicker()"]').click();
+    await expect(page.locator('#date-modal'), what).toHaveClass(/\bopen\b/);
+    await page.locator('#date-modal .modal-close').click();
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  }
+  const sheet = page => page.evaluate(() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }));
+
+  test('every way of closing, and one sheet straight after another', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await sheet(page); await page.locator('#weight-modal .modal-close').click(); await expectAlive(page, 'Close');
+    await sheet(page); await page.keyboard.press('Escape'); await expectAlive(page, 'Escape');
+    await sheet(page); await page.evaluate(() => history.back()); await expectAlive(page, 'Back');
+    await sheet(page); await page.mouse.click(5, 5); await expectAlive(page, 'backdrop');
+    await sheet(page); await page.fill('#weight-input', '50'); await page.locator('#weight-modal [data-enter]').click(); await expectAlive(page, 'saved');
+    await page.evaluate(() => showMacroBreakdown('kcal', 'Calories', 'kcal')); await page.mouse.click(5, 5); await expectAlive(page, 'breakdown');
+    await page.evaluate(() => openHistoryScreen()); await page.locator('.history-back').click(); await expectAlive(page, 'Macro History');
+    await page.evaluate(() => openTDEEWizard()); await page.locator('.ob-close-btn').click(); await expectAlive(page, 'wizard');
+    await page.evaluate(() => { switchView('recipes'); openCreateRecipe(); addRecipeIngredient('manual'); });
+    await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
+    // A sheet open while the nav is used to change view
+    await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
+    // Log Only opens the weight sheet straight away
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.locator('#weight-modal [data-enter]').click();
+    await expectAlive(page, 'Log Only then the weight sheet');
+    // Saving fails because storage is full: the sheet stays open, the notice's buttons work over it
+    await sheet(page); await page.fill('#weight-input', '50');
+    await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
+    await page.locator('#weight-modal [data-enter]').click();
+    await page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('#storage-full-notice')).toBeHidden();
+    await page.locator('#weight-modal .modal-close').click();
+    await expectAlive(page, 'storage full');
+  });
+
+  test('a new user through the welcome screen, the tour and the wizard', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Start Tour' }).click();
+    // The spotlight still lets a tap through to what it shows, as before: nothing behind the tour is inert
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#app > *')).some(e => e.inert))).toBe(false);
+    for (let i = 0; i < 30 && await page.evaluate(() => overlayStack.includes('tour')); i++) await page.locator('#tour-next-btn').click();
+    await expect(page.locator('#onboarding-backdrop')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await expectAlive(page, 'tour then wizard');
+  });
+
+  test('over Macro History the "new version" button can still be tapped; the IF label text is not a switch', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => { showUpdateNotice(); openHistoryScreen(); });
+    const hit = await page.locator('#update-notice').evaluate(n => { const b = n.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === n; });
+    expect(hit, 'update button is on top and not inert').toBe(true);
+    await page.locator('.history-back').click();
+    // A tap on the words beside the fasting switch does nothing, as before (the switch itself still works)
+    await openView(page, 'Fasting');
+    await page.locator('#if-enabled-toggle-label').click();
+    await expect(page.locator('#if-enabled-toggle')).not.toBeChecked();
+    await expect(page.locator('#if-enabled-toggle')).toHaveAccessibleName('Enable IF Tracker');
+  });
+});

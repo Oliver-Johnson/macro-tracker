@@ -17,7 +17,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink: #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent: #6c63ff;
+      --sc-accent: #675eff;
       --sc-accent2: #9c94ff;
       --sc-protein: #4ade80;
       --sc-carbs: #facc15;
@@ -50,6 +50,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -70,6 +71,9 @@
 
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -174,7 +178,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -258,7 +262,7 @@
       align-items: center;
       justify-content: center;
       text-align: center;
-      color: rgba(255,255,255,.3);
+      color: rgba(255,255,255,.62);
       font-size: 13px;
       padding: var(--sc-5);
       flex-shrink: 0;
@@ -267,7 +271,7 @@
       .phone-frame {
         border-color: rgba(0,0,0,.12);
         background: rgba(0,0,0,.03);
-        color: rgba(0,0,0,.3);
+        color: rgba(0,0,0,.62);
       }
     }
 
@@ -369,7 +373,7 @@
     @media (prefers-color-scheme: light) {
       .step__num { color: rgba(0,0,0,0.1); }
     }
-    .step__content h3 {
+    .step__content h2 {
       font-size: 1rem;
       font-weight: 600;
       color: var(--sc-ink);
@@ -412,7 +416,7 @@
       margin-bottom: var(--sc-4);
       display: block;
     }
-    .info-card h3 {
+    .info-card h2 {
       font-size: 1rem;
       font-weight: 600;
       color: var(--sc-ink);
@@ -427,6 +431,7 @@
 
     /* ── Reduced motion ── */
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -435,6 +440,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -450,7 +456,7 @@
       <span class="site-logo__name">Macrolog</span>
     </a>
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -458,7 +464,7 @@
     <a href="index.html">Docs</a><span class="breadcrumb__sep">/</span>Install Macrolog
   </nav>
 
-  <main>
+  <main id="main">
     <!-- Hero -->
     <section class="page-hero">
       <div class="wrap">
@@ -486,28 +492,28 @@
               <div class="step">
                 <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
-                  <h3>Open the app in Safari</h3>
+                  <h2>Open the app in Safari</h2>
                   <p>Visit <strong>macroslog.co.uk</strong> in Safari on your iPhone or iPad.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">2</span>
                 <div class="step__content">
-                  <h3>Tap the Share button</h3>
+                  <h2>Tap the Share button</h2>
                   <p>It's the box with an arrow pointing up, in the bottom toolbar.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
-                  <h3>Tap "Add to Home Screen"</h3>
+                  <h2>Tap "Add to Home Screen"</h2>
                   <p>Scroll down the share sheet until you find it.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">4</span>
                 <div class="step__content">
-                  <h3>Tap "Add"</h3>
+                  <h2>Tap "Add"</h2>
                   <p>Confirm with the Add button in the top right. Macrolog now lives on your home screen.</p>
                 </div>
               </div>
@@ -523,28 +529,28 @@
               <div class="step">
                 <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
-                  <h3>Open the app in Chrome</h3>
+                  <h2>Open the app in Chrome</h2>
                   <p>Visit <strong>macroslog.co.uk</strong> in Chrome on Android or desktop.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">2</span>
                 <div class="step__content">
-                  <h3>Open the menu</h3>
+                  <h2>Open the menu</h2>
                   <p>Tap the three-dot menu (⋮) in the top right.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
-                  <h3>Choose install</h3>
+                  <h2>Choose install</h2>
                   <p>Tap <strong>"Add to Home Screen"</strong> on Android, or <strong>"Install Macrolog…"</strong> on desktop.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">4</span>
                 <div class="step__content">
-                  <h3>Confirm</h3>
+                  <h2>Confirm</h2>
                   <p>Tap "Add" or "Install" to finish.</p>
                 </div>
               </div>
@@ -560,28 +566,28 @@
               <div class="step">
                 <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
-                  <h3>Open the app in Edge</h3>
+                  <h2>Open the app in Edge</h2>
                   <p>Visit <strong>macroslog.co.uk</strong> in Microsoft Edge.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">2</span>
                 <div class="step__content">
-                  <h3>Open the menu</h3>
+                  <h2>Open the menu</h2>
                   <p>Tap the three-dot menu.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
-                  <h3>Choose install</h3>
+                  <h2>Choose install</h2>
                   <p>Tap <strong>"Add to phone"</strong> or <strong>"Install site as app"</strong>.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">4</span>
                 <div class="step__content">
-                  <h3>Confirm</h3>
+                  <h2>Confirm</h2>
                   <p>Confirm to add Macrolog to your device.</p>
                 </div>
               </div>
@@ -597,21 +603,21 @@
               <div class="step">
                 <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
-                  <h3>Open the app in Samsung Internet</h3>
+                  <h2>Open the app in Samsung Internet</h2>
                   <p>Visit <strong>macroslog.co.uk</strong> in Samsung Internet.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">2</span>
                 <div class="step__content">
-                  <h3>Open the menu</h3>
+                  <h2>Open the menu</h2>
                   <p>Tap the menu (three horizontal lines).</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
-                  <h3>Add page to home screen</h3>
+                  <h2>Add page to home screen</h2>
                   <p>Tap <strong>"Add page to"</strong> → <strong>"Home screen"</strong>.</p>
                 </div>
               </div>
@@ -627,14 +633,14 @@
               <div class="step">
                 <span class="step__num" aria-hidden="true">!</span>
                 <div class="step__content">
-                  <h3>Firefox doesn't support installing PWAs</h3>
+                  <h2>Firefox doesn't support installing PWAs</h2>
                   <p>Firefox on Android and iOS does not currently support installing Progressive Web Apps to the home screen.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">→</span>
                 <div class="step__content">
-                  <h3>Use Chrome or Safari instead</h3>
+                  <h2>Use Chrome or Safari instead</h2>
                   <p>For the best experience, open <strong>macroslog.co.uk</strong> in Chrome (Android) or Safari (iOS) and follow those steps.</p>
                 </div>
               </div>
@@ -655,17 +661,17 @@
         <div class="info-grid">
           <div class="info-card">
             <span class="info-card__icon" aria-hidden="true">📱</span>
-            <h3>Lives on your home screen</h3>
+            <h2>Lives on your home screen</h2>
             <p>The app opens full-screen from your home screen, just like any native app — no browser chrome.</p>
           </div>
           <div class="info-card">
             <span class="info-card__icon" aria-hidden="true">🔌</span>
-            <h3>Works offline</h3>
+            <h2>Works offline</h2>
             <p>Your data is saved locally on your device, so logging works even without a connection.</p>
           </div>
           <div class="info-card">
             <span class="info-card__icon" aria-hidden="true">🔄</span>
-            <h3>Updates silently</h3>
+            <h2>Updates silently</h2>
             <p>New versions download in the background — you always have the latest without an app store.</p>
           </div>
         </div>
