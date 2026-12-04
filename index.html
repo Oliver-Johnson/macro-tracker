@@ -149,6 +149,7 @@
   .ingredient-row:last-child { border-bottom: none; }
 
   /* ─── Toast ─── */
+  #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -1071,7 +1072,7 @@
       <div class="field">
         <label>Sync Server URL</label>
         <input type="url" id="set-sync-url" placeholder="https://your-tunnel.trycloudflare.com">
-        <input type="password" id="set-sync-key" placeholder="API key (optional)" style="margin-top:6px;">
+        <input type="password" id="set-sync-key" placeholder="API key (required unless the server is local-only)" autocomplete="off" style="margin-top:6px;">
       </div>
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
     </div>
@@ -1269,10 +1270,11 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-10-08.1</div>
-        <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.4</div>
+        <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">The backup has your logs, recipes, foods and settings. API keys and sync settings are not included.</div>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="importData()">Import JSON</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportFoodLogCSV()">Download food log (CSV)</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportWeightLogCSV()">Download weight log (CSV)</button>
@@ -1862,6 +1864,22 @@
   </div>
 </div>
 
+<div id="data-problem-notice" role="alert" style="display:none;">
+  <div style="font-weight:700; margin-bottom:4px;">Some saved data couldn't be read</div>
+  <div>Parts of the app may look empty. Nothing has been deleted: the original is kept on this device. Export a backup now, then import a good backup if you have one.</div>
+  <div style="display:flex; gap:8px; margin-top:10px;">
+    <button class="btn btn-primary" style="flex:1;" onclick="exportData()">Export backup</button>
+    <button class="btn btn-secondary" style="flex:1;" onclick="dismissDataProblemNotice()">Dismiss</button>
+  </div>
+</div>
+<div id="storage-full-notice" role="alert" style="display:none;">
+  <div style="font-weight:700; margin-bottom:4px;">Not saved: storage is full</div>
+  <div>This device has run out of space for Macrolog's data, so your last change was not saved. Nothing has been deleted. Export a backup from Settings, then remove things you no longer need (old log entries, saved foods or recipes) and try again.</div>
+  <div style="display:flex; gap:8px; margin-top:10px;">
+    <button class="btn btn-primary" style="flex:1;" onclick="exportData()">Export backup</button>
+    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('storage-full-notice').style.display = 'none'">Dismiss</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
@@ -2012,9 +2030,123 @@ const GENERIC_FOODS = [
 //  STORAGE HELPERS
 // ═══════════════════════════════════════════════════
 const LS = {
-  get: (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) { toast('Storage full!'); } }
+  get: (k, def) => {
+    if (STORE_SHAPES[k]) return readStored(k, def);
+    try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; }
+  },
+  // Returns false when the value was not stored. Unless quiet (caches and background
+  // writes), the user is told storage is full; callers must then not report success.
+  set: (k, v, quiet) => {
+    if (!storeWritable(k)) { toast('Not saved: some saved data could not be read. Export a backup first.'); return false; }
+    return LS.setText(k, JSON.stringify(v), quiet);
+  },
+  // For values kept as plain text (theme, flags, sync settings).
+  setText: (k, text, quiet) => {
+    try { localStorage.setItem(k, text); return true; }
+    catch (e) {
+      console.warn('[storage] ' + k + ' not saved', e);
+      if (!quiet) showStorageFullNotice();
+      return false;
+    }
+  }
 };
+
+function showStorageFullNotice() {
+  const el = document.getElementById('storage-full-notice');
+  if (el) el.style.display = '';
+}
+
+// ─── Damaged storage ───
+// A stored value of the wrong shape (from an old bad import, a half-finished write or a bug)
+// must never stop the app from starting. Readers get a safe value, the user is told, and the
+// original text is kept once under mt_corrupt_<key> before anything can write over it.
+function isPlainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+// A copy of obj with any missing keys filled from defaults (stored keys keep their order).
+function withDefaults(obj, defaults) {
+  const out = isPlainObj(obj) ? { ...obj } : {};
+  for (const k in defaults) if (out[k] === undefined) out[k] = defaults[k];
+  return out;
+}
+// Each returns the value itself when it is usable, a repaired copy when parts of it had to be
+// left out, or undefined when nothing in it is usable.
+function shapeObject(v) { return isPlainObj(v) ? v : undefined; }
+function shapeList(v) {
+  if (!Array.isArray(v)) return undefined;
+  return v.every(isPlainObj) ? v : v.filter(isPlainObj);
+}
+function shapeLogs(v) {
+  const days = shapeList(v);
+  if (!days) return undefined;
+  if (days === v && days.every(d => Array.isArray(d.entries) && d.entries.every(isPlainObj))) return v;
+  return days.map(d => ({ ...d, entries: Array.isArray(d.entries) ? d.entries.filter(isPlainObj) : [] }));
+}
+function shapeDisplayPrefs(v) {
+  if (!isPlainObj(v)) return undefined;
+  if (['tabs', 'sections'].every(k => v[k] === undefined || isPlainObj(v[k]))) return v;
+  return { ...v, tabs: isPlainObj(v.tabs) ? v.tabs : {}, sections: isPlainObj(v.sections) ? v.sections : {} };
+}
+const STORE_SHAPES = {
+  mt_logs: shapeLogs, mt_recipes: shapeList, mt_custom_foods: shapeList, mt_weight_log: shapeList,
+  mt_exercise_log: shapeList, mt_if_log: shapeList,
+  mt_settings: shapeObject, mt_daily_targets: shapeObject, mt_water_log: shapeObject, mt_if_settings: shapeObject,
+  mt_barcode_cache: shapeObject, mt_ai_settings: shapeObject, mt_ai_daily_summary: shapeObject,
+  mt_ai_weekly_summary: shapeObject, mt_display_prefs: shapeDisplayPrefs
+};
+const storeChecked = new Set();   // keys read at least once since the page loaded
+const storeDamaged = new Set();   // keys found damaged since the page loaded
+const storeUnsafe = new Set();    // damaged keys whose original could not be kept: never overwrite them
+let dataNoticeDismissed = false;
+
+function readStored(k, def) {
+  storeChecked.add(k);
+  let raw;
+  try { raw = localStorage.getItem(k); } catch (e) { return def; }
+  if (!raw) return def;
+  let v, parsed = true;
+  try { v = JSON.parse(raw); } catch (e) { parsed = false; }
+  const shaped = parsed ? STORE_SHAPES[k](v) : undefined;
+  if (parsed && shaped === v) return v;
+  markStoreDamaged(k, raw);
+  return shaped === undefined ? def : shaped;
+}
+
+function markStoreDamaged(k, raw) {
+  if (storeDamaged.has(k)) return;
+  storeDamaged.add(k);
+  try {
+    const copyKey = 'mt_corrupt_' + k;
+    const existing = localStorage.getItem(copyKey);
+    if (existing === null) localStorage.setItem(copyKey, raw);
+    else if (existing !== raw) localStorage.setItem(copyKey + '_' + Date.now(), raw); // keep an earlier copy too
+  } catch (e) { storeUnsafe.add(k); }
+  console.warn('[storage] ' + k + ' could not be fully read; the original is kept as mt_corrupt_' + k);
+  showDataProblemNotice();
+}
+
+// Before the first write to a key, check what is there so a damaged original is kept first.
+function storeWritable(k) {
+  if (STORE_SHAPES[k] && !storeChecked.has(k)) readStored(k);
+  return !storeUnsafe.has(k);
+}
+
+function showDataProblemNotice() {
+  if (dataNoticeDismissed) return;
+  const el = document.getElementById('data-problem-notice');
+  if (el) el.style.display = '';
+}
+function dismissDataProblemNotice() {
+  dataNoticeDismissed = true;
+  document.getElementById('data-problem-notice').style.display = 'none';
+}
+
+// Numbers that come from outside the app (a backup file or the sync server).
+// Returns a finite number within [min, max], or null.
+function readNumber(v, min = -Infinity, max = Infinity) {
+  if (typeof v === 'string') { if (!v.trim()) return null; }
+  else if (typeof v !== 'number') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
 
 // ═══════════════════════════════════════════════════
 //  DISPLAY PREFERENCES (tab/section visibility + admin)
@@ -2022,7 +2154,17 @@ const LS = {
 const DISPLAY_PREFS_KEY = 'mt_display_prefs';
 
 function getDisplayPrefs() {
-  return LS.get(DISPLAY_PREFS_KEY, {
+  return mergeDisplayPrefs(LS.get(DISPLAY_PREFS_KEY, {}));
+}
+
+// Stored or imported preferences over the defaults, so a partial object never leaves gaps.
+function mergeDisplayPrefs(p) {
+  const d = defaultDisplayPrefs();
+  return withDefaults({ ...p, tabs: withDefaults(p.tabs, d.tabs), sections: withDefaults(p.sections, d.sections) }, d);
+}
+
+function defaultDisplayPrefs() {
+  return {
     adminMode: false,
     tabs: { today: true, log: true, recipes: true, trends: true, fasting: true },
     sections: {
@@ -2037,7 +2179,7 @@ function getDisplayPrefs() {
       'today-weekly-summary': true,
       'today-weight-chart': true
     }
-  });
+  };
 }
 
 function applyDisplayPrefs() {
@@ -2118,7 +2260,7 @@ function saveDisplayPrefs() {
     if (el) prefs.sections[s] = el.checked;
   });
 
-  LS.set(DISPLAY_PREFS_KEY, prefs);
+  if (!LS.set(DISPLAY_PREFS_KEY, prefs)) return;
   applyDisplayPrefs();
   toast('Appearance saved');
 }
@@ -2147,17 +2289,17 @@ function populateDisplayPrefToggles() {
 }
 
 function getSettings() {
-  return LS.get('mt_settings', { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60 });
+  return withDefaults(LS.get('mt_settings', {}), { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60 });
 }
 function getLogs() { return LS.get('mt_logs', []); }
 function getRecipes() { return LS.get('mt_recipes', []); }
 function getCustomFoods() { return LS.get('mt_custom_foods', []); }
 function getBarcodeCache() { return LS.get('mt_barcode_cache', {}); }
-function getDailyTargets() { const v = LS.get('mt_daily_targets', {}); return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+function getDailyTargets() { return LS.get('mt_daily_targets', {}); }
 
 function getTargetsForDate(dateKey) {
   const daily = getDailyTargets();
-  const t = daily[dateKey] || getSettings();
+  const t = isPlainObj(daily[dateKey]) ? daily[dateKey] : getSettings();
   if (!t.fibre) t.fibre = 30;
   return t;
 }
@@ -2179,7 +2321,7 @@ function saveEditTargets() {
   const kcal    = parseInt(document.getElementById('tgt-kcal').value)    || 0;
   const daily = getDailyTargets();
   daily[viewingDate] = { protein, carbs, fat, kcal, fibre: getTargetsForDate(viewingDate).fibre || 30 };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   closeModal('edit-targets-modal');
   renderToday();
 }
@@ -2190,23 +2332,37 @@ function recordTodayTargets() {
   if (!daily[today]) {
     const s = getSettings();
     daily[today] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30 };
-    LS.set('mt_daily_targets', daily);
+    LS.set('mt_daily_targets', daily, true); // runs on every launch; failing here costs nothing
   }
 }
 
-function todayKey() { return new Date().toISOString().slice(0, 10); }
+// Day keys are the user's local calendar day (YYYY-MM-DD), never the UTC date.
+function localDateKey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function todayKey() { return localDateKey(new Date()); }
+// Adds n days to a YYYY-MM-DD key on local dates, so clock-change days count once.
+function shiftDateKey(key, n) {
+  const [y, m, d] = key.split('-').map(Number);
+  return localDateKey(new Date(y, m - 1, d + n));
+}
 
 function getDayLog(dateKey) {
   const logs = getLogs();
   return logs.find(d => d.date === dateKey) || { date: dateKey, entries: [] };
 }
 
-function saveDayLog(dateKey, day) {
+// Saves one or more [dateKey, day] pairs in a single write, so a move between days is never
+// half done. Returns false when nothing could be stored.
+function saveDayLogs(pairs) {
   const logs = getLogs();
-  const idx = logs.findIndex(d => d.date === dateKey);
-  if (idx >= 0) logs[idx] = day; else logs.push(day);
-  LS.set('mt_logs', logs);
+  for (const [dateKey, day] of pairs) {
+    const idx = logs.findIndex(d => d.date === dateKey);
+    if (idx >= 0) logs[idx] = day; else logs.push(day);
+  }
+  return LS.set('mt_logs', logs);
 }
+function saveDayLog(dateKey, day) { return saveDayLogs([[dateKey, day]]); }
 
 function deduplicateLogs() {
   const logs = getLogs();
@@ -2226,7 +2382,7 @@ function deduplicateLogs() {
     }
   }
   if (deduped.length < logs.length) {
-    LS.set('mt_logs', deduped);
+    LS.set('mt_logs', deduped, true);
     console.log(`[dedup] Merged ${logs.length - deduped.length} duplicate date(s)`);
   }
 }
@@ -2236,8 +2392,32 @@ function deduplicateLogs() {
 // ═══════════════════════════════════════════════════
 let currentView = 'today';
 let viewingDate = todayKey();
+let loadedDay = viewingDate;
+
+// The app can stay open (or be resumed) across midnight. When the day changes, move
+// the view to the new today only if the user was looking at the old today.
+function checkDayRollover() {
+  const now = todayKey();
+  if (now === loadedDay) return;
+  if (viewingDate === loadedDay) viewingDate = now;
+  loadedDay = now;
+  recordTodayTargets();
+  renderToday();
+  if (currentView === 'fasting') renderFastingView();
+}
+
+// The timer and window-focus checks wait while the user is typing or has a form open, so an
+// unsaved value is not wiped and the form saves to the day it was opened for. Resuming the
+// app, switching tabs and adding food, water or exercise still check straight away.
+function checkDayRolloverWhenIdle() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  if (document.querySelector('.modal-backdrop.open')) return;
+  checkDayRollover();
+}
 
 function switchView(name, btn) {
+  checkDayRollover();
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   document.getElementById('view-' + name).classList.add('active');
@@ -2272,7 +2452,7 @@ function renderToday() {
   document.getElementById('kcal-remaining').textContent = Math.max(0, Math.round(s.kcal - totals.kcal));
 
   // Net kcal (exercise burn)
-  const burned = getTodayBurned();
+  const burned = getBurnedFor(viewingDate);
   const netEl = document.getElementById('net-kcal-display');
   if (netEl) {
     if (burned > 0) {
@@ -2293,7 +2473,7 @@ function renderToday() {
     return `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('${m}','${label === 'P' ? 'Protein' : label === 'C' ? 'Carbs' : 'Fat'}','g')" style="cursor:pointer;">
       <span class="bar-label">${label}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${pctM}%;background:${color};"></div></div>
-      <span class="bar-text">${r1(val)}/${s[m]}g</span>
+      <span class="bar-text">${r1(val)}/${num(s[m])}g</span>
     </div>`;
   }).join('');
 
@@ -2304,7 +2484,7 @@ function renderToday() {
   bars.innerHTML += `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('fibre','Fibre','g')" style="cursor:pointer;">
     <span class="bar-label" style="color:var(--fibre);">Fibre</span>
     <div class="bar-track"><div class="bar-fill" style="width:${fibrePct}%;background:var(--fibre);"></div></div>
-    <span class="bar-text">${r1(fibreVal)}/${fibreTarget}g</span>
+    <span class="bar-text">${r1(fibreVal)}/${num(fibreTarget)}g</span>
   </div>`;
 
   // Sugar warning
@@ -2349,7 +2529,7 @@ function renderToday() {
       html += entries.map(e => `
         <div class="log-entry">
           <div class="log-info">
-            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${e.weight}g</span>` : ''}</div>
+            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${num(e.weight)}g</span>` : ''}</div>
             <div class="log-macros">P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
           </div>
           <span class="log-kcal">${Math.round(e.kcal)}</span>
@@ -2395,9 +2575,9 @@ function renderToday() {
       const prev = recent.length>1 ? recent[recent.length-2] : null;
       const diff = prev ? r1(last.weight - prev.weight) : null;
       chartBody.innerHTML += `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px;">
-        <span>${recent[0].date.slice(5)}</span>
-        <span style="font-weight:700;color:var(--text);">${last.weight}kg ${diff!==null?(diff>0?'▲':'▼')+Math.abs(diff)+'kg':''}</span>
-        <span>${last.date.slice(5)}</span></div>`;
+        <span>${esc(String(recent[0].date).slice(5))}</span>
+        <span style="font-weight:700;color:var(--text);">${num(last.weight)}kg ${diff!==null?(diff>0?'▲':'▼')+Math.abs(diff)+'kg':''}</span>
+        <span>${esc(String(last.date).slice(5))}</span></div>`;
     } else if (wLog.length < 2) {
       chartCard.style.display = '';
       if (chartBody) chartBody.innerHTML = `<div style="color:var(--muted);font-size:13px;text-align:center;padding:10px 0;">Log at least 2 weigh-ins to see your chart</div>`;
@@ -2425,7 +2605,7 @@ function renderToday() {
     if (!aiCard.hasAttribute('data-pref-hidden')) {
       aiCard.style.display = showAI ? '' : 'none';
     }
-    if (showAI) renderAIDailySummary(viewingDate);
+    if (showAI) { try { renderAIDailySummary(viewingDate); } catch (e) { console.error('AI summary could not be shown', e); } }
   }
 
   // Feature 2, 5, exercise, fasting
@@ -2436,12 +2616,12 @@ function renderToday() {
 
 function sumEntries(entries) {
   return entries.reduce((acc, e) => ({
-    kcal: acc.kcal + (e.kcal||0),
-    protein: acc.protein + (e.protein||0),
-    carbs: acc.carbs + (e.carbs||0),
-    fat: acc.fat + (e.fat||0),
-    fibre: acc.fibre + (e.fibre||0),
-    sugar: acc.sugar + (e.sugar||0)
+    kcal: acc.kcal + num(e.kcal),
+    protein: acc.protein + num(e.protein),
+    carbs: acc.carbs + num(e.carbs),
+    fat: acc.fat + num(e.fat),
+    fibre: acc.fibre + num(e.fibre),
+    sugar: acc.sugar + num(e.sugar)
   }), { kcal:0, protein:0, carbs:0, fat:0, fibre:0, sugar:0 });
 }
 
@@ -2485,18 +2665,20 @@ function confirmEditEntry() {
   e.protein = parseFloat(document.getElementById('edit-protein').value) || 0;
   e.carbs = parseFloat(document.getElementById('edit-carbs').value) || 0;
   e.fat = parseFloat(document.getElementById('edit-fat').value) || 0;
+  let saved;
   if (newDateKey !== dateKey) {
     day.entries.splice(idx, 1);
-    saveDayLog(dateKey, day);
     const newDay = getDayLog(newDateKey);
     newDay.entries.push(e);
-    saveDayLog(newDateKey, newDay);
+    saved = saveDayLogs([[dateKey, day], [newDateKey, newDay]]);
   } else {
-    saveDayLog(dateKey, day);
+    saved = saveDayLog(dateKey, day);
   }
+  if (!saved) return false; // the edit stays on screen
   closeModal('edit-entry-modal');
   renderToday();
   toast('Entry updated');
+  return true;
 }
 
 function saveEditEntryToFoods() {
@@ -2528,17 +2710,17 @@ function saveEditEntryToFoods() {
   };
   if (existing >= 0) customs[existing] = entry;
   else customs.push(entry);
-  LS.set('mt_custom_foods', customs);
+  if (!LS.set('mt_custom_foods', customs)) return;
 
   // Also update the barcode cache so next scan uses corrected values
   if (barcode) {
     const cache = getBarcodeCache();
     cache[barcode] = { name: entry.name, kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, defaultWeight: entry.defaultWeight, barcode };
-    LS.set('mt_barcode_cache', cache);
+    LS.set('mt_barcode_cache', cache, true);
   }
 
   // Also update the current log entry with edited values
-  confirmEditEntry();
+  if (!confirmEditEntry()) return;
   toast('Saved to My Foods');
 }
 
@@ -2678,13 +2860,24 @@ function switchLogTab(tab, btn) {
 let currentFacingMode = 'environment';
 let nativeRafId = null; // requestAnimationFrame id for BarcodeDetector loop
 
+// Only product barcodes (EAN-13, EAN-8, UPC-A, UPC-E, and ITF for 14-digit case codes) are read.
+function makeRetailZXingReader() {
+  try {
+    const hints = new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.ITF]);
+    return new ZXing.BrowserMultiFormatReader(hints);
+  } catch (e) {
+    return new ZXing.BrowserMultiFormatReader();
+  }
+}
+
 async function handleScannedBarcode(text) {
   document.getElementById('scan-status').textContent = 'Looking up barcode…';
   const food = await lookupBarcode(text);
   if (food) showWeightModal(food, true);
   else {
-    document.getElementById('scan-status').textContent = 'Product not found — try search tab.';
-    toast('Barcode not found — try search');
+    document.getElementById('scan-status').textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
+    toast(barcodeFailMessage());
     startScan(); // resume
   }
 }
@@ -2699,7 +2892,7 @@ async function startScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
     document.querySelector('[onclick="toggleScan()"]').textContent = 'Stop Camera';
@@ -2744,7 +2937,7 @@ async function startScanNative() {
 async function startScanZXing() {
   if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
   try {
-    codeReader = new ZXing.BrowserMultiFormatReader();
+    codeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } } };
     await codeReader.decodeFromConstraints(constraints, 'scan-video', async (result, err) => {
       if (result) {
@@ -2831,7 +3024,15 @@ function mergeOFFInto(base, off) {
   return base;
 }
 
+// Every barcode lookup goes through here: only 6 to 14 digits is a product barcode.
+let lastBarcodeRejected = false;
+function barcodeFailMessage() {
+  return lastBarcodeRejected ? 'That is not a product barcode — scan the barcode on the packaging' : 'Barcode not found — try search';
+}
 async function lookupBarcode(barcode) {
+  barcode = String(barcode == null ? '' : barcode).replace(/\s+/g, '');
+  lastBarcodeRejected = !/^\d{6,14}$/.test(barcode);
+  if (lastBarcodeRejected) return null;
   const customs = getCustomFoods();
   const cache   = getBarcodeCache();
 
@@ -2846,7 +3047,7 @@ async function lookupBarcode(barcode) {
     enrichFromSeed(result);
     // Persist enrichment back to custom food
     Object.assign(byBarcode, { fibre: result.fibre, sugar: result.sugar, sodium: result.sodium });
-    LS.set('mt_custom_foods', customs);
+    LS.set('mt_custom_foods', customs, true);
     return result;
   }
 
@@ -2864,11 +3065,11 @@ async function lookupBarcode(barcode) {
     if (byName) {
       byName.barcode = barcode;
       mergeOFFInto(byName, food);
-      LS.set('mt_custom_foods', customs);
+      LS.set('mt_custom_foods', customs, true);
       return { ...byName, defaultWeight: byName.defaultWeight || food.defaultWeight };
     }
     cache[barcode] = food;
-    LS.set('mt_barcode_cache', cache);
+    LS.set('mt_barcode_cache', cache, true);
     return food;
   }
 
@@ -2997,7 +3198,7 @@ async function doSearch() {
   el.innerHTML = all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
-      <div class="result-macros">${r.kcal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g (per 100g)</div>
+      <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g · C ${num(r.carbs)}g · F ${num(r.fat)}g (per 100g)</div>
     </div>`).join('');
   window._searchResults = all;
 }
@@ -3038,7 +3239,7 @@ function saveAndLogManual() {
   const existing = customs.findIndex(c => c.name.toLowerCase() === f.name.toLowerCase());
   if (existing >= 0) customs[existing] = { ...customs[existing], ...f };
   else customs.push({ id: uid(), ...f });
-  LS.set('mt_custom_foods', customs);
+  if (!LS.set('mt_custom_foods', customs)) return;
   toast(existing >= 0 ? 'Updated in My Foods' : 'Saved to My Foods');
   showWeightModal(f);
 }
@@ -3100,7 +3301,7 @@ function confirmLogFood() {
   const f = pendingFood;
   const keepScanning = f._keepScanning;
   const factor = w / 100;
-  addEntryToLog({
+  const added = addEntryToLog({
     id: uid(), name: f.name, weight: w, meal: selectedMeal,
     kcal: r1(f.kcal * factor),
     protein: r1(f.protein * factor),
@@ -3115,12 +3316,13 @@ function confirmLogFood() {
     per100fat: f.fat,
     barcode: f.barcode || null
   });
-  // Auto-save to custom foods (upsert)
+  if (!added) return; // not stored: the form stays open with what was typed
+  // Auto-save to custom foods (upsert); a convenience, so it may fail quietly
   const customs = getCustomFoods();
   const ci = f.barcode ? customs.findIndex(c => c.barcode === f.barcode) : customs.findIndex(c => c.name.toLowerCase() === f.name.toLowerCase());
   if (ci >= 0) customs[ci] = { ...customs[ci], ...{ name: f.name, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, defaultWeight: f.defaultWeight || 100, barcode: f.barcode || customs[ci].barcode } };
   else customs.push({ id: uid(), name: f.name, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, defaultWeight: f.defaultWeight || 100, barcode: f.barcode || null });
-  LS.set('mt_custom_foods', customs);
+  LS.set('mt_custom_foods', customs, true);
 
   if (pendingFood) pendingFood._keepScanning = false; // prevent closeModal from double-starting
   closeModal('weight-modal');
@@ -3129,9 +3331,10 @@ function confirmLogFood() {
 }
 
 function addEntryToLog(entry) {
+  checkDayRollover();
   const day = getDayLog(viewingDate);
   day.entries.push(entry);
-  saveDayLog(viewingDate, day);
+  return saveDayLog(viewingDate, day);
 }
 
 // ═══════════════════════════════════════════════════
@@ -3188,7 +3391,7 @@ function confirmLogRecipe() {
   if (!w || w <= 0) { toast('Enter a valid weight'); return; }
   const r = pendingRecipeForLog;
   const n = recipeNutritionForWeight(r, w);
-  addEntryToLog({ id: uid(), name: r.name, weight: w, ...n });
+  if (!addEntryToLog({ id: uid(), name: r.name, weight: w, ...n })) return;
   closeModal('recipe-log-modal');
   toast(`Added ${r.name}`);
 }
@@ -3260,7 +3463,7 @@ function renderRecipeIngredients() {
   el.innerHTML = editingRecipeIngredients.map((ing, i) => `
     <div class="ingredient-row">
       <div style="flex:1;">
-        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${ing.weight}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
+        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
       <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
@@ -3317,7 +3520,7 @@ async function startIngredientScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
     const ingCanvas = document.createElement('canvas');
@@ -3341,7 +3544,7 @@ async function startIngredientScanNative() {
           if (statusEl) statusEl.textContent = 'Looking up barcode…';
           const food = await lookupBarcode(results[0].rawValue);
           if (food) showIngredientWeight(food);
-          else { toast('Barcode not found — try search'); if (statusEl) statusEl.textContent = 'Not found'; }
+          else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
         } else {
           ingRafId = requestAnimationFrame(tick);
         }
@@ -3355,7 +3558,7 @@ async function startIngredientScanZXing() {
   if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
   const statusEl = document.getElementById('ing-scan-status');
   try {
-    ingCodeReader = new ZXing.BrowserMultiFormatReader();
+    ingCodeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } };
     await ingCodeReader.decodeFromConstraints(constraints, 'ing-scan-video', async (result, err) => {
       if (result) {
@@ -3365,7 +3568,7 @@ async function startIngredientScanZXing() {
         if (statusEl) statusEl.textContent = 'Looking up barcode…';
         const food = await lookupBarcode(text);
         if (food) showIngredientWeight(food);
-        else { toast('Barcode not found — try search'); if (statusEl) statusEl.textContent = 'Not found'; }
+        else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
       }
       if (err && !(err instanceof ZXing.NotFoundException)) console.warn(err);
     });
@@ -3402,7 +3605,7 @@ function addRecipeIngredient(mode) {
     content.innerHTML = foods.map((f, i) => `
       <div class="result-item" onclick="pickIngredientFood(${i}, 'saved')">
         <div class="result-name">${esc(f.name)}</div>
-        <div class="result-macros">${f.kcal} kcal · P ${f.protein}g per 100g</div>
+        <div class="result-macros">${num(f.kcal)} kcal · P ${num(f.protein)}g per 100g</div>
       </div>`).join('');
     window._ingFoods = foods;
     openModal('ingredient-modal');
@@ -3450,7 +3653,7 @@ async function doIngSearch() {
   el.innerHTML = all.slice(0, 20).map((r, i) => `
     <div class="result-item" onclick="pickIngredientFood(${i}, 'search')">
       <div class="result-name">${esc(r.name)}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
-      <div class="result-macros">${r.kcal} kcal · P ${r.protein}g per 100g</div>
+      <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g per 100g</div>
     </div>`).join('');
   window._ingFoods = all;
 }
@@ -3466,7 +3669,7 @@ function showIngredientWeight(food) {
   const content = document.getElementById('ingredient-modal-content');
   content.innerHTML = `
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;">${esc(food.name)}</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${food.kcal} kcal · P ${food.protein}g · C ${food.carbs}g · F ${food.fat}g</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
     <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight-final" value="100" min="1"></div>
     <button class="btn btn-primary" onclick="confirmIngredient()">Add to Recipe</button>`;
 }
@@ -3523,7 +3726,7 @@ function saveRecipe() {
   } else {
     recipes.push(recipe);
   }
-  LS.set('mt_recipes', recipes);
+  if (!LS.set('mt_recipes', recipes)) return;
   localStorage.removeItem('mt_recipe_draft');
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
@@ -3573,7 +3776,7 @@ function renderSettings() {
     <div class="log-entry">
       <div class="log-info">
         <div class="log-name">${esc(f.name)}</div>
-        <div class="log-macros">Per 100g: ${f.kcal} kcal · P ${f.protein}g · C ${f.carbs}g · F ${f.fat}g</div>
+        <div class="log-macros">Per 100g: ${num(f.kcal)} kcal · P ${num(f.protein)}g · C ${num(f.carbs)}g · F ${num(f.fat)}g</div>
       </div>
       <button class="btn-icon" onclick="deleteCustomFood(${i})">✕</button>
     </div>`).join('');
@@ -3590,10 +3793,10 @@ function saveSettings() {
     sugarLimit: parseFloat(document.getElementById('set-sugar-limit').value) || 60,
     waterTarget: parseFloat(document.getElementById('set-water').value) || 2000
   };
-  LS.set('mt_settings', s);
+  if (!LS.set('mt_settings', s)) return;
   const daily = getDailyTargets();
   daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   toast('Targets saved!');
 }
 
@@ -3604,25 +3807,181 @@ function deleteCustomFood(i) {
   renderSettings();
 }
 
+// ─── Backup file (Export / Import JSON) ───
+// Format 2 adds a header, the scanned-product cache, theme, recipe draft and AI summaries.
+// Import still accepts format 1 files (no header) and files from newer versions: fields this
+// version does not know are kept as they are. API keys and sync settings are never included.
+const BACKUP_FORMAT_VERSION = 2;
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const NUMERIC_FIELDS = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'satFat', 'sodium', 'potassium',
+  'cholesterol', 'weight', 'defaultWeight', 'per100kcal', 'per100protein', 'per100carbs', 'per100fat',
+  'totalWeight', 'sugarLimit', 'waterTarget', 'duration_min', 'kcal_burned', 'windowHours', 'startHour'];
+
+// Known numeric fields become finite numbers; anything else in the object is kept as it is.
+// A value that is not a number becomes 0, or is left out when dropBad is set (so targets fall
+// back to their defaults). null means "not known" in the app and is kept.
+function cleanNumbers(o, dropBad) {
+  let out = o;
+  for (const f of NUMERIC_FIELDS) {
+    const v = o[f];
+    if (v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v))) continue;
+    if (out === o) out = { ...o };
+    const n = readNumber(v);
+    if (n !== null) out[f] = n; else if (dropBad) delete out[f]; else out[f] = 0;
+  }
+  return out;
+}
+// Items that are not objects (or have no proper date where one is needed) are left out and counted.
+function cleanList(list, ctx, cleanItem) {
+  const out = [];
+  for (const item of list) {
+    const c = isPlainObj(item) ? cleanItem(item, ctx) : null;
+    if (c) out.push(c); else ctx.skipped++;
+  }
+  return out;
+}
+function cleanMap(map, ctx, cleanValue, dayKeys) {
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    const c = (!dayKeys || DAY_KEY_RE.test(k)) ? cleanValue(v, ctx) : null;
+    if (c !== null) out[k] = c; else ctx.skipped++;
+  }
+  return out;
+}
+const isDayKey = d => typeof d === 'string' && DAY_KEY_RE.test(d);
+const cleanFood = f => cleanNumbers(f);
+const cleanDated = item => isDayKey(item.date) ? cleanNumbers(item) : null;
+function cleanIngredients(o, ctx) {
+  if (o.ingredients === undefined || Array.isArray(o.ingredients) && o.ingredients.every(isPlainObj)) {
+    return o.ingredients === undefined ? o : { ...o, ingredients: o.ingredients.map(cleanFood) };
+  }
+  if (!Array.isArray(o.ingredients)) { ctx.skipped++; return { ...o, ingredients: [] }; }
+  return { ...o, ingredients: cleanList(o.ingredients, ctx, cleanFood) };
+}
+function cleanLogDay(d, ctx) {
+  if (!isDayKey(d.date)) return null;
+  if (d.entries !== undefined && !Array.isArray(d.entries)) ctx.skipped++;
+  return { ...d, entries: Array.isArray(d.entries) ? cleanList(d.entries, ctx, cleanFood) : [] };
+}
+function cleanRecipe(r, ctx) {
+  const c = cleanIngredients(cleanNumbers(r), ctx);
+  if (isPlainObj(c.totalNutrition)) return { ...c, totalNutrition: cleanNumbers(c.totalNutrition) };
+  ctx.skipped++;
+  return { ...c, totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+}
+function cleanDisplayPrefs(p) {
+  // Merged over the defaults; this device keeps its own Developer Mode setting.
+  return { ...mergeDisplayPrefs(shapeDisplayPrefs(p)), adminMode: getDisplayPrefs().adminMode };
+}
+
+const BACKUP_PARTS = [
+  { key: 'logs', name: 'food log', store: 'mt_logs', list: cleanLogDay, label: n => plural(n, 'day', 'days') + ' of food logs' },
+  { key: 'recipes', name: 'recipes', store: 'mt_recipes', list: cleanRecipe, label: n => plural(n, 'recipe', 'recipes') },
+  { key: 'customFoods', name: 'saved foods', store: 'mt_custom_foods', list: cleanFood, label: n => plural(n, 'saved food', 'saved foods') },
+  { key: 'settings', name: 'targets and settings', store: 'mt_settings', obj: s => cleanNumbers(s, true), label: () => 'targets and settings' },
+  { key: 'dailyTargets', name: 'daily targets', store: 'mt_daily_targets', obj: (m, ctx) => cleanMap(m, ctx, v => isPlainObj(v) ? cleanNumbers(v, true) : null, true), label: () => 'daily targets' },
+  { key: 'weightLog', name: 'weight log', store: 'mt_weight_log', list: cleanDated, label: n => plural(n, 'weigh-in', 'weigh-ins') },
+  { key: 'waterLog', name: 'water log', store: 'mt_water_log', obj: (m, ctx) => cleanMap(m, ctx, v => readNumber(v), true), label: () => 'water log' },
+  { key: 'exerciseLog', name: 'exercise log', store: 'mt_exercise_log', list: cleanDated, label: n => plural(n, 'exercise', 'exercises') },
+  { key: 'ifSettings', name: 'fasting settings', store: 'mt_if_settings', obj: s => cleanNumbers(s, true), label: () => 'fasting settings' },
+  { key: 'ifLog', name: 'fasting log', store: 'mt_if_log', list: cleanDated, label: n => plural(n, 'fast', 'fasts') },
+  { key: 'displayPrefs', name: 'display preferences', store: DISPLAY_PREFS_KEY, obj: cleanDisplayPrefs, label: () => 'display preferences' },
+  { key: 'barcodeCache', name: 'scanned products', store: 'mt_barcode_cache', obj: (m, ctx) => cleanMap(m, ctx, v => isPlainObj(v) ? cleanNumbers(v) : null), label: () => 'scanned products' },
+  { key: 'recipeDraft', name: 'unsaved recipe draft', store: 'mt_recipe_draft', obj: cleanIngredients, label: () => 'unsaved recipe draft' },
+  { key: 'aiDailySummary', name: 'AI daily summaries', store: 'mt_ai_daily_summary', obj: m => m, label: () => 'AI daily summaries' },
+  { key: 'aiWeeklySummary', name: 'AI weekly summaries', store: 'mt_ai_weekly_summary', obj: m => m, label: () => 'AI weekly summaries' },
+  { key: 'theme', name: 'theme', store: 'mt_theme', text: t => ['dark', 'light', 'auto'].includes(t) ? t : null, label: () => 'theme' }
+];
+
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+// Checks a whole backup file without writing anything. Returns { error } when nothing in it
+// can be used, otherwise { parts: [{ store, text, label }], unreadable: [labels], skipped }.
+function sanitizeBackup(data) {
+  if (!isPlainObj(data)) return { error: 'This file is not a Macrolog backup. Nothing was imported.' };
+  if (data.app !== undefined && data.app !== 'macrolog') return { error: 'This file is from a different app. Nothing was imported.' };
+  const ctx = { skipped: 0 };
+  const parts = [], unreadable = [];
+  for (const p of BACKUP_PARTS) {
+    const v = data[p.key];
+    if (v === undefined) continue;
+    let clean = null, size = 0;
+    if (p.list && Array.isArray(v)) { clean = cleanList(v, ctx, p.list); size = clean.length; }
+    else if (p.obj && isPlainObj(v)) clean = p.obj(v, ctx);
+    else if (p.text && typeof v === 'string') clean = p.text(v);
+    if (clean === null) { unreadable.push(p.name); continue; }
+    parts.push({ store: p.store, text: p.text ? clean : JSON.stringify(clean), label: p.label(size) });
+  }
+  if (!parts.length) {
+    return { error: unreadable.length
+      ? 'This backup could not be read (' + unreadable.join(', ') + '). Nothing was imported.'
+      : 'Nothing Macrolog can use was found in this file. Nothing was imported.' };
+  }
+  return { parts, unreadable, skipped: ctx.skipped };
+}
+
 function exportData() {
+  let recipeDraft;
+  try { recipeDraft = JSON.parse(localStorage.getItem('mt_recipe_draft')) || undefined; } catch (e) {}
+  const versionEl = document.getElementById('app-version');
   const data = {
-    logs: getLogs(),
+    app: 'macrolog',
+    formatVersion: BACKUP_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    appVersion: versionEl ? versionEl.textContent.replace('Version ', '').trim() : '',
+    logs: realData('mt_logs', getLogs()),
     recipes: getRecipes(),
     customFoods: getCustomFoods(),
     settings: getSettings(),
     dailyTargets: getDailyTargets(),
-    weightLog: getWeightLog(),
-    waterLog: getWaterLog(),
+    weightLog: realData('mt_weight_log', getWeightLog()),
+    waterLog: realData('mt_water_log', getWaterLog()),
     exerciseLog: getExerciseLog(),
     ifSettings: getIFSettings(),
     ifLog: getIFLog(),
-    displayPrefs: getDisplayPrefs()
+    displayPrefs: getDisplayPrefs(),
+    barcodeCache: getBarcodeCache(),
+    recipeDraft,
+    aiDailySummary: LS.get('mt_ai_daily_summary', {}),
+    aiWeeklySummary: LS.get('mt_ai_weekly_summary', {}),
+    theme: localStorage.getItem('mt_theme') || undefined
   };
+  // Saved data that could not be read is included as it was found, so it can be recovered.
+  const unreadable = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('mt_corrupt_')) unreadable[k] = localStorage.getItem(k);
+    }
+    // When storage was too full to keep a copy, the original is still under its own key.
+    for (const k of storeUnsafe) {
+      const name = unreadable['mt_corrupt_' + k] === undefined ? 'mt_corrupt_' + k : 'mt_corrupt_' + k + '_current';
+      unreadable[name] = localStorage.getItem(k);
+    }
+  } catch (e) {}
+  if (Object.keys(unreadable).length) data.unreadableData = unreadable;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `macro-tracker-${todayKey()}.json`;
   a.click();
+}
+
+// Writes every part or none: if any write fails, every key is put back exactly as it was.
+function writeBackupParts(parts) {
+  // Keep a damaged original (mt_corrupt_<key>) before it is replaced.
+  parts.forEach(p => { if (STORE_SHAPES[p.store]) readStored(p.store); });
+  const before = parts.map(p => [p.store, localStorage.getItem(p.store)]);
+  try {
+    parts.forEach(p => localStorage.setItem(p.store, p.text));
+    return true;
+  } catch (e) {
+    for (const [k, old] of before.reverse()) {
+      try { if (old === null) localStorage.removeItem(k); else localStorage.setItem(k, old); }
+      catch (e2) { console.error('[import] could not put back ' + k, e2); }
+    }
+    return false;
+  }
 }
 
 function importData() {
@@ -3634,29 +3993,25 @@ function importData() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = ev => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (!confirm('This will overwrite your current data with the imported file. Continue?')) return;
-        if (data.logs !== undefined)         LS.set('mt_logs', data.logs);
-        if (data.recipes !== undefined)      LS.set('mt_recipes', data.recipes);
-        if (data.customFoods !== undefined)  LS.set('mt_custom_foods', data.customFoods);
-        if (data.settings !== undefined)     LS.set('mt_settings', data.settings);
-        if (data.dailyTargets && typeof data.dailyTargets === 'object') LS.set('mt_daily_targets', data.dailyTargets);
-        if (Array.isArray(data.weightLog))   LS.set('mt_weight_log', data.weightLog);
-        if (data.waterLog && typeof data.waterLog === 'object') LS.set('mt_water_log', data.waterLog);
-        if (Array.isArray(data.exerciseLog)) LS.set('mt_exercise_log', data.exerciseLog);
-        if (data.ifSettings && typeof data.ifSettings === 'object') LS.set('mt_if_settings', data.ifSettings);
-        if (Array.isArray(data.ifLog))       LS.set('mt_if_log', data.ifLog);
-        if (data.displayPrefs !== undefined) {
-          const dp = Object.assign({}, data.displayPrefs);
-          delete dp.adminMode; // never import adminMode — it defaults to false
-          LS.set(DISPLAY_PREFS_KEY, dp);
-        }
-        toast('Import successful — reloading…');
-        setTimeout(() => location.reload(), 800);
-      } catch (err) {
-        toast('Import failed: invalid JSON file');
+      let data;
+      try { data = JSON.parse(ev.target.result); }
+      catch (err) { toast('Import failed: this is not a JSON file. Nothing was imported.'); return; }
+      const result = sanitizeBackup(data);
+      if (result.error) { toast(result.error); return; }
+      let msg = 'Import this backup? It contains:\n' + result.parts.map(p => '• ' + p.label).join('\n') +
+        '\n\nThis will overwrite the same data on this device.';
+      if (result.unreadable.length) msg += '\n\nLeft out because it could not be read: ' + result.unreadable.join(', ') + '.';
+      if (result.skipped) msg += '\n\n' + plural(result.skipped, 'damaged item', 'damaged items') + ' will be left out.';
+      if (!confirm(msg)) return;
+      // Imported data replaces the tour's demo records, so they must not be removed from it later.
+      if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
+      // If the demo could not be taken out, its list would later be applied to the imported data.
+      if (localStorage.getItem(TOUR_DEMO_KEY) || !writeBackupParts(result.parts)) {
+        toast('Import failed: not enough storage space. Your data has not been changed.');
+        return;
       }
+      toast('Import successful — reloading…');
+      setTimeout(() => location.reload(), 800);
     };
     reader.readAsText(file);
   };
@@ -3681,9 +4036,26 @@ function getSyncHeaders() {
 function saveSyncSettings() {
   const url = document.getElementById('set-sync-url').value.trim();
   const key = document.getElementById('set-sync-key').value.trim();
-  if (url) { localStorage.setItem('syncServerUrl', url); } else { localStorage.removeItem('syncServerUrl'); }
-  if (key) { localStorage.setItem('syncApiKey', key); } else { localStorage.removeItem('syncApiKey'); }
-  toast(url ? 'Sync settings saved!' : 'Sync URL cleared — sync disabled');
+  if (url) { if (!LS.setText('syncServerUrl', url)) return; } else { localStorage.removeItem('syncServerUrl'); }
+  if (key) { if (!LS.setText('syncApiKey', key)) return; } else { localStorage.removeItem('syncApiKey'); }
+  let warn = '';
+  if (url) {
+    let local = false, secure = false;
+    try {
+      const u = new URL(url);
+      secure = u.protocol === 'https:';
+      // This computer or a home network: http is normal there and the server is not public
+      const h = u.hostname.toLowerCase();
+      local = ['localhost', '127.0.0.1', '[::1]'].includes(h) || (!h.includes('.') && !h.startsWith('[')) ||
+        /\.(local|lan|home\.arpa|internal)$/.test(h) ||
+        /^(10|127)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || /^169\.254\.\d+\.\d+$/.test(h) ||
+        /^\[f[cd]/.test(h) || /^\[fe80:/.test(h);
+    } catch (e) {}
+    if (!secure && !local) warn = ' Tip: use an https address so your log is not sent in the clear.';
+    else if (!key && !local) warn = ' Tip: set an API key on your server, or anyone who finds the address can read and change your log.';
+  }
+  toast(url ? 'Sync settings saved!' + warn : 'Sync URL cleared — sync disabled');
 }
 
 // ═══════════════════════════════════════════════════
@@ -3713,7 +4085,7 @@ function saveAISettings() {
     key: document.getElementById('set-ai-key').value.trim(),
     model: document.getElementById('set-ai-model').value.trim()
   };
-  LS.set('mt_ai_settings', cfg);
+  if (!LS.set('mt_ai_settings', cfg)) return;
   applyDisplayPrefs();
   toast('AI settings saved');
 }
@@ -3768,8 +4140,8 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         generationConfig: { responseMimeType: 'application/json' }
       };
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
       );
       if (res.status === 401 || res.status === 400) { toast('AI error — check API key'); return null; }
       const data = await res.json();
@@ -3857,17 +4229,32 @@ function aiAddToLog() {
   const fat = parseFloat(document.getElementById('ai-res-fat').value) || 0;
   const fibre = parseFloat(document.getElementById('ai-res-fibre').value) || 0;
 
-  addEntryToLog({
+  if (!addEntryToLog({
     id: uid(), name, weight: weight || null, meal: selectedMeal,
     kcal, protein, carbs, fat, fibre, sugar: 0,
     sodium: 0, per100kcal: null, per100protein: null, per100carbs: null, per100fat: null,
     barcode: null, source: 'ai'
-  });
+  })) return;
   renderToday();
   switchView('today');
   document.getElementById('ai-describe-input').value = '';
   document.getElementById('ai-results').style.display = 'none';
   toast('Added to log!');
+}
+
+// AI replies are not always the shape asked for: make them safe to save and to show.
+function toStrArray(v) {
+  if (typeof v === 'string') return v.trim() ? [v] : [];
+  return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+}
+function toStr(v) { return typeof v === 'string' ? v : ''; }
+function normaliseAIDailySummary(r) {
+  r = r && typeof r === 'object' ? r : {};
+  return { headline: toStr(r.headline), wins: toStrArray(r.wins), improvements: toStrArray(r.improvements), focus_tomorrow: toStr(r.focus_tomorrow) };
+}
+function normaliseAIWeeklySummary(r) {
+  r = r && typeof r === 'object' ? r : {};
+  return { headline: toStr(r.headline), patterns: toStrArray(r.patterns), recommendations: toStrArray(r.recommendations), focus_next_week: toStr(r.focus_next_week) };
 }
 
 function renderAIDailySummary(dateKey) {
@@ -3911,14 +4298,16 @@ ${entryList || '(nothing logged)'}`;
   if (!result) return;
 
   const cache = LS.get('mt_ai_daily_summary', {});
-  cache[viewingDate] = result;
-  LS.set('mt_ai_daily_summary', cache);
+  const clean = normaliseAIDailySummary(result);
+  cache[viewingDate] = clean;
+  LS.set('mt_ai_daily_summary', cache, true); // a cache: it can be made again
 
   const bodyEl = document.getElementById('ai-daily-body');
-  if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(result);
+  if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(clean);
 }
 
 function formatAIDailySummary(r) {
+  r = normaliseAIDailySummary(r);
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.wins && r.wins.length) {
     html += `<div style="font-size:12px;font-weight:600;color:var(--protein);margin-bottom:4px;">✓ Wins</div>`;
@@ -3947,7 +4336,7 @@ async function generateWeeklySummary() {
   const diff = (day === 0 ? -6 : 1 - day);
   const weekStart = new Date(now);
   weekStart.setDate(now.getDate() + diff);
-  const weekKey = weekStart.toISOString().slice(0, 10);
+  const weekKey = localDateKey(weekStart);
 
   const cache = LS.get('mt_ai_weekly_summary', {});
   if (cache[weekKey]) {
@@ -3961,9 +4350,7 @@ async function generateWeeklySummary() {
   // Build 7-day summary
   const days = [];
   for (let i = 0; i < 7; i++) {
-    const d = new Date(weekStart);
-    d.setDate(weekStart.getDate() + i);
-    const dk = d.toISOString().slice(0, 10);
+    const dk = shiftDateKey(weekKey, i);
     const log = getDayLog(dk);
     if (log.entries.length) {
       const t = sumEntries(log.entries);
@@ -3985,14 +4372,16 @@ async function generateWeeklySummary() {
 
   if (!result) return;
 
-  cache[weekKey] = result;
-  LS.set('mt_ai_weekly_summary', cache);
+  const clean = normaliseAIWeeklySummary(result);
+  cache[weekKey] = clean;
+  LS.set('mt_ai_weekly_summary', cache, true); // a cache: it can be made again
 
   const bodyEl = document.getElementById('ai-weekly-body');
-  if (bodyEl) bodyEl.innerHTML = formatAIWeeklySummary(result);
+  if (bodyEl) bodyEl.innerHTML = formatAIWeeklySummary(clean);
 }
 
 function formatAIWeeklySummary(r) {
+  r = normaliseAIWeeklySummary(r);
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.patterns && r.patterns.length) {
     html += `<div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px;">Patterns</div>`;
@@ -4013,7 +4402,7 @@ function syncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
   const data = {
-    logs: getLogs(), recipes: getRecipes(),
+    logs: realData('mt_logs', getLogs()), recipes: getRecipes(),
     customFoods: getCustomFoods(), settings: getSettings()
   };
   fetch(syncUrl + '/sync/food-log', {
@@ -4048,6 +4437,10 @@ const SEED_FOODS = [
 const FIBRE_LOOKUP = {};
 for (const s of SEED_FOODS) FIBRE_LOOKUP[s.name.toLowerCase()] = s.fibre;
 
+// Largest believable values from the sync server: grams per logged food, and daily targets.
+const SYNC_ENTRY_LIMITS = [['fibre', 500], ['sugar', 1000], ['sodium', 100]];
+const SYNC_TARGET_LIMITS = [['kcal', 20000], ['protein', 1000], ['carbs', 2000], ['fat', 1000]];
+
 function fetchSyncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
@@ -4057,12 +4450,13 @@ function fetchSyncFoodLog() {
       return r.json();
     })
     .then(serverData => {
-      if (!serverData || !serverData.logs) return;
+      if (!serverData || !Array.isArray(serverData.logs)) return;
       // Build a map of server entries by ID for fast lookup
       const serverById = {};
       for (const day of serverData.logs) {
-        for (const entry of (day.entries || [])) {
-          if (entry.id) serverById[entry.id] = entry;
+        if (!isPlainObj(day) || !Array.isArray(day.entries)) continue;
+        for (const entry of day.entries) {
+          if (isPlainObj(entry) && entry.id) serverById[entry.id] = entry;
         }
       }
       // Merge fibre/sugar/sodium from server into local entries
@@ -4072,16 +4466,16 @@ function fetchSyncFoodLog() {
         for (const entry of (day.entries || [])) {
           const srv = serverById[entry.id];
           if (!srv) continue;
-          for (const field of ['fibre', 'sugar', 'sodium']) {
-            if ((entry[field] === 0 || entry[field] == null) && srv[field] > 0) {
-              entry[field] = srv[field];
+          for (const [field, max] of SYNC_ENTRY_LIMITS) {
+            const n = readNumber(srv[field], 0, max); // text numbers become numbers; nonsense is ignored
+            if ((entry[field] === 0 || entry[field] == null) && n > 0) {
+              entry[field] = n;
               changed = true;
             }
           }
         }
       }
-      if (changed) {
-        LS.set('mt_logs', logs);
+      if (changed && getSyncUrl() && LS.set('mt_logs', logs, true)) {
         renderToday();
         toast('Fibre data synced from server');
       }
@@ -4098,30 +4492,60 @@ function fetchSyncTargets() {
       return r.json();
     })
     .then(t => {
-      if (t && t.date === todayKey()) {
-        const s = getSettings();
-        s.kcal = t.kcal || s.kcal;
-        s.protein = t.protein || s.protein;
-        s.carbs = t.carbs || s.carbs;
-        s.fat = t.fat || s.fat;
-        localStorage.setItem('mt_settings', JSON.stringify(s));
-        const daily = getDailyTargets();
-        daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30 };
-        LS.set('mt_daily_targets', daily);
-        renderToday();
-        renderSettings();
+      if (!isPlainObj(t) || t.date !== todayKey()) return;
+      // The server's targets apply to today only: they go into today's record and the
+      // targets in Settings (used for every other day) stay as the user set them.
+      const today = todayKey();
+      const daily = getDailyTargets();
+      const base = getTargetsForDate(today);
+      const rec = isPlainObj(daily[today]) ? { ...daily[today] }
+        : { kcal: base.kcal, protein: base.protein, carbs: base.carbs, fat: base.fat, fibre: base.fibre || 30 };
+      let changed = false;
+      for (const [field, max] of SYNC_TARGET_LIMITS) {
+        const n = readNumber(t[field], 0, max); // zero, negative, absurd or non-numbers are ignored
+        if (n > 0 && n !== rec[field]) { rec[field] = n; changed = true; }
       }
+      if (!changed || !getSyncUrl()) return; // sync turned off (or data cleared) meanwhile
+      daily[today] = rec;
+      if (!LS.set('mt_daily_targets', daily, true)) return;
+      renderToday();
     })
     .catch(() => {}); // silent fail — use local targets
 }
 
-function clearData() {
-  if (!confirm('Delete ALL data? This cannot be undone.')) return;
-  ['mt_logs','mt_recipes','mt_custom_foods','mt_barcode_cache'].forEach(k => localStorage.removeItem(k));
-  renderToday();
-  renderRecipes();
-  renderSettings();
-  toast('Data cleared');
+// Everything this app stores in the browser starts with mt_, apart from the two sync settings.
+const APP_KEYS_WITHOUT_PREFIX = ['syncServerUrl', 'syncApiKey'];
+function isAppStorageKey(k) { return k.startsWith('mt_') || APP_KEYS_WITHOUT_PREFIX.includes(k); }
+// Not personal, so Clear All Data keeps them: the colour theme, and that the tour was seen.
+const KEPT_BY_CLEAR_DATA = ['mt_theme', 'mt_tour_complete'];
+// Open Food Facts and USDA replies the service worker keeps show what was searched and scanned.
+const FOOD_LOOKUP_HOSTS = /(^|\.)(openfoodfacts\.org|api\.nal\.usda\.gov)$/;
+
+async function clearData() {
+  if (!confirm('Delete everything Macrolog has saved on this device?\n\n' +
+    'This deletes your food log, recipes, saved foods, weight, water, exercise and fasting history, ' +
+    'targets, settings, AI summaries, your saved AI API key, and your sync server address and key. ' +
+    'Your colour theme is kept.\n\n' +
+    'To keep a copy, tap Cancel and use Export JSON first.')) return;
+  if (!confirm('This cannot be undone. Delete everything now?')) return;
+  if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && isAppStorageKey(k) && !KEPT_BY_CLEAR_DATA.includes(k)) keys.push(k);
+  }
+  keys.forEach(k => localStorage.removeItem(k));
+  toast('Everything deleted. Restarting…');
+  // Food searches cached for offline use go too; the app's own files stay.
+  try {
+    if (window.caches) {
+      const tidy = caches.keys().then(names => Promise.all(names.map(n => caches.open(n).then(c =>
+        c.keys().then(reqs => Promise.all(reqs.filter(r => FOOD_LOOKUP_HOSTS.test(new URL(r.url).hostname)).map(r => c.delete(r))))))));
+      await Promise.race([tidy, new Promise(r => setTimeout(r, 3000))]);
+    }
+  } catch (e) { console.warn('[clear] cached food searches not removed', e); }
+  // Start again from storage, so nothing still on screen or in memory can be saved back.
+  location.reload();
 }
 
 // ═══════════════════════════════════════════════════
@@ -4152,7 +4576,10 @@ document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
 // ═══════════════════════════════════════════════════
 function r1(v) { return Math.round((v||0) * 10) / 10; }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// esc() is for HTML text and double- or single-quoted attributes only; never use it inside a JavaScript string in an inline handler.
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// A stored number about to be shown in the page: always a finite number, never text that could be markup.
+function num(v) { const n = readNumber(v); return n === null ? 0 : n; }
 
 let toastTimer;
 function toast(msg) {
@@ -4175,7 +4602,7 @@ function logWeightToday(val) {
   const idx = log.findIndex(e => e.date === viewingDate);
   if (idx >= 0) log[idx].weight = w;
   else { log.push({ date: viewingDate, weight: w }); log.sort((a,b) => a.date.localeCompare(b.date)); }
-  LS.set('mt_weight_log', log);
+  if (!LS.set('mt_weight_log', log)) return; // the typed weight stays in the box
   // Show saved feedback
   const ind = document.getElementById('weight-saved-indicator');
   const valEl = document.getElementById('weight-saved-val');
@@ -4188,23 +4615,36 @@ function logWeightToday(val) {
   renderToday();
 }
 
+// What each Delete button in a list was drawn for: its position then and the record itself.
+// Another tab (or a restore) may change the stored list after it is drawn, so a delete only
+// removes a record identical to the one shown, and does nothing if there is none.
+function shownRecord(list, i) { return { idx: i, json: JSON.stringify(list[i]) }; }
+function findShownRecord(list, shown) {
+  if (!shown) return -1;
+  const same = e => e !== undefined && JSON.stringify(e) === shown.json;
+  if (same(list[shown.idx])) return shown.idx;
+  return list.findIndex(same);
+}
+function shownRecordGone() { toast('That entry changed since the list was shown — nothing deleted'); }
+
+var weightHistoryShown;
 function openWeightHistory() {
   const log = getWeightLog();
   const list = document.getElementById('weight-history-list');
   if (!list) return;
   const recent = log.slice(-14).reverse();
+  weightHistoryShown = recent.map((e, i) => shownRecord(log, log.length - 1 - i));
   if (!recent.length) {
     list.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">No weight entries yet</div>';
   } else {
     list.innerHTML = recent.map((e, i) => {
-      const idx = log.length - 1 - i;
-      const d = new Date(e.date + 'T00:00:00');
+      const d = new Date(String(e.date) + 'T00:00:00');
       const label = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);">
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
-          <span style="font-size:15px;font-weight:700;">${e.weight} kg</span>
-          <button onclick="deleteWeightEntry('${e.date}')" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
+          <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
         </div>
       </div>`;
     }).join('');
@@ -4212,10 +4652,15 @@ function openWeightHistory() {
   openModal('weight-history-modal');
 }
 
-function deleteWeightEntry(dateStr) {
-  let log = getWeightLog();
-  log = log.filter(e => e.date !== dateStr);
-  LS.set('mt_weight_log', log);
+function deleteWeightEntry(row) {
+  // row is the row of the weight history list; the record shown there is looked up again
+  const log = getWeightLog();
+  const idx = findShownRecord(log, (weightHistoryShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    log.splice(idx, 1);
+    LS.set('mt_weight_log', log);
+  }
   // Refresh history modal list
   openWeightHistory();
   // Re-render today so chart updates
@@ -4252,14 +4697,14 @@ function saveDiaryNotes(val) {
 // ═══════════════════════════════════════════════════
 function getStreak() {
   const logs = getLogs();
+  const logged = key => { const log = logs.find(l => l.date === key); return !!(log && log.entries && log.entries.length); };
   let streak = 0;
-  const d = new Date();
-  while (true) {
-    const key = d.toISOString().slice(0, 10);
-    const log = logs.find(l => l.date === key);
-    if (!log || !log.entries.length) break;
+  let key = todayKey();
+  // Nothing logged yet today does not break the streak; only a whole missed day does.
+  if (!logged(key)) key = shiftDateKey(key, -1);
+  while (logged(key)) {
     streak++;
-    d.setDate(d.getDate() - 1);
+    key = shiftDateKey(key, -1);
   }
   return streak;
 }
@@ -4268,11 +4713,9 @@ function getStreak() {
 //  WEEKLY SUMMARY
 // ═══════════════════════════════════════════════════
 function getWeeklySummary() {
-  const base = new Date(viewingDate + 'T00:00:00');
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(base); d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = shiftDateKey(viewingDate, -i);
     const log = getLogs().find(l => l.date === key);
     if (log && log.entries.length) days.push(sumEntries(log.entries));
   }
@@ -4302,7 +4745,7 @@ function renderFrequentFoods() {
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
     foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
       <div class="result-name">${esc(f.name)}</div>
-      <div class="result-macros">${f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal)} kcal · P ${f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein)}g per 100g</div>
+      <div class="result-macros">${num(f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
     </div>`).join('');
   window._freqFoods = foods;
 }
@@ -4337,7 +4780,7 @@ function confirmQuickAdd() {
   const sodium = parseFloat(document.getElementById('qa-sodium').value) || 0;
   const potassium = parseFloat(document.getElementById('qa-potassium').value) || 0;
   const cholesterol = parseFloat(document.getElementById('qa-cholesterol').value) || 0;
-  addEntryToLog({ id: uid(), name, meal: selectedQAMeal, kcal, protein, carbs, fat, fibre, sugar, satFat, sodium, potassium, cholesterol, weight: null, barcode: null });
+  if (!addEntryToLog({ id: uid(), name, meal: selectedQAMeal, kcal, protein, carbs, fat, fibre, sugar, satFat, sodium, potassium, cholesterol, weight: null, barcode: null })) return;
   ['qa-name','qa-kcal','qa-protein','qa-carbs','qa-fat','qa-fibre','qa-sugar','qa-satfat','qa-sodium','qa-potassium','qa-cholesterol'].forEach(id => document.getElementById(id).value = '');
   toast(`Added ${name}`);
 }
@@ -4354,22 +4797,44 @@ function debounceSearch() {
 // ═══════════════════════════════════════════════════
 //  PWA / SERVICE WORKER
 // ═══════════════════════════════════════════════════
+// The page reloads at most once, and only when a newer version takes over: two reloads at once
+// can cut each other off and freeze the app.
+let swReloading = false;
+function reloadOnce() {
+  if (swReloading) return;
+  swReloading = true;
+  window.location.reload();
+}
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
-    // Listen for a new SW installing — when it activates, reload to get fresh cache
-    registration.addEventListener('updatefound', () => {
-      const newWorker = registration.installing;
-      newWorker.addEventListener('statechange', () => {
-        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-          // New version available — reload to activate
-          window.location.reload();
-        }
-      });
-    });
+    // A new worker that replaces a version from before December 2026 waits until a page of this
+    // version asks it to take over (see sw.js). This page asks, after a moment that lets open
+    // pages of the older version finish their own reload first.
+    const askToTakeOver = w => {
+      if (!w) return;
+      const ask = () => {
+        if (w.state === 'installed') setTimeout(() => { if (w.state === 'installed') w.postMessage({ type: 'take-over' }); }, 3000);
+      };
+      ask();
+      w.addEventListener('statechange', ask);
+    };
+    askToTakeOver(registration.waiting || registration.installing);
+    registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
   }).catch(e => console.warn('SW reg failed', e));
 
-  // Auto-reload when a new SW takes control
-  navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.href = window.location.href; });
+  // When a new worker takes over, ask its version: reload once if it is newer than this page.
+  // Nothing happens on a first install or when this page is already the new version.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const c = navigator.serviceWorker.controller;
+    if (c) c.postMessage({ type: 'version' });
+  });
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'version') return;
+    const worker = parseAppVersion('Version ' + e.data.version);
+    const page = parseAppVersion(document.documentElement.innerHTML);
+    if (worker && page && isNewerVersion(worker, page)) reloadOnce();
+  });
 }
 
 function parseAppVersion(html) {
@@ -4406,7 +4871,8 @@ async function checkForUpdate() {
       // Also trigger SW update so the new SW is installed
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update();
-      setTimeout(() => window.location.reload(), 1500);
+      // A new worker reloads the page once when it takes over; reload here only if there is none
+      if (!reg || !(reg.installing || reg.waiting)) setTimeout(reloadOnce, 1500);
     } else {
       toast(`Already up to date (${remote.raw})`);
     }
@@ -4428,30 +4894,47 @@ window.addEventListener('resize', fixAppHeight);
 // and checkOnboarding() are called synchronously below.
 const TOUR_COMPLETE_KEY = 'mt_tour_complete';
 const TOUR_DEMO_KEY = 'mt_tour_demo_active';
+// Demo data keys that get cleaned up after the tour
+const TOUR_DEMO_DATA_KEYS = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
 
-// If a previous tour session was abandoned without finishing, restore any backed-up data
-(function restoreTourBackupsIfAbandoned() {
-  const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
-  keys.forEach(k => {
+// Each start-up step runs on its own: if one fails (for example on damaged saved data), the
+// rest of the app still loads and the user is told instead of seeing a dead screen.
+function startupStep(name, fn) {
+  try { return fn(); } catch (e) {
+    console.error('[startup] ' + name + ' failed', e);
+    showDataProblemNotice();
+  }
+}
+
+// A tour that ended without this page being told (a crash, a force-quit, or another window)
+// leaves its demo records behind: remove exactly those. Otherwise only put back any backups
+// an older version left.
+startupStep('end an unfinished tour', function endUnfinishedTour() {
+  if (localStorage.getItem(TOUR_DEMO_KEY)) { clearTourDemoData(); return; }
+  TOUR_DEMO_DATA_KEYS.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
     if (backup) {
       localStorage.setItem(k, backup);
       localStorage.removeItem('mt_tour_backup_' + k);
     }
   });
-  localStorage.removeItem(TOUR_DEMO_KEY);
-})();
+});
 
-deduplicateLogs();
-recordTodayTargets();
-applyDisplayPrefs();
-renderToday();
-fetchSyncTargets();
-fetchSyncFoodLog();
+startupStep('merge duplicate days', deduplicateLogs);
+startupStep('record today\'s targets', recordTodayTargets);
+startupStep('apply display preferences', applyDisplayPrefs);
+startupStep('show Today', renderToday);
+startupStep('fetch sync targets', fetchSyncTargets);
+startupStep('fetch sync food log', fetchSyncFoodLog);
+// Notice a new day when the app is resumed or simply left open past midnight.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDayRollover(); });
+window.addEventListener('pageshow', checkDayRollover);
+window.addEventListener('focus', checkDayRolloverWhenIdle);
+setInterval(checkDayRolloverWhenIdle, 60000);
 // First-run tour takes priority; it calls checkOnboarding() when done.
 // Deferred: the wizard's state (obActivityMult etc.) is declared further down this script,
 // so opening it synchronously here throws and stops the rest of the app from loading.
-if (!checkFirstRunTour()) setTimeout(checkOnboarding, 0);
+if (!startupStep('first-run tour', checkFirstRunTour)) setTimeout(checkOnboarding, 0);
 
 // Auto-start scan if on scan tab and view-log is navigated to
 document.querySelector('[onclick*="view-log"] , [onclick*=\'log\']');
@@ -4512,7 +4995,6 @@ async function runOcr(file) {
     await worker.terminate();
     setOcrProgress(null);
     const rawText = result.data.text;
-    console.log('[OCR raw text]\n', rawText);
     document.getElementById('ocr-raw-text').value = rawText;
     document.getElementById('ocr-raw-output').style.display = 'block';
     const nutrition = parseNutritionTable(rawText);
@@ -4648,7 +5130,8 @@ function saveRecipeDraft() {
     panEmpty: document.getElementById('recipe-pan-empty').value,
     panPlusFood: document.getElementById('recipe-pan-full').value
   };
-  localStorage.setItem('mt_recipe_draft', JSON.stringify(draft));
+  // A safety net while typing; the recipe itself is checked when it is saved.
+  if (!LS.setText('mt_recipe_draft', JSON.stringify(draft), true)) return;
   document.getElementById('recipe-clear-draft-btn').style.display = '';
 }
 
@@ -4725,7 +5208,7 @@ function applyTheme(theme) {
   });
 }
 function setTheme(theme) {
-  localStorage.setItem('mt_theme', theme);
+  LS.setText('mt_theme', theme, true);
   applyTheme(theme);
 }
 applyTheme(localStorage.getItem('mt_theme') || 'dark');
@@ -4811,11 +5294,9 @@ function setHistUnit(unit, btn) {
 
 function getHistDates() {
   const dates = [];
-  const today = new Date();
+  const today = todayKey();
   for (let i = histRange - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    dates.push(d.toISOString().slice(0, 10));
+    dates.push(shiftDateKey(today, -i));
   }
   return dates;
 }
@@ -5028,19 +5509,19 @@ function showHistTooltip(d, e) {
     html += `
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_P}">Protein</span>
-        <span class="hist-tooltip-val">${rd(d.totals.protein)}g / ${t.protein}g (${pct(d.totals.protein,t.protein)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.protein)}g / ${num(t.protein)}g (${pct(d.totals.protein,t.protein)})</span>
       </div>
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_C}">Carbs</span>
-        <span class="hist-tooltip-val">${rd(d.totals.carbs)}g / ${t.carbs}g (${pct(d.totals.carbs,t.carbs)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.carbs)}g / ${num(t.carbs)}g (${pct(d.totals.carbs,t.carbs)})</span>
       </div>
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_F}">Fat</span>
-        <span class="hist-tooltip-val">${rd(d.totals.fat)}g / ${t.fat}g (${pct(d.totals.fat,t.fat)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.fat)}g / ${num(t.fat)}g (${pct(d.totals.fat,t.fat)})</span>
       </div>
       <div class="hist-tooltip-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">
         <span class="hist-tooltip-lbl" style="color:var(--kcal)">kcal</span>
-        <span class="hist-tooltip-val">${Math.round(d.totals.kcal)} / ${t.kcal} (${pct(d.totals.kcal,t.kcal)})</span>
+        <span class="hist-tooltip-val">${Math.round(d.totals.kcal)} / ${num(t.kcal)} (${pct(d.totals.kcal,t.kcal)})</span>
       </div>`;
   }
   tip.innerHTML = html;
@@ -5130,7 +5611,7 @@ function showBreakdownModal(displayName, unit, items, total) {
     return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px;border-bottom:1px solid var(--bg3);">
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(e.name)}</div>
-        <div style="font-size:11px;color:var(--muted);">${e.meal}</div>
+        <div style="font-size:11px;color:var(--muted);">${esc(e.meal)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;margin-left:8px;">
         <div style="width:60px;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;">
@@ -5191,13 +5672,11 @@ function getTrendsDays() {
 function getTrendsData() {
   const days = getTrendsDays();
   const today = todayKey();
-  const startDate = new Date(today);
-  startDate.setDate(startDate.getDate() - days + 1);
 
-  // Build date list
+  // Build date list (local calendar days, oldest first, ending today)
   const dates = [];
-  for (let d = new Date(startDate); d <= new Date(today); d.setDate(d.getDate() + 1)) {
-    dates.push(d.toISOString().slice(0, 10));
+  for (let i = days - 1; i >= 0; i--) {
+    dates.push(shiftDateKey(today, -i));
   }
 
   // Weight map
@@ -5338,7 +5817,7 @@ function renderTrends() {
     const fh = fFrac * totalBarH;
 
     // Encode all macro data on each rect for tooltip
-    const dataAttrs = `data-date="${d.date}" data-kcal="${Math.round(d.kcal)}" data-target="${d.target}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
+    const dataAttrs = `data-date="${esc(d.date)}" data-kcal="${Math.round(d.kcal)}" data-target="${num(d.target)}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
 
     // Protein (bottom segment)
     if (ph > 0) {
@@ -5385,7 +5864,7 @@ function renderTrends() {
       if (d.weight == null) return;
       const cx = n === 1 ? PL + chartW / 2 : xOf(i);
       const cy = yWeight(d.weight);
-      out += `<circle data-date="${d.date}" data-weight="${d.weight}" class="trends-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5" style="cursor:pointer;"/>`;
+      out += `<circle data-date="${esc(d.date)}" data-weight="${num(d.weight)}" class="trends-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.5" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5" style="cursor:pointer;"/>`;
     });
   }
 
@@ -5432,13 +5911,24 @@ function renderTrends() {
     el.addEventListener('mousemove', e => {
       const d = el.dataset;
       const ratio = d.target > 0 ? (d.kcal / d.target * 100).toFixed(0) : '—';
-      tip.innerHTML = `<div style="font-weight:600;margin-bottom:5px;">${d.date}</div>
-        <div style="margin-bottom:2px;">Kcal: <b>${d.kcal}</b> / ${d.target} &nbsp;<span style="color:var(--muted);font-size:11px;">(${ratio}%)</span></div>
-        <div style="display:flex;gap:8px;font-size:11px;margin-top:4px;">
-          <span style="color:var(--protein);">P ${d.protein}g</span>
-          <span style="color:var(--carbs);">C ${d.carbs}g</span>
-          <span style="color:var(--fat);">F ${d.fat}g</span>
-        </div>`;
+      // Values come back out of dataset as plain text, so they are inserted as text, never as markup
+      tip.textContent = '';
+      const mk = (tag, style, text, parent) => {
+        const n = document.createElement(tag);
+        if (style) n.style.cssText = style;
+        if (text != null) n.textContent = text;
+        (parent || tip).appendChild(n);
+        return n;
+      };
+      mk('div', 'font-weight:600;margin-bottom:5px;', d.date);
+      const kRow = mk('div', 'margin-bottom:2px;', 'Kcal: ');
+      mk('b', '', d.kcal, kRow);
+      kRow.appendChild(document.createTextNode(' / ' + d.target + ' \u00a0'));
+      mk('span', 'color:var(--muted);font-size:11px;', '(' + ratio + '%)', kRow);
+      const mRow = mk('div', 'display:flex;gap:8px;font-size:11px;margin-top:4px;');
+      mk('span', 'color:var(--protein);', 'P ' + d.protein + 'g', mRow);
+      mk('span', 'color:var(--carbs);', 'C ' + d.carbs + 'g', mRow);
+      mk('span', 'color:var(--fat);', 'F ' + d.fat + 'g', mRow);
       tip.style.display = 'block';
       positionTrendsTip(e);
     });
@@ -5447,8 +5937,17 @@ function renderTrends() {
   svg.querySelectorAll('.trends-dot').forEach(el => {
     el.addEventListener('mousemove', e => {
       const d = el.dataset;
-      tip.innerHTML = `<div style="font-weight:600;margin-bottom:4px;">${d.date}</div>
-        <div>Weight: <b>${d.weight} kg</b></div>`;
+      tip.textContent = '';
+      const t1 = document.createElement('div');
+      t1.style.cssText = 'font-weight:600;margin-bottom:4px;';
+      t1.textContent = d.date;
+      const t2 = document.createElement('div');
+      t2.appendChild(document.createTextNode('Weight: '));
+      const t2b = document.createElement('b');
+      t2b.textContent = d.weight + ' kg';
+      t2.appendChild(t2b);
+      tip.appendChild(t1);
+      tip.appendChild(t2);
       tip.style.display = 'block';
       positionTrendsTip(e);
     });
@@ -5466,7 +5965,7 @@ function renderTrends() {
   } catch(e) {
     console.error('renderTrends error:', e);
     const summaryEl = document.getElementById('trends-summary');
-    if (summaryEl) summaryEl.innerHTML = `<div style="color:var(--muted);font-size:12px;">Chart error: ${e && e.message ? e.message : e}</div>`;
+    if (summaryEl) summaryEl.innerHTML = `<div style="color:var(--muted);font-size:12px;">Chart error: ${esc(e && e.message ? e.message : e)}</div>`;
   }
 }
 
@@ -5517,7 +6016,7 @@ function renderTrendsSummary(data) {
   } else if (weightDays.length === 1) {
     summaryHTML += `<div style="display:flex;justify-content:space-between;align-items:center;">
       <span style="color:var(--muted);">Current weight</span>
-      <span><b>${weightDays[0].weight} kg</b></span>
+      <span><b>${num(weightDays[0].weight)} kg</b></span>
     </div>`;
   } else {
     summaryHTML += `<div style="color:var(--muted);font-size:12px;">No weight data for this period.</div>`;
@@ -5578,7 +6077,7 @@ function checkOnboarding() {
   const hasTargets = localStorage.getItem('mt_settings') !== null ||
     Object.keys(daily).some(d => d !== todayKey()) || hasExistingUserData();
   if (hasTargets) return;
-  localStorage.setItem('mt_onboarding_offered', '1');
+  LS.setText('mt_onboarding_offered', '1', true);
   openTDEEWizard();
 }
 
@@ -5702,17 +6201,17 @@ function obFinish() {
   const c = obCalc();
   // Save settings
   const s = { kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat, fibre: c.fibre };
-  LS.set('mt_settings', s);
+  if (!LS.set('mt_settings', s)) return; // the wizard stays open
   // Save today's targets
   const daily = getDailyTargets();
   daily[todayKey()] = { ...s };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   // Save first weight entry
   const wLog = getWeightLog();
   if (!wLog.find(e => e.date === todayKey())) {
     wLog.push({ date: todayKey(), weight: c.weight });
     wLog.sort((a,b) => a.date.localeCompare(b.date));
-    LS.set('mt_weight_log', wLog);
+    if (!LS.set('mt_weight_log', wLog)) return;
   }
   document.getElementById('onboarding-backdrop').classList.remove('open');
   renderToday();
@@ -5725,8 +6224,8 @@ function obFinish() {
 // ═══════════════════════════════════════════════════
 function getWaterLog() { return LS.get('mt_water_log', {}); }
 
-function getTodayWater() {
-  return getWaterLog()[todayKey()] || 0;
+function getWaterFor(dateKey) {
+  return getWaterLog()[dateKey] || 0;
 }
 
 function getWaterTarget() {
@@ -5735,18 +6234,20 @@ function getWaterTarget() {
 }
 
 function addWater(ml) {
+  checkDayRollover();
   const log = getWaterLog();
-  const key = todayKey();
+  const key = viewingDate;
   log[key] = (log[key] || 0) + ml;
-  LS.set('mt_water_log', log);
+  if (!LS.set('mt_water_log', log)) return false;
   renderWaterCard();
   toast('+' + ml + 'ml water');
+  return true;
 }
 
 function addWaterCustom() {
   const val = parseInt(document.getElementById('water-custom-input').value);
   if (!val || val <= 0) { toast('Enter a valid amount'); return; }
-  addWater(val);
+  if (!addWater(val)) return;
   document.getElementById('water-custom-input').value = '';
   document.getElementById('water-custom-row').classList.remove('open');
 }
@@ -5759,7 +6260,7 @@ function toggleWaterCustom() {
 }
 
 function renderWaterCard() {
-  const ml = getTodayWater();
+  const ml = getWaterFor(viewingDate);
   const target = getWaterTarget();
   const pct = Math.min(ml / target * 100, 100);
   const display = document.getElementById('water-display');
@@ -5907,11 +6408,10 @@ function renderMealBreakdownCard(entries) {
 // ═══════════════════════════════════════════════════
 function getExerciseLog() { return LS.get('mt_exercise_log', []); }
 
-function getTodayBurned() {
-  const today = todayKey();
+function getBurnedFor(dateKey) {
   return getExerciseLog()
-    .filter(e => e.date === today)
-    .reduce((s, e) => s + (e.kcal_burned || 0), 0);
+    .filter(e => e.date === dateKey)
+    .reduce((s, e) => s + num(e.kcal_burned), 0);
 }
 
 function openExerciseModal() {
@@ -5927,17 +6427,25 @@ function confirmAddExercise() {
   const kcal_burned = parseInt(document.getElementById('ex-kcal').value) || 0;
   if (!name) { toast('Enter an activity name'); return; }
   if (!kcal_burned) { toast('Enter calories burned'); return; }
+  checkDayRollover();
   const log = getExerciseLog();
-  log.push({ id: uid(), date: todayKey(), name, duration_min: duration, kcal_burned });
-  LS.set('mt_exercise_log', log);
+  log.push({ id: uid(), date: viewingDate, name, duration_min: duration, kcal_burned });
+  if (!LS.set('mt_exercise_log', log)) return;
   closeModal('exercise-modal');
   renderToday();
   toast('Exercise logged');
 }
 
-function deleteExercise(id) {
-  const log = getExerciseLog().filter(e => e.id !== id);
-  LS.set('mt_exercise_log', log);
+var exerciseShown; // no initial value: renderToday() fills it at start-up, before this line runs
+function deleteExercise(row) {
+  // row is the row of the exercise card; the record shown there is looked up again
+  const log = getExerciseLog();
+  const idx = findShownRecord(log, (exerciseShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    log.splice(idx, 1);
+    LS.set('mt_exercise_log', log);
+  }
   renderToday();
 }
 
@@ -5946,28 +6454,29 @@ function renderExerciseCard() {
   const netEl = document.getElementById('net-kcal-row');
   if (!listEl) return;
 
-  const today = todayKey();
-  const entries = getExerciseLog().filter(e => e.date === today);
-  const totalBurned = entries.reduce((s, e) => s + (e.kcal_burned || 0), 0);
+  const exLog = getExerciseLog();
+  const entries = exLog.map((e, i) => ({ e, i })).filter(x => x.e.date === viewingDate);
+  exerciseShown = entries.map(x => shownRecord(exLog, x.i));
+  const totalBurned = entries.reduce((s, x) => s + num(x.e.kcal_burned), 0);
 
   if (!entries.length) {
     listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">No exercise logged yet.</div>';
     if (netEl) netEl.style.display = 'none';
   } else {
-    listEl.innerHTML = entries.map(e => `
+    listEl.innerHTML = entries.map(({ e }, row) => `
       <div class="exercise-entry">
         <div class="exercise-info">
           <div class="exercise-name">${esc(e.name)}</div>
-          <div class="exercise-meta">${e.duration_min ? e.duration_min + ' min' : 'Duration not set'}</div>
+          <div class="exercise-meta">${e.duration_min ? num(e.duration_min) + ' min' : 'Duration not set'}</div>
         </div>
-        <span class="exercise-kcal">-${e.kcal_burned} kcal</span>
-        <button class="btn-icon" onclick="deleteExercise('${e.id}')" title="Delete">
+        <span class="exercise-kcal">-${num(e.kcal_burned)} kcal</span>
+        <button class="btn-icon" onclick="deleteExercise(${row})" title="Delete">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>`).join('');
     if (netEl) {
       netEl.style.display = '';
-      netEl.innerHTML = `<span style="color:var(--muted);">Total burned today:</span> <b style="color:var(--fat);">${totalBurned} kcal</b>`;
+      netEl.innerHTML = `<span style="color:var(--muted);">Total burned${viewingDate === todayKey() ? ' today' : ''}:</span> <b style="color:var(--fat);">${totalBurned} kcal</b>`;
     }
   }
 }
@@ -6064,32 +6573,61 @@ function ifToggleEnabled(checked) {
   renderStatChips(); // update today chip
 }
 
+// The fast in progress: the most recently started entry, if it has no end yet, whatever
+// day it is filed under (a fast is filed under the day it started, so overnight fasts
+// cross into the next day). One left open for over 48 hours is treated as abandoned.
+const IF_OPEN_FAST_MAX_HOURS = 48;
+function getOpenFast(log) {
+  let latest = null;
+  for (const e of log) {
+    if (e && e.fastStart && (!latest || new Date(e.fastStart) > new Date(latest.fastStart))) latest = e;
+  }
+  if (!latest || latest.fastEnd) return null;
+  if (Date.now() - new Date(latest.fastStart) > IF_OPEN_FAST_MAX_HOURS * 60 * 60 * 1000) return null;
+  return latest;
+}
+
+// What the fasting button does now: end the open fast, reset a fast that started and
+// ended today, or start a new one.
+function getFastAction(log) {
+  const open = getOpenFast(log);
+  if (open) return { action: 'end', entry: open };
+  const todayEntry = log.find(e => e.date === todayKey());
+  if (todayEntry && todayEntry.fastStart && todayEntry.fastEnd) return { action: 'reset', entry: todayEntry };
+  return { action: 'start', entry: null };
+}
+
 function ifToggleFast() {
   const log = getIFLog();
   const today = todayKey();
-  const existing = log.find(e => e.date === today);
-  if (!existing || !existing.fastStart) {
-    // Start fast
+  const { action, entry: existing } = getFastAction(log);
+  // The button may be out of date (e.g. an open fast passed the 48-hour limit since it was
+  // drawn); never do something other than what it said. Redraw it instead.
+  const btn = document.getElementById('if-log-btn');
+  if (btn && btn.dataset.action && btn.dataset.action !== action) {
+    renderFastingView();
+    toast('Fasting status updated');
+    return;
+  }
+  if (action === 'start') {
+    // Start fast (filed under the day it starts; replaces only a today record with no start)
     const entry = { date: today, fastStart: new Date().toISOString(), fastEnd: null, completed: false };
-    const idx = log.findIndex(e => e.date === today);
+    const idx = log.findIndex(e => e.date === today && !e.fastStart);
     if (idx >= 0) log[idx] = entry; else log.push(entry);
-    LS.set('mt_if_log', log);
-    toast('Fast started');
-  } else if (!existing.fastEnd) {
+    if (LS.set('mt_if_log', log)) toast('Fast started');
+  } else if (action === 'end') {
     // End fast
     existing.fastEnd = new Date().toISOString();
     const s = getIFSettings();
     const fastHours = (s.windowHours ? 24 - s.windowHours : 16);
     const durationMs = new Date(existing.fastEnd) - new Date(existing.fastStart);
     existing.completed = durationMs >= fastHours * 60 * 60 * 1000 * 0.8; // 80% threshold
-    LS.set('mt_if_log', log);
-    toast('Fast ended');
+    if (LS.set('mt_if_log', log)) toast('Fast ended');
   } else {
     // Reset
-    const idx = log.findIndex(e => e.date === today);
+    const idx = log.indexOf(existing);
     if (idx >= 0) log.splice(idx, 1);
-    LS.set('mt_if_log', log);
-    toast('Fast reset');
+    if (LS.set('mt_if_log', log)) toast('Fast reset');
   }
   renderFastingView();
 }
@@ -6142,9 +6680,14 @@ function renderFastingView() {
       if (windowDisplay) windowDisplay.textContent = `Eating window: ${formatHour(s.startHour)} – ${formatHour(s.startHour + s.windowHours)}`;
       if (logBtn) {
         logBtn.style.display = '';
-        const todayEntry = log.find(e => e.date === todayKey());
-        if (!todayEntry || !todayEntry.fastStart) logBtn.textContent = 'Start fast now';
-        else if (!todayEntry.fastEnd) logBtn.textContent = 'End fast';
+        const { action, entry } = getFastAction(log);
+        logBtn.dataset.action = action;
+        if (action === 'start') logBtn.textContent = 'Start fast now';
+        else if (action === 'end') {
+          const started = new Date(entry.fastStart);
+          logBtn.textContent = entry.date === todayKey() ? 'End fast'
+            : 'End fast (started ' + started.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + started.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) + ')';
+        }
         else logBtn.textContent = 'Reset fast';
       }
     }
@@ -6170,17 +6713,18 @@ function renderFastingView() {
   const chipsEl = document.getElementById('if-history-chips');
   if (chipsEl) {
     const days = [];
+    const today = todayKey();
     for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      days.push(d.toISOString().slice(0, 10));
+      days.push(shiftDateKey(today, -i));
     }
+    const openFast = getOpenFast(log);
     chipsEl.innerHTML = days.map(dateKey => {
       const entry = log.find(e => e.date === dateKey);
       const dayName = new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }).slice(0,1);
       let dotClass = 'none', dotText = '–';
       if (entry && entry.fastStart) {
-        if (entry.completed) { dotClass = 'completed'; dotText = '✓'; }
+        if (entry === openFast) { dotText = '…'; }
+        else if (entry.completed) { dotClass = 'completed'; dotText = '✓'; }
         else { dotClass = 'broken'; dotText = '✗'; }
       }
       return `<div class="if-day-chip">
@@ -6192,10 +6736,10 @@ function renderFastingView() {
 }
 
 // Init IF countdown on page load if enabled
-window.addEventListener('load', () => {
+window.addEventListener('load', () => startupStep('fasting countdown', () => {
   const s = getIFSettings();
   if (s.enabled) renderFastingView();
-});
+}));
 
 // ─── Ko-fi ───
 // Dismissal is session-only — no localStorage — card reappears on next load.
@@ -6227,13 +6771,20 @@ function isIOSSafari() {
 // ═══════════════════════════════════════════════════
 //  FIRST-RUN TOUR
 // ═══════════════════════════════════════════════════
-// Demo data keys that get cleaned up after the tour
-const TOUR_DEMO_DATA_KEYS = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
-
 function restoreTourBackup() {
   const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
   const resultEl = document.getElementById('restore-result');
   resultEl.style.display = 'block';
+  // A tour that keeps a list of what it added (this version) is undone from that list, so only
+  // the demo records go; putting back the backups would also drop anything logged since.
+  if (isPlainObj(readTourDemoRecord())) {
+    clearTourDemoData();
+    const ok = !localStorage.getItem(TOUR_DEMO_KEY);
+    resultEl.style.color = ok ? 'var(--accent)' : 'var(--danger)';
+    resultEl.textContent = ok ? '✓ Tour examples removed — reloading…' : 'Not done: storage is full. Export a backup, free some space and try again.';
+    if (ok) setTimeout(() => location.reload(), 1200);
+    return;
+  }
   let restored = 0;
   keys.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
@@ -6258,7 +6809,9 @@ function hasExistingUserData() {
   const logs = LS.get('mt_logs', []);
   if (Array.isArray(logs) && logs.length > 0) return true;
   const wlog = LS.get('mt_weight_log', []);
-  return Array.isArray(wlog) && wlog.length > 0;
+  if (Array.isArray(wlog) && wlog.length > 0) return true;
+  // Saved data that could not be read is still the user's data: never put demo data over it.
+  return storeDamaged.has('mt_logs') || storeDamaged.has('mt_weight_log');
 }
 
 function checkFirstRunTour() {
@@ -6271,7 +6824,7 @@ function checkFirstRunTour() {
 
 function tourSkip() {
   document.getElementById('tour-welcome-backdrop').classList.remove('open');
-  localStorage.setItem(TOUR_COMPLETE_KEY, '1');
+  LS.setText(TOUR_COMPLETE_KEY, '1', true);
   checkOnboarding();
 }
 
@@ -6293,67 +6846,143 @@ function tourSwitchView(name) {
   if (btn) switchView(name, btn);
 }
 
+// The demo records are added beside anything already stored, and TOUR_DEMO_KEY holds a list
+// of exactly what was added: the food entries' ids, the weigh-ins, the water, and which keys did
+// not exist before. Clean-up removes those and nothing else, so anything the user adds during
+// the tour stays. (Older versions stored '1' and kept whole-key backups instead.)
 function injectTourDemoData() {
   const today = todayKey();
+  const demoEntries = [
+    { name: 'Porridge with Berries', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, weight: 300 },
+    { name: 'Banana', meal: 'Breakfast', kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3, fibre: 2.6, sugar: 12, weight: 100 },
+    { name: 'Chicken & Rice Bowl', meal: 'Lunch', kcal: 480, protein: 38, carbs: 55, fat: 10, fibre: 4, sugar: 3, weight: 400 },
+    { name: 'Greek Salad Side', meal: 'Lunch', kcal: 130, protein: 5, carbs: 8, fat: 9, fibre: 2, sugar: 5, weight: 150 },
+    { name: 'Apple', meal: 'Snacks', kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2, fibre: 2.4, sugar: 10, weight: 100 },
+    { name: 'Protein Bar', meal: 'Snacks', kcal: 210, protein: 20, carbs: 22, fat: 6, fibre: 3, sugar: 6, weight: 60 }
+  ].map(e => ({ id: 'tour-' + uid(), ...e }));
 
-  // Backup existing keys so we can restore after tour (there should be none for new users)
-  TOUR_DEMO_DATA_KEYS.forEach(k => {
-    const val = localStorage.getItem(k);
-    if (val) localStorage.setItem('mt_tour_backup_' + k, val);
-  });
-
-  // Food log with breakfast, lunch, snack
-  const demoLogs = [
-    {
-      date: today,
-      notes: '',
-      entries: [
-        { name: 'Porridge with Berries', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, weight: 300 },
-        { name: 'Banana', meal: 'Breakfast', kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3, fibre: 2.6, sugar: 12, weight: 100 },
-        { name: 'Chicken & Rice Bowl', meal: 'Lunch', kcal: 480, protein: 38, carbs: 55, fat: 10, fibre: 4, sugar: 3, weight: 400 },
-        { name: 'Greek Salad Side', meal: 'Lunch', kcal: 130, protein: 5, carbs: 8, fat: 9, fibre: 2, sugar: 5, weight: 150 },
-        { name: 'Apple', meal: 'Snacks', kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2, fibre: 2.4, sugar: 10, weight: 100 },
-        { name: 'Protein Bar', meal: 'Snacks', kcal: 210, protein: 20, carbs: 22, fat: 6, fibre: 3, sugar: 6, weight: 60 }
-      ]
-    }
-  ];
-  LS.set('mt_logs', demoLogs);
-
-  // Weight log: 5 recent entries trending down slightly
-  const wLog = [];
+  // Weight log: 5 recent entries trending down slightly (only offered when there are none)
+  const weights = [];
   const baseW = 75.2;
   for (let i = 4; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().slice(0, 10);
     const w = Math.round((baseW - i * 0.15 + (Math.random() * 0.2 - 0.1)) * 10) / 10;
-    wLog.push({ date: dateStr, weight: w });
+    weights.push({ date: shiftDateKey(today, -i), weight: w });
   }
-  LS.set('mt_weight_log', wLog);
+  const waterMl = 1500;
 
-  // Water log
-  const waterLog = {};
-  waterLog[today] = 1500;
-  LS.set('mt_water_log', waterLog);
+  const logs = getLogs();
+  let day = logs.find(d => d.date === today);
+  const newDay = !day;
+  if (newDay) { day = { date: today, entries: [] }; logs.push(day); }
+  day.entries.push(...demoEntries);
+  const wLog = getWeightLog().concat(weights).sort((a, b) => a.date.localeCompare(b.date));
+  const waterLog = getWaterLog();
+  waterLog[today] = (waterLog[today] || 0) + waterMl;
 
-  // Mark demo active
-  localStorage.setItem(TOUR_DEMO_KEY, '1');
+  const record = {
+    entryIds: demoEntries.map(e => e.id), newDay: newDay ? today : null, weights, water: { [today]: waterMl },
+    absent: TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k) === null)
+  };
+  // A tab still running an older version (open during an update) clears the tour its own way:
+  // it puts back mt_tour_backup_<key> or, when there is none, deletes the key. So keep writing
+  // those backups of what was there before, as older versions did, or it would delete real water.
+  const backups = TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k))
+    .map(k => ({ store: 'mt_tour_backup_' + k, text: localStorage.getItem(k) }));
+  const dropBackups = () => TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+  // Backups and the list go first, so demo records never exist without them; then all or none.
+  if (!writeBackupParts(backups)) { dropBackups(); return; }
+  if (!LS.setText(TOUR_DEMO_KEY, JSON.stringify(record), true)) { dropBackups(); return; }
+  const written = writeBackupParts([
+    { store: 'mt_logs', text: JSON.stringify(logs) },
+    { store: 'mt_weight_log', text: JSON.stringify(wLog) },
+    { store: 'mt_water_log', text: JSON.stringify(waterLog) }
+  ]);
+  if (!written) { localStorage.removeItem(TOUR_DEMO_KEY); dropBackups(); return; }
 
   // Re-render so demo data shows
   renderToday();
 }
 
-function clearTourDemoData() {
-  TOUR_DEMO_DATA_KEYS.forEach(k => {
-    const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
-      localStorage.setItem(k, backup);
-      localStorage.removeItem('mt_tour_backup_' + k);
-    } else {
-      localStorage.removeItem(k);
+// What TOUR_DEMO_KEY says the tour added: a record, 'legacy' for older versions' '1', or null.
+function readTourDemoRecord() {
+  const raw = localStorage.getItem(TOUR_DEMO_KEY);
+  if (!raw) return null;
+  try { const r = JSON.parse(raw); return isPlainObj(r) ? r : 'legacy'; } catch (e) { return 'legacy'; }
+}
+
+// A stored value with the tour's own records taken out.
+function withoutTourDemo(key, value, record) {
+  if (key === 'mt_logs') {
+    const ids = new Set(record.entryIds || []);
+    return value.map(d => {
+      const entries = (d.entries || []).filter(e => !ids.has(e.id));
+      return entries.length === (d.entries || []).length ? d : { ...d, entries };
+    }).filter(d => d.date !== record.newDay || d.entries.length || d.notes);
+  }
+  if (key === 'mt_weight_log') {
+    const demo = (record.weights || []).slice();
+    return value.filter(e => {
+      const i = demo.findIndex(w => w.date === e.date && w.weight === e.weight);
+      if (i < 0) return true;
+      demo.splice(i, 1);
+      return false;
+    });
+  }
+  if (key === 'mt_water_log') {
+    const out = { ...value };
+    for (const [date, ml] of Object.entries(record.water || {})) {
+      // Rounded so that, say, 333.3 + 1500 - 1500 comes back as 333.3 exactly.
+      const left = Math.round(((Number(out[date]) || 0) - ml) * 1e6) / 1e6;
+      if (left > 0) out[date] = left; else delete out[date];
     }
-  });
-  localStorage.removeItem(TOUR_DEMO_KEY);
+    return out;
+  }
+  return value;
+}
+
+// Only call this when TOUR_DEMO_KEY is set (CLAUDE.md data-safety rule).
+function clearTourDemoData() {
+  const record = readTourDemoRecord();
+  let done = true;
+  if (record === 'legacy') {
+    TOUR_DEMO_DATA_KEYS.forEach(k => {
+      const backup = localStorage.getItem('mt_tour_backup_' + k);
+      if (backup) {
+        localStorage.setItem(k, backup);
+        localStorage.removeItem('mt_tour_backup_' + k);
+      } else {
+        localStorage.removeItem(k);
+      }
+    });
+  } else if (record) {
+    // All three keys are cleaned in one go or not at all: water is cleaned by subtracting, so a
+    // half-done clean-up that is tried again would take the demo water off twice.
+    const writes = [], removes = [];
+    TOUR_DEMO_DATA_KEYS.forEach(k => {
+      const raw = localStorage.getItem(k);
+      if (raw === null) return;
+      const value = LS.get(k, k === 'mt_water_log' ? {} : []);
+      const left = withoutTourDemo(k, value, record);
+      const empty = Array.isArray(left) ? !left.length : !Object.keys(left).length;
+      if (empty && (record.absent || []).includes(k)) removes.push(k);
+      else if (JSON.stringify(left) !== JSON.stringify(value)) writes.push({ store: k, text: JSON.stringify(left) });
+    });
+    done = writes.every(p => storeWritable(p.store)) && writeBackupParts(writes);
+    if (done) {
+      removes.forEach(k => localStorage.removeItem(k));
+      // The older-version backups go before the list, never after: a backup left without the
+      // list would be put back over newer data at the next start.
+      TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+    }
+  }
+  // If a write failed, keep the list so the next start-up tries again.
+  if (done) localStorage.removeItem(TOUR_DEMO_KEY);
+}
+
+// The stored log, weigh-ins or water without any tour demo records, for backups and sync.
+function realData(key, value) {
+  const record = readTourDemoRecord();
+  return isPlainObj(record) ? withoutTourDemo(key, value, record) : value;
 }
 
 // If the user leaves mid-tour (app goes to background, tab hidden, page closed),
@@ -6641,7 +7270,7 @@ function tourFinish() {
   document.getElementById('tour-overlay').classList.remove('active');
   // Only clear demo data if it was actually injected this session
   if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
-  localStorage.setItem(TOUR_COMPLETE_KEY, '1');
+  LS.setText(TOUR_COMPLETE_KEY, '1', true);
   renderToday();
   // Check if TDEE wizard needs to fire for a fresh user
   checkOnboarding();
