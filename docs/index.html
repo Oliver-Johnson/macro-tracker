@@ -1230,14 +1230,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-10-08.1 &middot; 8 Oct 2026</div>
+            <div class="version-badge">v2026-12-01.6 &middot; 2 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one drops the wearable sync promise from the Exercise card, gives laptops and desktops a layout of their own, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
+              Every release is driven by real use. This one makes food search kinder to the free databases behind it and fixes the Developer Mode AI estimate. The update before made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1246,153 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fix: Search and AI estimates">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Steadier food search</h3>
+
+              <p class="t-body">
+                Your saved and common foods now filter as you type, while the online food databases are asked only after you pause (or when you press Enter or Go), so their free limits last. If they are busy, offline or too slow you are told, instead of seeing "No results found", and an older, slower search can no longer replace a newer one.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Developer Mode: AI meal estimates now work with OpenAI and Gemini as well as Claude, show the provider's own message when a request fails, never log a card of zeros, and Add to Log files the meal under the right meal once, then clears the card. The default Claude model is now Claude Sonnet 5.5, as the old one has been retired.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Nutrition maths">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Numbers that add up</h3>
+
+              <p class="t-body">
+                Changing a logged food's weight now updates its calories and macros, Frequent foods log the right fibre, sugar and salt, and sodium typed in milligrams stays in milligrams. Products listed only in kJ now have calories, and a different product that shares a saved food's name keeps its own numbers.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Recipes can have a number of servings, are logged to the meal you choose, count fibre, sugar and salt, and can be deleted (anything already logged stays). The targets wizard keeps your water target and sugar limit, never sets a calorie target below 1200 kcal (or your maintenance, if lower) and says when it has adjusted one. Negative numbers are refused with a message, a blank target in Settings keeps its old value, and a body weight outside 20 to 300 kg tells you it was not saved.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Full storage, tour examples and Clear All Data">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>No pretend saves, and a real Clear All Data</h3>
+
+              <p class="t-body">
+                If your device runs out of room for Macrolog's data, the app now tells you and keeps what you typed, instead of showing "Added" for something that was never saved. Export a backup from Settings, then remove things you no longer need. Nothing is ever deleted to make room.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  The tour's example foods, weigh-ins and water are now always removed afterwards, even if the app was closed suddenly or opened in a second window, and anything you logged yourself during the tour is kept. Clear All Data now deletes everything personal the app keeps on this device, including weight, water, exercise and fasting history, targets, AI summaries, your saved AI key and your sync server address and key. It says exactly what will go, suggests exporting a backup first and asks twice. Your colour theme is kept.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Saved values shown as plain text">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Saved and synced values shown as plain text</h3>
+
+              <p class="t-body">
+                Numbers, dates and meal names that come from a backup file or a sync server are now always shown as plain text, so a doctored file can no longer run anything inside the app. Nothing looks different for normal data.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Barcode scanning now only looks up real product barcodes (EAN, UPC and ITF-14) and says so if you scan something else, such as a QR code. A saved AI reply in an unexpected shape no longer stops Today from loading. Developer Mode: the Gemini key is now sent in a request header instead of the web address, and the sync key field says an API key is required unless the server is local-only, with a gentle warning when a public server address is not https.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Safer backups">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Safer backups</h3>
+
+              <p class="t-body">
+                Import JSON now checks the file first. The wrong file, or a damaged one, gives a clear message and changes nothing, and a good one shows what it holds before anything is replaced.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  If an import cannot finish, everything is put back as it was, and Developer Mode no longer switches off. Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries (API keys and sync settings are still left out). If some saved data cannot be read, the app still opens, tells you and offers an export; the original is kept, never deleted. A sync server's targets now apply to today only.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Logging to the right day">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/>
+                  <path d="M16 2v4M8 2v4M3 10h18"/>
+                </svg>
+              </div>
+
+              <h3>Everything lands on the right day</h3>
+
+              <p class="t-body">
+                Food, water, weight and targets now go on your own calendar day, including just after midnight in summer and outside the UK. If the app is left open overnight it moves to the new day by itself.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Looking back at an earlier day now shows that day's water and exercise, and anything you add there goes on that day. A fast started in the evening can be ended the next morning and counts as completed. The 7-day average and Trends include today all year, and your streak no longer vanishes each morning before you log. Entries saved before this update stay where they are.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Smoother updates">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Updates no longer freeze the app</h3>
+
+              <p class="t-body">
+                If the app was open when an update arrived, it reloaded itself twice at once, and it could freeze on the screen it was showing until you closed it, or open slowly next time. Now an update reloads the app once and it opens straight away afterwards. Your first visit no longer reloads at all.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Your saved food, weights and settings were never at risk: they stayed exactly as they were in every case we tried.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Removed: Wearable sync note">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1346,7 +1493,7 @@
             Everything you need to stay on track.
           </h2>
           <p class="t-body">
-            Built for daily use. No subscription, no account required. Your food log stays on your device. Food searches are sent to Open Food Facts and USDA FoodData Central, and barcode lookups to Open Food Facts.
+            Built for daily use. No subscription, no account required. Your data stays on your device.
           </p>
         </div>
 
@@ -1454,7 +1601,7 @@
               </svg>
             </span>
             <h3>Private by default</h3>
-            <p>Your food log stays on your device. No account required, no tracking. Food searches are sent to Open Food Facts and USDA, and barcode lookups to Open Food Facts.</p>
+            <p>All data stays on your device. No account required, no tracking.</p>
           </article>
 
           <a class="feature-card feature-card--dev" href="developer.html">

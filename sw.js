@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-10-08.1';
-const APP_VERSION = '2026-10-08.1';
+const CACHE_NAME = 'macro-tracker-2026-12-01.6';
+const APP_VERSION = '2026-12-01.6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -8,11 +8,38 @@ const STATIC_ASSETS = [
   '/icon-512.svg'
 ];
 
+// Versions before December 2026 reload their pages when a new worker installs, and again when
+// it takes over. Taking over at once from one of them makes those two reloads cut each other off,
+// which can freeze the open app. So this worker waits while one of them is in charge, and takes
+// over when the app's page asks (the page that reload brings up is this version's). A version
+// from December 2026 on leaves this entry in its cache.
+const MARKER = new URL('./__update-on-request', self.location.href).href;
+
+// True when no page of a version from before December 2026 can be open. Every other app cache
+// must have the entry: a worker of this version can be left waiting behind an older one, and its
+// cache alone does not make it safe.
+function safeToTakeOverNow() {
+  if (!self.registration.active) return Promise.resolve(true); // first install: nothing to replace
+  return caches.keys().then(keys => Promise.all(keys
+    .filter(k => k !== CACHE_NAME && k.startsWith('macro-tracker-') && !k.startsWith('macro-tracker-lib-'))
+    .map(k => caches.open(k).then(c => c.match(MARKER)))))
+    .then(hits => hits.length > 0 && hits.every(Boolean));
+}
+
 self.addEventListener('install', e => {
   e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS).then(() => cache.put(MARKER, new Response(APP_VERSION))))
+      .then(() => safeToTakeOverNow().catch(() => true))
+      .then(now => { if (now) return self.skipWaiting(); }) // activate immediately, don't wait for tabs to close
   );
-  self.skipWaiting(); // activate immediately, don't wait for tabs to close
+});
+
+self.addEventListener('message', e => {
+  const d = e.data || {};
+  // A page of this version or later asks a waiting worker to take over (see MARKER)
+  if (d.type === 'take-over') self.skipWaiting();
+  // A page asks which version is in charge, so it reloads only for a newer one
+  if (d.type === 'version' && e.source) e.source.postMessage({ type: 'version', version: APP_VERSION });
 });
 
 self.addEventListener('activate', e => {
