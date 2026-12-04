@@ -8215,25 +8215,31 @@ function askToKeepData(fromButton) {
 // How much room Macrolog's saved data takes. Browsers let a website keep about 5 MB (Chrome:
 // 5,242,880 characters of names and values); this counts the app's own keys as stored now.
 const STORAGE_LIMIT_CHARS = 5242880;
+// The keys that grow with each day used (the rest, such as saved foods and recipes, do not).
+const STORAGE_DAILY_KEYS = ['mt_logs', 'mt_daily_targets', 'mt_weight_log', 'mt_water_log', 'mt_exercise_log', 'mt_if_log'];
 function storageUsedChars() {
-  let n = 0;
+  let n = 0, daily = 0;
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
     if (k === null || !isAppStorageKey(k)) continue;
     const v = localStorage.getItem(k);
-    n += k.length + (v ? v.length : 0);
+    const size = k.length + (v ? v.length : 0);
+    n += size;
+    if (STORAGE_DAILY_KEYS.includes(k)) daily += size;
   }
-  return n;
+  return { used: n, daily };
 }
 // The words for the meter. firstDay is the first day with food logged (or null); deviceShort is
-// true when the browser says the device itself has less free space than the room left.
-function storageMeterText(used, firstDay, today, deviceShort) {
+// true when the browser says the device itself has less free space than the room left; daily is
+// the part of used that grows by the day (all of it when not given), which sets the rate.
+function storageMeterText(used, firstDay, today, deviceShort, daily) {
+  if (daily === undefined) daily = used;
   const mb = used / 1048576;
   const pct = used / STORAGE_LIMIT_CHARS * 100;
   let text = 'Macrolog\'s saved data uses ' + (mb < 0.1 ? 'less than 0.1 MB' : mb.toFixed(1) + ' MB') +
     ' of the roughly 5 MB a browser lets a website keep (' + (pct < 1 ? 'under 1%' : Math.round(pct) + '%') + ').';
   const days = firstDay ? Math.round((new Date(today + 'T12:00:00') - new Date(firstDay + 'T12:00:00')) / 86400000) + 1 : 0;
-  const years = days >= 30 ? (STORAGE_LIMIT_CHARS - used) / (used / days) / 365 : null;
+  const years = days >= 30 && daily > 0 ? (STORAGE_LIMIT_CHARS - used) / (daily / days) / 365 : null;
   if (pct >= 80 || (years !== null && years < 1)) {
     text += ' Space is running low: export a backup now and keep it somewhere safe, because new entries stop saving when it is full.';
   } else if (years !== null) {
@@ -8249,13 +8255,13 @@ function storageMeterText(used, firstDay, today, deviceShort) {
 function renderStorageMeter() {
   const el = document.getElementById('storage-used-line');
   if (!el) return;
-  let used;
-  try { used = storageUsedChars(); } catch (e) { el.textContent = ''; return; }
+  let used, daily;
+  try { ({ used, daily } = storageUsedChars()); } catch (e) { el.textContent = ''; return; }
   let first = null;
   for (const d of readLogs()) {
     if (d.entries && d.entries.length && typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && (!first || d.date < first)) first = d.date;
   }
-  const show = deviceShort => { el.textContent = storageMeterText(used, first, todayKey(), deviceShort); };
+  const show = deviceShort => { el.textContent = storageMeterText(used, first, todayKey(), deviceShort, daily); };
   show(false);
   // The browser's own estimate, where it gives one: only used to say when the device is short
   // of space (its quota counts much more than this data, so it is not used for the figure).
