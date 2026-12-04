@@ -396,6 +396,196 @@ test.describe('returning user', () => {
   });
 });
 
+// ─── Updates, with the service worker allowed (the normal fixture blocks it) ──
+test.describe('updates', () => {
+  const path = require('path');
+  const ROOT = path.join(__dirname, '..');
+  const OLD = path.join(__dirname, 'fixtures', 'live-2026-10-08.1');
+  const CURRENT = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7' || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    serve.files = null;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    await context.addInitScript(() => {
+      if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_onboarding_offered', '1');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: '2025-01-02', entries: [{ id: 'a1', name: 'Porridge', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6 }] }]));
+    });
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
+  // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
+  // serves those in place of the page and the worker (the browser's update check for a worker
+  // does not go through context.route, so a test server of its own is needed).
+  const serve = { files: null };
+  let server;
+  test.beforeAll(async () => {
+    const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+    server = require('http').createServer((req, res) => {
+      const p = new URL(req.url, 'http://x').pathname;
+      const file = p.endsWith('/') ? p + 'index.html' : p;
+      let body;
+      if (serve.files && (file === '/index.html' || file === '/sw.js')) body = serve.files[file === '/sw.js' ? 'sw' : 'page'];
+      else { const f = path.join(ROOT, file); if (f.startsWith(ROOT + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f); }
+      if (body === undefined) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+      res.end(body);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+  });
+  test.afterAll(() => server && server.close());
+
+  // The worker in charge answers with its version; none is left waiting; only its cache is left
+  const inCharge = p => p.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    const c = navigator.serviceWorker.controller;
+    const answer = c && await new Promise(res => {
+      navigator.serviceWorker.addEventListener('message', e => res(e.data.version), { once: true });
+      c.postMessage({ type: 'version' });
+      setTimeout(() => res('no answer'), 1000);
+    });
+    return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
+  });
+
+  test('a first visit installs the app for offline use without reloading', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(1500);
+    expect(loads).toBe(1);
+    expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+  });
+
+  // The live app before December 2026 reloads its page when a new worker installs and again when
+  // one takes over. A new worker that took over at once made those reloads cut each other off:
+  // the app froze, or the new worker was left waiting. The old page and worker come from
+  // tests/fixtures (their update code, unchanged, stored as .txt).
+  test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
+    serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
+    await page.goto('/'); // the old app, opened again
+    expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
+    const before = await storage(page);
+    const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = null; // this version is published; the open app looks for it
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+    await page.waitForTimeout(1000);
+    expect(loads).toBe(1);
+    expect(await kept(page)).toEqual(before); // what was saved is untouched
+
+    // Opening the app again is quick and gives this version
+    await page.close();
+    const again = await context.newPage();
+    const t = Date.now();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(await version(again)).toBe(CURRENT);
+    expect(await kept(again)).toEqual(before);
+  });
+
+  test('the next update after this version offers a button and reloads only when it is tapped', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const bump = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split(CURRENT).join(next);
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    const before = await storage(page);
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: bump('index.html'), sw: bump('sw.js') };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
+    await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
+    expect(loads).toBe(0); // nothing reloads by itself
+    expect(await version(page)).toBe(CURRENT);
+
+    await page.locator('#update-notice').click();
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await page.waitForTimeout(2000);
+    expect(loads).toBe(1);
+    await expect(page.locator('#update-notice')).toHaveCount(0);
+    const now = await storage(page);
+    expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
+  });
+
+  // GitHub Pages' cache can serve the old page after the new worker. The page offers the update,
+  // reloads once when it is tapped, gets the old page again, and never reloads by itself.
+  test('an old copy of the page under a newer worker reloads only when tapped, never in a loop', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(4000);
+    expect(loads).toBe(0);
+    await page.locator('#update-notice').click();
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await page.waitForLoadState();
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
+    await page.waitForTimeout(5000);
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, (await caches.keys()).filter(k => !k.includes('-lib-'))])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(loads).toBe(1);
+    expect(await version(page)).toBe(CURRENT);
+  });
+
+  // A worker of this version can be left waiting behind the live one (the live page's reload got
+  // the old page again). The next version must still wait while the live version is in charge,
+  // even though the waiting worker's cache has the entry that says "safe to take over".
+  test('the next version waits while the live version is in charge, even with this version left waiting', async () => {
+    const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500);
+    await page.goto('/');
+    const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT] });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
+    await page.waitForTimeout(3000);
+    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next] });
+  });
+});
+
 // ─── Dates: the user's local calendar day (UK clock, faked time) ─────────────
 // Not about screen size, so these run on one phone project only.
 
