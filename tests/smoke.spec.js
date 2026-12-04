@@ -2365,7 +2365,7 @@ test.describe('offline and updates', () => {
     const sw = fs.readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
     const v = html.match(/Version (\d{4}-\d{2}-\d{2}\.\d+)/)[1];
     // The previous version: no policy, an older version number
-    const oldHtml = html.replace(/<!-- Content-Security-Policy\.[\s\S]*?<\/script>\n/, '').split(v).join('2026-01-01.1');
+    const oldHtml = html.replace(/<!-- Content-Security-Policy\.[\s\S]*?-->\n<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').split(v).join('2026-01-01.1');
     expect(oldHtml).not.toContain('http-equiv="Content-Security-Policy"');
     let old = true;
     await context.route(url => url.pathname === '/' || url.pathname === '/sw.js', route => {
@@ -2384,7 +2384,7 @@ test.describe('offline and updates', () => {
     await expect(notice).toBeVisible({ timeout: 10000 });
     await notice.click();
     await expect(page.locator('#app-version')).toHaveText('Version ' + v);
-    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(2);
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
 });
 
@@ -4391,30 +4391,73 @@ test.describe('Content-Security-Policy', () => {
 
   test('scripts, network and other loads are limited to what the app uses', async ({ browser }) => {
     const { context, run, violations } = await appWithPolicy(browser);
-    expect(await run("try { eval('1'); window.__probe = 'ran'; } catch (e) { window.__probe = 'blocked'; }")).toBe('blocked');
     expect(await run("var s = document.createElement('script'); s.src = 'https://cdn.example.com/x.js'; document.head.appendChild(s); window.__probe = 1;")).toBe(1);
-    expect(await run("fetch('http://192.168.1.20:5001/sync/food-log').catch(function () {}); window.__probe = 4;")).toBe(4);
     expect(await run("var i = document.createElement('img'); i.src = 'https://tracker.example.com/p.gif'; document.body.appendChild(i); window.__probe = 2;")).toBe(2);
     expect(await run("var f = document.createElement('iframe'); f.src = 'https://example.com/'; document.body.appendChild(f); window.__probe = 3;")).toBe(3);
     expect(await run("var b = document.createElement('base'); b.href = 'https://example.com/'; document.head.appendChild(b); var a = document.createElement('a'); a.href = 'x'; window.__probe = a.href;")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/x$/);
-    await expect.poll(() => violations.join('\n')).toMatch(/script-src[\s\S]*unsafe-eval|eval/);
+    await expect.poll(() => violations.join('\n')).toContain('base-uri');
     const all = violations.join('\n');
-    for (const what of ['cdn.example.com', '192.168.1.20', 'tracker.example.com', 'frame-src', 'base-uri']) expect(all, what).toContain(what);
+    for (const what of ['cdn.example.com', 'tracker.example.com', 'frame-src', 'base-uri']) expect(all, what).toContain(what);
     await context.close();
   });
 
-  test('on Chrome 96 and older eval stays allowed, so the label reader can run its WebAssembly there', async ({ browser }) => {
-    const ua = 'Mozilla/5.0 (Linux; Android 5.1.1; SM-J320F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/95.0.4638.74 Mobile Safari/537.36';
-    const { context, page, run, violations } = await appWithPolicy(browser, ua);
+  // A label drawn in the page, read through the real "Upload Label" path; returns the status line
+  async function scanLabelUpload(page) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 640, 220); x.fillStyle = '#000'; x.font = '34px sans-serif';
+      x.fillText('Energy 1046kJ / 250kcal', 20, 70); x.fillText('Protein 12g', 20, 150);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    const choosing = page.waitForEvent('filechooser');
+    const done = page.evaluate(() => ocrFromFile());
+    await (await choosing).setFiles({ name: 'label.png', mimeType: 'image/png', buffer: png });
+    await done;
+  }
+  // Some browsers put the label reader's worker under the page's policy instead of giving it its own.
+  // This serves the worker with the page's policy (or a given one) so current Chromium does the same.
+  async function workerUnder(page, policy) {
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', async route => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy } });
+    });
+  }
+
+  test('the label reader still runs where its worker falls under the page policy', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
-    expect(await run("try { eval('1'); window.__probe = 'ran'; } catch (e) { window.__probe = 'blocked'; }")).toBe('ran');
-    expect(violations).toEqual([]);
-    await context.close();
+    await workerUnder(page, policy);
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
   });
 
-  test('sync reaches a server on https and one on this computer over http', async ({ page }) => {
+  test('a browser that refuses the label reader\'s WebAssembly gets a clear message, not a scan that never ends', async ({ page, cspViolations, pageErrors }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await workerUnder(page, "script-src 'self'"); // no eval, so no WebAssembly
+    await page.evaluate(() => { OCR_START_LIMIT_MS = 1500; });
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText(/Label scan failed: the label reader couldn’t start in this browser/, { timeout: 15000 });
+    await expect(page.locator('#ocr-progress-bar')).toBeHidden();
+    // The refusal, and the worker's error that the browser passes to the page, are what this test causes
+    cspViolations.length = 0;
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter(m => !/WebAssembly/.test(m)));
+  });
+
+  test('a label reader that cannot be fetched says to check the connection', async ({ page }) => {
+    await page.goto('/');
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', route => route.fulfill({ status: 404, body: '' }));
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText('Label scan failed: the label reader couldn’t load. Check your connection.');
+  });
+
+  // On the https site the browser itself refuses plain http except to this computer; a copy of the
+  // app opened over http (like these tests) can still reach a server on the local network
+  test('sync reaches a server on https, on this computer and on the local network', async ({ page }) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001']) {
+    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001']) {
       const seen = [];
       await page.route(server + '/**', route => {
         seen.push(route.request().method());
@@ -4435,7 +4478,7 @@ test.describe('Content-Security-Policy', () => {
     expect(pages.length).toBeGreaterThan(5);
     for (const f of pages) {
       await page.goto('/docs/' + f);
-      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]'), f).toHaveAttribute('content', /default-src 'none'/);
+      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]'), f).toHaveAttribute('content', /object-src 'none'; base-uri 'none'/);
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(100);
     }

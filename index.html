@@ -5,24 +5,13 @@
 <meta charset="UTF-8">
 <!-- Content-Security-Policy. GitHub Pages cannot send headers, so it is set here, before anything
      loads. Scripts and styles: this page and files from this site only (the app's own code is
-     inline, so 'unsafe-inline' stays). Network: this site, any https address (food search, AI
-     providers, a sync server the user chooses) and a sync server on this computer. No plugins,
-     frames, form posts or <base>. tests/smoke.spec.js fails on any violation. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
-<script>
-  // A second policy that also stops eval. Not on Chrome 96 and older: there the label reader's
-  // worker is under this page's policy, and those versions only let it run WebAssembly with
-  // 'unsafe-eval' (Chrome 97 gave workers their own policy). Everywhere else the worker has its
-  // own policy, so the label reader is unaffected.
-  (function () {
-    var m = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
-    if (m && +m[1] < 97) return;
-    var p = document.createElement('meta');
-    p.httpEquiv = 'Content-Security-Policy';
-    p.content = "script-src 'self' 'unsafe-inline'";
-    document.head.appendChild(p);
-  })();
-</script>
+     inline, so 'unsafe-inline' stays). 'unsafe-eval' stays too: the label reader runs WebAssembly
+     in a worker, and a browser that puts that worker under this policy (some older ones do) only
+     allows WebAssembly with it; with 'unsafe-inline' kept, removing eval would add little.
+     Network: this site, any https address (food search, AI providers, a sync server the user
+     chooses) and plain http, which browsers already refuse from the https site except to this
+     computer. No plugins, frames, form posts or <base>. tests/smoke.spec.js fails on any violation. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -6239,8 +6228,17 @@ function setOcrProgress(ratio) {
 const OCR_IDLE_MS = 3 * 60 * 1000;
 let ocrWorkerPromise = null, ocrIdleTimer = null;
 let ocrGen = 0; // bumped by stopOcrWorker: a scan that was running then says nothing
+// Starting the reader (compiling its WebAssembly, already downloaded) takes seconds. A browser that
+// refuses to run it leaves the library waiting for ever, so after this long the scan fails instead.
+let OCR_START_LIMIT_MS = 30000;
+let ocrStartTimer = null, ocrStartFail = null;
 function ocrLogger(m) {
   const p = typeof m.progress === 'number' ? m.progress : 0;
+  if (m.status === 'initializing tesseract') {
+    clearTimeout(ocrStartTimer);
+    const fail = ocrStartFail;
+    if (p < 1 && fail) ocrStartTimer = setTimeout(() => fail(new Error('the label reader couldn’t start in this browser. Type the values in, or paste the label text below.')), OCR_START_LIMIT_MS);
+  }
   // Loading steps fill the bar in turn (the first use downloads about 4.5 MB)
   if (m.status === 'loading tesseract core') { setOcrStatus('Loading label reader…'); setOcrProgress(0.05 + 0.45 * p); }
   else if (m.status === 'loading language traineddata') { setOcrStatus('Loading label reader… (English data)'); setOcrProgress(0.5 + 0.4 * p); }
@@ -6251,17 +6249,22 @@ function getOcrWorker() {
   if (!ocrWorkerPromise) {
     ocrWorkerPromise = (async () => {
       await ensureTesseract();
-      const worker = await Tesseract.createWorker('eng', 1, {
+      let stalled = false;
+      const stall = new Promise((resolve, reject) => { ocrStartFail = e => { stalled = true; reject(e); }; });
+      const creating = Tesseract.createWorker('eng', 1, {
         workerPath: tesseractFile('worker.min.js'),
         // Started from its own file, not a blob: copy, so the page's Content-Security-Policy need
-        // not allow blob: scripts, and the worker, which runs WebAssembly, is not under the page's
-        // policy (except on Chrome 96 and older: see the policy at the top)
+        // not allow blob: scripts
         workerBlobURL: false,
         corePath: tesseractFile('core'),
         langPath: tesseractFile('lang'),
         logger: ocrLogger,
         errorHandler: () => {} // failures still reach runOcr; without this the library also throws them
       });
+      creating.then(w => { if (stalled) w.terminate(); }, () => {});
+      let worker;
+      try { worker = await Promise.race([creating, stall]); }
+      finally { clearTimeout(ocrStartTimer); ocrStartFail = null; }
       // PSM 6 (single block) — forces row-by-row reading, which keeps labels and values on
       // the same line for multi-column tables
       await worker.setParameters({ tessedit_pageseg_mode: '6' });
@@ -6301,7 +6304,9 @@ async function runOcr(file) {
     if (gen !== ocrGen) { setOcrProgress(null); return; } // the user left; nothing to report
     stopOcrWorker();
     setOcrProgress(null);
-    setOcrStatus('Label scan failed: ' + String(e && e.message ? e.message : e).replace(/^(Error:\s*)+/, ''));
+    // A worker that could not be fetched (offline before the first scan) rejects with no message
+    const why = e && e.message ? e.message : (typeof e === 'string' && e ? e : 'the label reader couldn’t load. Check your connection.');
+    setOcrStatus('Label scan failed: ' + why.replace(/^(Error:\s*)+/, ''));
     console.error('OCR error', e);
   }
 }

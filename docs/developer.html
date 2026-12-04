@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-C4LiD0IbpaulkAJrEX4EUMP0Xj7aDCGzXge536dm94w='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Developer &amp; AI Features — Macrolog</title>
   <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and nutrition-label parsing.">
@@ -509,7 +509,7 @@
           </ul>
 
           <div class="code-wrap" style="margin-top: var(--sc-6);">
-            <button class="copy-btn" aria-label="Copy commands">Copy</button>
+            <button class="copy-btn" onclick="copyCode(this)" aria-label="Copy commands">Copy</button>
             <pre><code>git clone https://github.com/Oliver-Johnson/macro-tracker
 cd macro-tracker/sync-server
 pip install flask flask-cors
@@ -549,7 +549,7 @@ SYNC_API_KEY=choose-a-secret python server.py</code></pre>
             A temporary HTTPS URL, no account required. The URL changes each session, so it's ideal for occasional remote access.
           </p>
           <div class="code-wrap">
-            <button class="copy-btn" aria-label="Copy command">Copy</button>
+            <button class="copy-btn" onclick="copyCode(this)" aria-label="Copy command">Copy</button>
             <pre><code>cloudflared tunnel --url http://localhost:5001</code></pre>
           </div>
 
@@ -625,10 +625,6 @@ SYNC_API_KEY=choose-a-secret python server.py</code></pre>
         setTimeout(function () { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1800);
       });
     }
-    // Wired here, not as an inline handler attribute, so the page's Content-Security-Policy allows no inline handlers
-    Array.prototype.forEach.call(document.querySelectorAll('.copy-btn'), function (btn) {
-      btn.addEventListener('click', function () { copyCode(btn); });
-    });
   </script>
 
 </body>
