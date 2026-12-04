@@ -433,6 +433,7 @@ test.describe('updates', () => {
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
     await context.addInitScript(() => {
       if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
