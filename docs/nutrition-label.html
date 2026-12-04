@@ -432,7 +432,7 @@
         <p class="t-label">Feature Guide</p>
         <h1 class="t-display">Nutrition Label Parser</h1>
         <p class="t-lead">
-          Turn any nutrition label into a logged entry in seconds. Scan it, upload a photo, or paste the text — Macrolog reads off the values for you.
+          Scan a nutrition label, upload a photo of it or paste its text, and Macrolog fills in the Manual form for you. Add the food’s name, check the numbers and log it.
         </p>
       </div>
     </section>
@@ -447,12 +447,12 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Three ways in.</h2>
           <p class="t-body">
-            Whatever you have to hand — a physical label, a photo in your gallery, or copied text — there is a fast path to a logged entry.
+            Whatever you have to hand — a physical label, a photo in your gallery, or copied text — there is a fast way to fill in the form. The values land in the <strong>Manual</strong> tab. Type the food’s name, check the numbers, then tap <strong>Log</strong>.
           </p>
           <ul class="doc-list">
             <li><strong>&#128247; Scan with camera</strong> — point at the label and tap <strong>“Scan Label”</strong>.</li>
             <li><strong>&#128444;&#65039; Upload a photo</strong> — tap <strong>“Upload Label”</strong> and choose an image from your gallery.</li>
-            <li><strong>&#128203; Paste text</strong> — copy the nutrition text, paste it into the text box, and tap <strong>Parse</strong>.</li>
+            <li><strong>&#128203; Paste text</strong> — copy the nutrition text, paste it into the box, and tap <strong>Parse Text</strong>.</li>
           </ul>
         </div>
       </div>
@@ -468,11 +468,13 @@
         <div class="chapter-body">
           <h2 id="ch02" class="t-display-sm">What gets extracted.</h2>
           <p class="t-body">
-            The core macros come through every time. When the label lists more detail, Macrolog captures that too.
+            Macrolog reads the numbers it can find. Anything it cannot read is left empty for you to fill in.
           </p>
           <ul class="doc-list">
-            <li><strong>Calories, Protein, Carbs, Fat</strong> — always extracted.</li>
-            <li><strong>Fibre, Sugar, Saturated Fat, Sodium</strong> — captured when available on the label.</li>
+            <li><strong>Calories, protein, carbs and fat</strong> are read when the label shows them clearly.</li>
+            <li><strong>Fibre, sugar and salt or sodium</strong> are filled in when found. Salt in grams is converted to sodium in milligrams. Saturated fat is not read: type it in if you track it.</li>
+            <li>If anything could not be read you will see <strong>Review extracted values — some fields not detected</strong>. Fill the gaps from the pack.</li>
+            <li>The label is read on your device. The photo is not sent anywhere. The first time you scan, Macrolog loads its label reader and shows its progress.</li>
             <li>Always <strong>review the extracted values</strong> before logging — confirm they look right first.</li>
           </ul>
         </div>
