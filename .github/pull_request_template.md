@@ -4,7 +4,7 @@
 - [ ] The version string in `index.html` has been bumped (format: `Version YYYY-MM-DD.N`)
 - [ ] `manifest.json` is still valid JSON
 - [ ] The app works offline after the change (PWA service worker caches correctly)
-- [ ] CI passes (HTML validation, JSON validation, version consistency check)
+- [ ] CI passes (no broken symlinks, `.nojekyll` present, `index.html` and `sw.js` versions match, no conflict markers; smoke tests on Chromium and WebKit)
 
 ## What this changes
 
