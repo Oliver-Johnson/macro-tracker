@@ -3717,7 +3717,7 @@ function renderRecipes() {
           </div>
           <div style="display:flex;gap:4px;">
             <button class="btn-icon" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:12px;padding:4px 8px;">Edit</button>
-            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${i})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
+            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${esc(JSON.stringify(String(r.id)))})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
           </div>
         </div>
       </div>`;
@@ -3734,11 +3734,15 @@ function renderRecipes() {
   }).join('');
 }
 
-function deleteDraftRecipe(i) {
+function deleteDraftRecipe(id) {
+  const r = getRecipes().find(x => x.id === id && x.draft === true);
+  if (r && (r.ingredients || []).length &&
+      !confirm(`Delete the draft "${r.name}" and its ${r.ingredients.length} ingredient${r.ingredients.length === 1 ? '' : 's'}? This can't be undone.`)) return;
+  // Look it up again by id (another tab may have changed the list meanwhile) and only ever delete a draft
   const recipes = getRecipes();
-  const r = recipes[i];
-  if (!r) return;
-  recipes.splice(i, 1);
+  const idx = recipes.findIndex(x => x.id === id && x.draft === true);
+  if (idx < 0) { renderRecipes(); toast('That draft was already deleted or finished elsewhere. Nothing was deleted.'); return; }
+  recipes.splice(idx, 1);
   LS.set('mt_recipes', recipes);
   renderRecipes();
   toast('Draft deleted');

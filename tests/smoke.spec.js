@@ -418,6 +418,42 @@ test.describe('returning user', () => {
       expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
     });
 
+    test('the draft bin asks first and never deletes another recipe from a stale tab', async ({ page }) => {
+      const DRAFT = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, savedAt: '2026-12-01T10:00:00.000Z',
+        ingredients: [{ name: 'Carrot', weight: 200, kcal: 41, protein: 1, carbs: 10, fat: 0 }],
+        totalNutrition: { kcal: 82, protein: 2, carbs: 20, fat: 0 } };
+      const EMPTY_DRAFT = { ...DRAFT, id: 'dr2', name: 'Empty idea', ingredients: [], totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+      await seedRecipes(page, [DRAFT, FINISHED]);
+      const bin = p => p.locator('.recipe-card', { hasText: 'Half-built stew' }).locator('[title="Delete draft"]');
+
+      // Saying no keeps it
+      let asked = '';
+      page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+      await bin(page).click();
+      expect(asked).toContain('Half-built stew');
+      expect((await stored(page)).map(r => r.id)).toEqual(['dr1', 'fin1']);
+
+      // A second tab deletes the draft; this tab still shows it and taps its bin
+      const other = await page.context().newPage();
+      await other.goto('/');
+      await openView(other, 'Recipes');
+      other.once('dialog', d => d.accept());
+      await bin(other).click();
+      expect((await stored(other)).map(r => r.id)).toEqual(['fin1']);
+      await other.close();
+      await bin(page).click();
+      await expect(page.locator('#toast')).toContainText('Nothing was deleted');
+      expect(await stored(page)).toEqual([FINISHED]);
+      await expect(page.locator('.recipe-card')).toHaveCount(1);
+
+      // A draft with no ingredients goes without a question
+      await seedRecipes(page, [EMPTY_DRAFT, FINISHED]);
+      await page.locator('.recipe-card', { hasText: 'Empty idea' }).locator('[title="Delete draft"]').click();
+      await expect(page.locator('#toast')).toHaveText('Draft deleted');
+      await page.reload();
+      expect(await stored(page)).toEqual([FINISHED]);
+    });
+
     test('an empty-pan weight typed on its own is kept', async ({ page }) => {
       await openView(page, 'Recipes');
       await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
