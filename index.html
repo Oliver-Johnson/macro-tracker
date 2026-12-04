@@ -4146,14 +4146,16 @@ function saveRecipe() {
 function updateRecipeSaveButtons() {
   const name = document.getElementById('recipe-name-input').value.trim();
   const hasIngredients = editingRecipeIngredients && editingRecipeIngredients.length > 0;
-  const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value);
-  const hasWeight = !isNaN(totalWeight) && totalWeight > 0;
-  const isValid = hasIngredients && hasWeight;
+  const hasAnything = !!name || hasIngredients || !!document.getElementById('recipe-total-weight').value ||
+    !!document.getElementById('recipe-pan-empty').value || !!document.getElementById('recipe-pan-full').value;
+  // Save Recipe is always there (its messages say what is missing). Save as Draft only for a new recipe
+  // or an existing draft, never for a finished recipe, which must not be turned back into a draft.
+  const canDraft = !editingRecipe || !!editingRecipe.draft;
 
   const saveBtn = document.getElementById('save-recipe-btn');
   const draftBtn = document.getElementById('save-draft-btn');
-  if (saveBtn) saveBtn.style.display = isValid ? '' : 'none';
-  if (draftBtn) draftBtn.style.display = (!isValid && name) ? '' : 'none';
+  if (saveBtn) saveBtn.style.display = '';
+  if (draftBtn) draftBtn.style.display = (canDraft && hasAnything) ? '' : 'none';
 }
 
 // autosave: called while a saved draft is being edited; writes quietly and keeps the sheet open

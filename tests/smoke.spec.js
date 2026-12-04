@@ -321,7 +321,9 @@ test.describe('returning user', () => {
   // ─── Recipe drafts (storage only, so one device is enough) ───
   test.describe('recipe drafts', () => {
     test.beforeEach(async ({}, testInfo) => {
-      test.skip(testInfo.project.name !== 'android-pixel-7', 'storage behaviour, checked on one device');
+      // Storage behaviour, so one phone is enough; the save buttons are also checked on a computer
+      const both = testInfo.title.startsWith('Save Recipe is always offered');
+      test.skip(!['android-pixel-7', ...(both ? ['desktop-chrome'] : [])].includes(testInfo.project.name), 'checked on one device');
     });
     const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipes') || '[]'));
     const FINISHED = { id: 'fin1', name: 'Family chilli', totalWeight: 1200,
@@ -379,6 +381,39 @@ test.describe('returning user', () => {
       await expect(page.locator('#recipe-pan-full')).toHaveValue('');
       await page.fill('#recipe-name-input', 'Family chilli changed');
       await addManual(page, 'Onion', 40, 100);
+      await page.reload();
+      expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+    });
+
+    test('Save Recipe is always offered; Save as Draft never for a finished recipe', async ({ page }) => {
+      await seedRecipes(page, [FINISHED]);
+      const save = page.locator('#save-recipe-btn'), draftBtn = page.locator('#save-draft-btn');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(save).toBeVisible();
+      await expect(draftBtn).toBeHidden();
+      await addManual(page, 'Rice', 130, 300);
+      await expect(draftBtn).toBeVisible();
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter a recipe name');
+      await page.fill('#recipe-name-input', 'Rice bowl');
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter total cooked weight');
+      // No name: the draft is still saved, as "Untitled recipe"
+      await page.fill('#recipe-name-input', '');
+      await draftBtn.click();
+      expect((await stored(page)).find(r => r.draft)).toMatchObject({ name: 'Untitled recipe', draft: true });
+      await page.locator('.recipe-card', { hasText: 'Untitled recipe' }).click();
+      await expect(draftBtn).toBeVisible();
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+
+      // A finished recipe with its weight cleared: only Save Recipe, which says what is missing
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await page.fill('#recipe-total-weight', '');
+      await expect(save).toBeVisible();
+      await expect(draftBtn).toBeHidden();
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter total cooked weight');
+      await page.evaluate(() => saveRecipeAsDraft()); // even if called directly, nothing changes
       await page.reload();
       expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
     });
