@@ -3804,6 +3804,10 @@ test.describe('speed: what is shown is always what is stored', () => {
     expect(await page.evaluate(() => localStorage.getItem('mt_corrupt_mt_logs'))).toBe(damaged);
     // Read again: still the repaired copy, never a remembered one
     expect(await page.evaluate(() => readLogs()[0].entries.map(e => e.name))).toEqual(['Bread']);
+    // Text that is not JSON at all reads as an empty log, every time
+    await page.evaluate(() => { localStorage.setItem('mt_logs', '[{"date":"2026-12-01","entries":[{"name":"Cut'); renderToday(); });
+    await expect(rows(page)).toHaveCount(0);
+    expect(await page.evaluate(() => [readLogs().length, getDayLog('2026-12-01').entries.length, hasExistingUserData()])).toEqual([0, 0, true]);
   });
 
   test('a save that fails leaves what is shown and read equal to storage, even after changes in place', async ({ page }) => {
