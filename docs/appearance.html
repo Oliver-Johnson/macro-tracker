@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Themes & Appearance — Macrolog</title>
   <meta name="description" content="Customise how Macrolog looks: dark, light or auto display modes, plus seven hand-crafted themes from the classic purple to Matrix-green Retro.">
@@ -17,7 +18,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink: #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent: #6c63ff;
+      --sc-accent: #675eff;
       --sc-accent2: #9c94ff;
       --sc-protein: #4ade80;
       --sc-carbs: #facc15;
@@ -50,6 +51,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -66,6 +68,9 @@
     }
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
     a:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 3px; border-radius: 2px; }
     img { display: block; max-width: 100%; }
 
@@ -126,7 +131,7 @@
     .site-nav { display: flex; align-items: center; gap: var(--sc-6); }
     .site-nav__cta {
       display: inline-flex; align-items: center; gap: var(--sc-2);
-      font-size: 0.85rem; font-weight: 500; color: var(--sc-ink);
+      font-size: 0.85rem; font-weight: 500; color: #fff;
       background: var(--sc-accent); padding: 7px 16px; border-radius: 64px;
       text-decoration: none; transition: opacity 0.2s, transform 0.15s;
     }
@@ -158,10 +163,10 @@
       width: 240px; aspect-ratio: 9/19.5; border-radius: 36px;
       border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
       display: flex; align-items: center; justify-content: center; text-align: center;
-      color: rgba(255,255,255,.3); font-size: 13px; padding: var(--sc-5); flex-shrink: 0;
+      color: rgba(255,255,255,.62); font-size: 13px; padding: var(--sc-5); flex-shrink: 0;
     }
     @media (prefers-color-scheme: light) {
-      .phone-frame { border-color: rgba(0,0,0,.12); background: rgba(0,0,0,.03); color: rgba(0,0,0,.3); }
+      .phone-frame { border-color: rgba(0,0,0,.12); background: rgba(0,0,0,.03); color: rgba(0,0,0,.62); }
     }
 
     footer {
@@ -194,7 +199,7 @@
     .mode-card__swatch--dark { background: linear-gradient(135deg, #0a0a0e, #1c1c27); }
     .mode-card__swatch--light { background: linear-gradient(135deg, #f8f7f4, #e4e1dc); }
     .mode-card__swatch--auto { background: linear-gradient(135deg, #0a0a0e 0 50%, #f8f7f4 50% 100%); }
-    .mode-card h3 {
+    .mode-card h2 {
       font-size: 1rem; font-weight: 600; color: var(--sc-ink);
       margin-bottom: var(--sc-2); line-height: 1.35;
       display: flex; align-items: center; gap: var(--sc-2);
@@ -246,7 +251,7 @@
       border: 1px solid rgba(255,255,255,0.15);
       box-shadow: 0 0 0 4px rgba(255,255,255,0.02);
     }
-    .theme-card h3 { font-size: 1rem; font-weight: 600; color: var(--sc-ink); line-height: 1.2; }
+    .theme-card h2 { font-size: 1rem; font-weight: 600; color: var(--sc-ink); line-height: 1.2; }
     .theme-card p { font-size: 0.85rem; line-height: 1.55; color: var(--sc-ink-soft); }
 
     /* ══ Phone frame row ══ */
@@ -260,11 +265,13 @@
     .frame-row .frame-item__label { font-size: 0.8rem; color: var(--sc-ink-soft); }
 
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header" role="banner">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
@@ -279,7 +286,7 @@
       <span class="site-logo__name">Macrolog</span>
     </a>
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -287,7 +294,7 @@
     <a href="index.html">Docs</a><span class="breadcrumb__sep">/</span>Themes & Appearance
   </nav>
 
-  <main>
+  <main id="main">
     <section class="page-hero">
       <div class="wrap">
         <span class="t-label">Personalise</span>
@@ -306,17 +313,17 @@
         <div class="mode-grid">
           <div class="mode-card">
             <div class="mode-card__swatch mode-card__swatch--dark"></div>
-            <h3>Dark <span class="mode-badge">Default</span></h3>
+            <h2>Dark <span class="mode-badge">Default</span></h2>
             <p>Deep, low-glare background that's easy on the eyes — the Macrolog default.</p>
           </div>
           <div class="mode-card">
             <div class="mode-card__swatch mode-card__swatch--light"></div>
-            <h3>Light</h3>
+            <h2>Light</h2>
             <p>Bright, paper-like surfaces for well-lit rooms and daytime logging.</p>
           </div>
           <div class="mode-card">
             <div class="mode-card__swatch mode-card__swatch--auto"></div>
-            <h3>Auto</h3>
+            <h2>Auto</h2>
             <p>Follows your device setting — dark at night, light by day, automatically.</p>
           </div>
         </div>
@@ -340,49 +347,49 @@
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#6c63ff;"></span>
-              <h3>Current</h3>
+              <h2>Current</h2>
             </div>
             <p>The classic — purple accents on deep dark.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#c6ff3a;"></span>
-              <h3>Bold</h3>
+              <h2>Bold</h2>
             </div>
             <p>High-contrast lime with floating pill nav.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:linear-gradient(135deg,#8c6eff,#5bd0c0);"></span>
-              <h3>Gradient</h3>
+              <h2>Gradient</h2>
             </div>
             <p>Purple-to-teal gradient with glass cards.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#8ba888;"></span>
-              <h3>Zen</h3>
+              <h2>Zen</h2>
             </div>
             <p>Muted sage green, minimal and calm.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#e8845a;"></span>
-              <h3>Soft</h3>
+              <h2>Soft</h2>
             </div>
             <p>Warm amber tones, relaxed feel.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#3b82f6;"></span>
-              <h3>Editorial</h3>
+              <h2>Editorial</h2>
             </div>
             <p>Clean blue, inspired by publication design.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#00ff41;"></span>
-              <h3>Retro</h3>
+              <h2>Retro</h2>
             </div>
             <p>Matrix green on black — terminal aesthetic.</p>
           </div>

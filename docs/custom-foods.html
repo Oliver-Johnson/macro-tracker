@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Custom Foods & Quick Add — Macrolog</title>
   <meta name="description" content="Build your own food library in Macrolog. Manually logged foods are saved automatically, and Quick Add lets you log macros directly with no food name.">
@@ -17,7 +18,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink: #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent: #6c63ff;
+      --sc-accent: #675eff;
       --sc-accent2: #9c94ff;
       --sc-protein: #4ade80;
       --sc-carbs: #facc15;
@@ -50,6 +51,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -66,6 +68,9 @@
     }
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible { outline: 2px solid var(--sc-accent); outline-offset: 3px; border-radius: 2px; }
     img { display: block; max-width: 100%; }
 
@@ -108,7 +113,7 @@
     .site-nav { display: flex; align-items: center; gap: var(--sc-6); }
     .site-nav__cta {
       display: inline-flex; align-items: center; gap: var(--sc-2);
-      font-size: 0.85rem; font-weight: 500; color: var(--sc-ink);
+      font-size: 0.85rem; font-weight: 500; color: #fff;
       background: var(--sc-accent); padding: 7px 16px; border-radius: 64px;
       text-decoration: none; transition: opacity 0.2s, transform 0.15s;
     }
@@ -167,11 +172,13 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
     }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header" role="banner">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
@@ -186,7 +193,7 @@
       <span class="site-logo__name">Macrolog</span>
     </a>
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -194,7 +201,7 @@
     <a href="index.html">Docs</a><span class="breadcrumb__sep">/</span>Custom Foods & Quick Add
   </nav>
 
-  <main>
+  <main id="main">
     <section class="page-hero">
       <div class="wrap">
         <span class="t-label">Faster Logging</span>
