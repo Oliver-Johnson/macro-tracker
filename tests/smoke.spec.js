@@ -454,6 +454,23 @@ test.describe('returning user', () => {
       expect(await stored(page)).toEqual([FINISHED]);
     });
 
+    test('a recipe with no cooked weight cannot be logged and never gives blank calories', async ({ page }) => {
+      // What a draft looks like to a version that does not know about drafts
+      const NO_WEIGHT = { id: 'nw1', name: 'Weightless stew', totalWeight: 0,
+        ingredients: [{ name: 'Oats', weight: 100, kcal: 390, protein: 0, carbs: 10, fat: 0 }],
+        totalNutrition: { kcal: 390, protein: 0, carbs: 10, fat: 0 } };
+      await seedRecipes(page, [NO_WEIGHT, FINISHED]);
+      expect(await page.evaluate(r => recipeNutritionForWeight(r, 100), NO_WEIGHT))
+        .toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
+      await page.locator('.recipe-card', { hasText: 'Weightless stew' }).click();
+      await expect(page.locator('#toast')).toContainText('no total cooked weight');
+      await expect(page.locator('#recipe-log-modal')).not.toHaveClass(/\bopen\b/);
+      expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+      // A normal recipe still opens its logging sheet
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).click();
+      await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    });
+
     test('an empty-pan weight typed on its own is kept', async ({ page }) => {
       await openView(page, 'Recipes');
       await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
