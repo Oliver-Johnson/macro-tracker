@@ -150,6 +150,18 @@ async function openDataSection(page) {
   await expect(page.locator('#data-body')).toBeVisible();
 }
 
+// Serves the barcode reader (ZXing) from node_modules, as unpkg is blocked; skips the test when it is not installed
+async function serveZxing(page) {
+  let zxing;
+  try { zxing = fs.readFileSync(require.resolve('@zxing/library/umd/index.min.js')); }
+  catch (e) { test.skip(true, 'npm install --no-save @zxing/library@0.23.0 to run this test'); }
+  await page.route(/unpkg\.com\/@zxing\/library/, route =>
+    route.fulfill({ body: zxing, contentType: 'application/javascript' }));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => typeof ZXing)).toBe('object');
+}
+const BARCODE_PHOTO = path.join(__dirname, 'fixtures', 'barcode-photo.jpg');
+
 // ─── Brand-new user ──────────────────────────────────────────────────────────
 
 test('fresh load shows the welcome screen with nothing broken', async ({ page }) => {
@@ -677,6 +689,45 @@ test.describe('returning user', () => {
     await page.fill('#search-input', code);
     await page.press('#search-input', 'Enter');
     await expect(page.locator('#search-results .result-item').first()).toContainText('Smoke test beans');
+  });
+
+  // A pack can carry a QR code or a shipping code beside its barcode; the product barcode must win
+  test('a photo with several codes uses the product barcode', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'reading logic, checked on one device');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const out = {};
+      // Stand-in for the phone's own detector (Linux Chromium has none): reports what it was asked for, in this order
+      let asked = [], codes = [];
+      window.BarcodeDetector = class {
+        static getSupportedFormats() { return Promise.resolve(['ean_13', 'code_128', 'qr_code']); }
+        constructor(o) { asked = o.formats; }
+        detect() { return Promise.resolve(codes.filter(c => asked.includes(c.format))); }
+      };
+      const QR = { rawValue: 'https://brand.example/win?id=1', format: 'qr_code' };
+      const SHIP = { rawValue: 'SHIP-0042', format: 'code_128' };
+      const EAN = { rawValue: '5000112637922', format: 'ean_13' };
+      codes = [QR, EAN]; out.qrThenEan = await decodeBarcodeFromImage(file);
+      out.askedForQr = asked.includes('qr_code');
+      codes = [SHIP, EAN]; out.otherThenEan = await decodeBarcodeFromImage(file);
+      codes = [SHIP]; out.otherOnly = await decodeBarcodeFromImage(file);
+      delete window.BarcodeDetector;
+      // ZXing: the first pass finds another code; later passes must still find the product barcode
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState;
+      let calls = 0;
+      proto.decodeWithState = function (b) { return calls++ === 0 ? { getText: () => 'SHIP-0042' } : real.call(this, b); };
+      out.zxingOtherFirst = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = () => ({ getText: () => 'SHIP-0042' });
+      out.zxingOtherOnly = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = real;
+      out.zxingPlain = await decodeBarcodeFromImage(file);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      qrThenEan: '5000112637922', askedForQr: false, otherThenEan: '5000112637922', otherOnly: 'SHIP-0042',
+      zxingOtherFirst: '5000112637922', zxingOtherOnly: 'SHIP-0042', zxingPlain: '5000112637922',
+    });
   });
 
   test('export then import on a wiped device restores the log', async ({ page }, testInfo) => {

@@ -3185,7 +3185,8 @@ function toggleScan() {
 }
 
 // ─── Barcode from an image (desktops without a camera, screenshots, saved photos) ───
-const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code'];
+// No QR codes: on a pack they are links, never the product's barcode
+const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf'];
 // [rotation°, long side in px, tryHarder]. Quick passes first; the slower tryHarder passes catch
 // sideways, blurry and diagonal barcodes. 3000px keeps small barcodes in big phone photos readable.
 const IMAGE_SCAN_PASSES = [
@@ -3203,7 +3204,8 @@ function loadImageFile(file) {
   });
 }
 
-// Returns the barcode text, or null if none could be read
+// Returns the barcode text, or null if none could be read. A valid product barcode (EAN/UPC/GTIN) wins over
+// any other code in the picture; another code is only returned when no product barcode is found.
 async function decodeBarcodeFromImage(file) {
   const img = await loadImageFile(file);
   if ('BarcodeDetector' in window) {
@@ -3214,13 +3216,14 @@ async function decodeBarcodeFromImage(file) {
       const formats = BARCODE_FORMATS.filter(f => supported.includes(f));
       if (formats.length) {
         const found = await orTimeout(new BarcodeDetector({ formats }).detect(img), []);
-        if (found.length) return found[0].rawValue;
+        const best = found.find(f => isValidGtin(f.rawValue)) || found[0];
+        if (best) return best.rawValue;
       }
     } catch(e) {}
   }
   if (typeof ZXing === 'undefined') throw new Error('Barcode reader not loaded. Check your connection and try again.');
   const F = ZXing.BarcodeFormat;
-  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.QR_CODE];
+  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF];
   const readers = [false, true].map(tryHarder => {
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, formats]]);
     if (tryHarder) hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
@@ -3232,6 +3235,7 @@ async function decodeBarcodeFromImage(file) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const w = img.naturalWidth, h = img.naturalHeight, longSide = Math.max(w, h);
   const tried = new Set(), seen = {}, started = Date.now();
+  let other = null; // first accepted read that is not a product barcode, used only if none turns up
   for (const [angle, size, tryHarder] of IMAGE_SCAN_PASSES) {
     const scale = Math.min(1, size / longSide);
     const key = `${angle}/${scale}/${tryHarder}`;
@@ -3251,14 +3255,18 @@ async function decodeBarcodeFromImage(file) {
       const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
       const text = readers[+tryHarder].decodeWithState(bitmap).getText();
       // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
-      if (!tryHarder) return text;
-      seen[text] = (seen[text] || 0) + 1;
-      if (seen[text] >= 2) return text;
+      if (tryHarder) seen[text] = (seen[text] || 0) + 1;
+      if (!tryHarder || seen[text] >= 2) {
+        if (isValidGtin(text)) return text;
+        if (other === null) other = text; // keep looking for the product barcode
+      }
     } catch(e) {} // nothing found at this size/angle
     await new Promise(r => setTimeout(r)); // let the status text repaint between passes
   }
-  const reads = Object.keys(seen);
-  return reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
+  const reads = Object.keys(seen), gtins = reads.filter(isValidGtin);
+  if (gtins.length === 1) return gtins[0];
+  if (other !== null) return other;
+  return !gtins.length && reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
 }
 
 // Reads and looks up a barcode image, reporting progress through say(). Returns the food or null.
