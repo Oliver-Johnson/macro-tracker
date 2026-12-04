@@ -311,11 +311,52 @@ test.describe('returning user', () => {
 
     await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
     await page.fill('#ing-name', 'Smoke tomatoes');
+    await page.fill('#ing-kcal', '18'); // Enter only adds once name and calories are filled
     await page.fill('#ing-weight', '400');
     await page.press('#ing-weight', 'Enter');
     await expect(sheet).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(2);
     await expect(page.locator('#recipe-ingredients-list')).toContainText('Smoke tomatoes');
+  });
+
+  // Enter (or a phone's Go key) after a manual ingredient's name used to add it at 100 g and 0 kcal
+  test('Enter on the manual ingredient form moves on until name and calories are filled', async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'desktop-chrome'].includes(testInfo.project.name), 'checked on one phone and one computer');
+    await openView(page, 'Recipes');
+    await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+    const sheet = page.locator('#ingredient-modal');
+    await page.fill('#ing-name', 'Olive oil');
+    // Typing in an IME (Chinese, Japanese) sends Enter to confirm a word: ignored
+    await page.evaluate(() => {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'keyCode', { value: 229 });
+      document.getElementById('ing-name').dispatchEvent(ev);
+    });
+    await expect(page.locator('#ing-name')).toBeFocused();
+    await page.press('#ing-name', 'Enter');
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    // From the last field without calories: says what is missing and goes there
+    await page.press('#ing-weight', 'Enter');
+    await expect(page.locator('#toast')).toHaveText('Enter calories per 100g');
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await page.keyboard.type('884');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#ing-prot')).toBeFocused(); // next empty field
+    await page.fill('#ing-weight', '15');
+    await page.focus('#ing-prot');
+    for (const id of ['#ing-carb', '#ing-fat', '#ing-weight']) {
+      await page.keyboard.press('Enter');
+      await expect(page.locator(id)).toBeFocused();
+    }
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(sheet).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(1);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft')).ingredients))
+      .toEqual([{ name: 'Olive oil', weight: 15, kcal: 884, protein: 0, carbs: 0, fat: 0 }]);
   });
 
   // ─── Recipe drafts (storage only, so one device is enough) ───

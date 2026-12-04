@@ -4082,13 +4082,27 @@ function showIngredientWeight(food) {
   }
 }
 
-// Enter adds the ingredient from anywhere in the sheet: "Add to Recipe" on the weight step, "Add" on the manual form
+// Enter adds the ingredient on the weight step ("Add to Recipe"). On the manual form it moves to the
+// next empty field, and only adds from the last field (weight) once name and calories are filled.
+const MANUAL_ING_FIELDS = ['ing-name', 'ing-kcal', 'ing-prot', 'ing-carb', 'ing-fat', 'ing-weight'];
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 229: IME still composing (Safari)
   if (!document.getElementById('ingredient-modal').classList.contains('open')) return;
   if (['BUTTON', 'TEXTAREA', 'A', 'SELECT'].includes(e.target.tagName)) return; // these handle Enter themselves
   if (document.getElementById('ing-weight-final')) { e.preventDefault(); confirmIngredient(); }
-  else if (document.getElementById('ing-name')) { e.preventDefault(); addManualIngredient(); }
+  else if (document.getElementById('ing-name')) {
+    e.preventDefault();
+    const at = MANUAL_ING_FIELDS.indexOf(e.target.id);
+    const field = id => document.getElementById(id);
+    if (at >= 0 && at < MANUAL_ING_FIELDS.length - 1) {
+      const next = MANUAL_ING_FIELDS.slice(at + 1).find(id => !field(id).value.trim()) || MANUAL_ING_FIELDS[MANUAL_ING_FIELDS.length - 1];
+      field(next).focus();
+      return;
+    }
+    if (!field('ing-name').value.trim()) { toast('Enter ingredient name'); field('ing-name').focus(); return; }
+    if (!field('ing-kcal').value.trim()) { toast('Enter calories per 100g'); field('ing-kcal').focus(); return; }
+    addManualIngredient();
+  }
 });
 
 function confirmIngredient() {
