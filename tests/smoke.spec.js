@@ -395,3 +395,607 @@ test.describe('returning user', () => {
     await expectLoggedToday(page, SNACK);
   });
 });
+
+// ─── Updates, with the service worker allowed (the normal fixture blocks it) ──
+test.describe('updates', () => {
+  const path = require('path');
+  const ROOT = path.join(__dirname, '..');
+  const OLD = path.join(__dirname, 'fixtures', 'live-2026-10-08.1');
+  const CURRENT = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7' || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    serve.files = null;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    await context.addInitScript(() => {
+      if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_onboarding_offered', '1');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: '2025-01-02', entries: [{ id: 'a1', name: 'Porridge', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6 }] }]));
+    });
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
+  // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
+  // serves those in place of the page and the worker (the browser's update check for a worker
+  // does not go through context.route, so a test server of its own is needed).
+  const serve = { files: null };
+  let server;
+  test.beforeAll(async () => {
+    const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
+    server = require('http').createServer((req, res) => {
+      const p = new URL(req.url, 'http://x').pathname;
+      const file = p.endsWith('/') ? p + 'index.html' : p;
+      let body;
+      if (serve.files && (file === '/index.html' || file === '/sw.js')) body = serve.files[file === '/sw.js' ? 'sw' : 'page'];
+      else { const f = path.join(ROOT, file); if (f.startsWith(ROOT + path.sep) && fs.existsSync(f) && fs.statSync(f).isFile()) body = fs.readFileSync(f); }
+      if (body === undefined) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+      res.end(body);
+    });
+    await new Promise(r => server.listen(0, '127.0.0.1', r));
+  });
+  test.afterAll(() => server && server.close());
+
+  // The worker in charge answers with its version; none is left waiting; only its cache is left
+  const inCharge = p => p.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration();
+    const c = navigator.serviceWorker.controller;
+    const answer = c && await new Promise(res => {
+      navigator.serviceWorker.addEventListener('message', e => res(e.data.version), { once: true });
+      c.postMessage({ type: 'version' });
+      setTimeout(() => res('no answer'), 1000);
+    });
+    return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
+  });
+
+  test('a first visit installs the app for offline use without reloading', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(1500);
+    expect(loads).toBe(1);
+    expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+  });
+
+  // The live app before December 2026 reloads its page when a new worker installs and again when
+  // one takes over. A new worker that took over at once made those reloads cut each other off:
+  // the app froze, or the new worker was left waiting. The old page and worker come from
+  // tests/fixtures (their update code, unchanged, stored as .txt).
+  test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
+    serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
+    await page.goto('/'); // the old app, opened again
+    expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
+    const before = await storage(page);
+    const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = null; // this version is published; the open app looks for it
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
+    await page.waitForTimeout(1000);
+    expect(loads).toBe(1);
+    expect(await kept(page)).toEqual(before); // what was saved is untouched
+
+    // Opening the app again is quick and gives this version
+    await page.close();
+    const again = await context.newPage();
+    const t = Date.now();
+    await again.goto('/', { waitUntil: 'domcontentloaded' });
+    expect(Date.now() - t).toBeLessThan(2000);
+    expect(await version(again)).toBe(CURRENT);
+    expect(await kept(again)).toEqual(before);
+  });
+
+  test('the next update after this version reloads the open app once, by itself', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const bump = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split(CURRENT).join(next);
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    const before = await storage(page);
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: bump('index.html'), sw: bump('sw.js') };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
+    await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
+    expect(loads).toBe(1);
+    const now = await storage(page);
+    expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
+  });
+
+  // GitHub Pages' cache can serve the old page after the new worker. The page then reloads once
+  // for the newer worker, gets the old page again, and must stop there rather than loop.
+  test('an old copy of the page under a newer worker reloads once, not in a loop', async () => {
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.goto('/');
+    let loads = 0;
+    page.on('load', () => loads++);
+
+    serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await page.waitForLoadState();
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
+    await page.waitForTimeout(5000);
+    // (not inCharge: asking the version here would make this old page reload again, as it should)
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, await caches.keys()])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(loads).toBe(1);
+    expect(await version(page)).toBe(CURRENT);
+  });
+
+  // A worker of this version can be left waiting behind the live one (the live page's reload got
+  // the old page again). The next version must still wait while the live version is in charge,
+  // even though the waiting worker's cache has the entry that says "safe to take over".
+  test('the next version waits while the live version is in charge, even with this version left waiting', async () => {
+    const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
+    const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await page.waitForTimeout(500);
+    await page.goto('/');
+    const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
+
+    serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
+    await page.waitForTimeout(3000);
+    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() });
+  });
+});
+
+// ─── Dates: the user's local calendar day (UK clock, faked time) ─────────────
+// Not about screen size, so these run on one phone project only.
+
+const DAY_PROJECT = 'android-pixel-7';
+
+// Seeds storage once per tab, like seedReturningUser, plus any extra mt_* keys.
+async function seedWith(page, extra) {
+  await page.addInitScript(({ targets, extra }) => {
+    if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    for (const [k, v] of Object.entries(extra)) localStorage.setItem(k, JSON.stringify(v));
+  }, { targets: TARGETS, extra });
+}
+
+function stored(page, key) {
+  return page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+}
+
+function dayWith(date, kcal) {
+  return { date, notes: '', entries: [{ id: 'e' + date, name: 'Seeded ' + date, meal: 'Lunch', kcal, protein: 10, carbs: 10, fat: 10 }] };
+}
+
+test.describe('dates in Europe/London', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'date logic does not depend on screen size');
+  });
+
+  test('00:30 on a July day logs to that local day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T00:30:00+01:00') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-07-15']);
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-07-15': 250 });
+    expect(Object.keys(await stored(page, 'mt_daily_targets'))).toEqual(['2026-07-15']);
+  });
+
+  test('left open across midnight, logging lands on the new day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:50:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await page.clock.fastForward('08:20:00'); // 08:10 on 2 Dec, no reload
+    await quickAdd(page, SNACK);
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expectLoggedToday(page, SNACK);
+    expect((await stored(page, 'mt_logs')).map(d => d.date)).toEqual(['2026-12-02']);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-02');
+
+    // Someone deliberately looking at another day is not moved at the next midnight.
+    await page.evaluate(() => calSelectDate('2026-11-28'));
+    const label = await page.locator('#today-date-label').textContent();
+    await page.clock.fastForward('24:00:00');
+    await openView(page, 'Today');
+    await expect(page.locator('#today-date-label')).toHaveText(label);
+    expect(await stored(page, 'mt_daily_targets')).toHaveProperty('2026-12-03');
+  });
+
+  test('midnight does not wipe a weight being typed, and it saves to the day shown', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T23:58:00Z') });
+    await seedWith(page, {});
+    await page.goto('/');
+    await page.locator('#weight-today-input').focus();
+    await page.keyboard.type('72.5');
+    await page.clock.runFor(180000); // past midnight while still typing
+    await expect(page.locator('#weight-today-input')).toHaveValue('72.5');
+    await page.keyboard.press('Tab');
+    expect(await stored(page, 'mt_weight_log')).toEqual([{ date: '2026-12-01', weight: 72.5 }]);
+    await page.clock.runFor(60000); // the next check, now nothing is being typed
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expect(page.locator('#weight-today-input')).toHaveValue('');
+  });
+
+  test('7-day average includes today in July, and the streak survives an empty morning', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-07-15T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: [dayWith('2026-07-08', 3000), dayWith('2026-07-15', 1000)] });
+    await page.goto('/');
+    await expect(page.locator('#weekly-summary-body')).toContainText('1 days logged this week');
+    await expect(page.locator('#weekly-summary-body .week-val').first()).toHaveText('1000');
+
+    await page.evaluate(() => {
+      localStorage.setItem('mt_logs', JSON.stringify(['2026-07-12', '2026-07-13', '2026-07-14'].map(date => (
+        { date, entries: [{ id: date, name: 'x', meal: 'Lunch', kcal: 500 }] }))));
+      renderToday();
+    });
+    await expect(page.locator('#streak-badge')).toBeVisible();
+    await expect(page.locator('#streak-badge')).toContainText('3 days');
+  });
+
+  test('Trends includes today on 10 April and keeps 25 October', async ({ page }) => {
+    const oct = Array.from({ length: 22 }, (_, i) => dayWith(`2026-10-${String(10 + i).padStart(2, '0')}`, 1000 + i));
+    await page.clock.install({ time: new Date('2026-04-10T12:00:00+01:00') });
+    await seedWith(page, { mt_logs: oct });
+    await page.goto('/');
+    const april = await page.evaluate(() => getTrendsData().map(d => d.date));
+    expect(april).toHaveLength(30);
+    expect(april[0]).toBe('2026-03-12');
+    expect(april[29]).toBe('2026-04-10');
+
+    await page.clock.setSystemTime(new Date('2026-11-10T12:00:00Z'));
+    const nov = await page.evaluate(() => getTrendsData());
+    expect(nov).toHaveLength(30);
+    expect(nov[0].date).toBe('2026-10-12');
+    expect(nov[29].date).toBe('2026-11-10');
+    expect(nov.find(d => d.date === '2026-10-25')).toMatchObject({ kcal: 1015 });
+  });
+
+  test('viewing yesterday shows and adds to yesterday\'s water and exercise', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-11-30', 1000)],
+      mt_water_log: { '2026-11-30': 750, '2026-12-01': 250 },
+      mt_exercise_log: [{ id: 'run1', date: '2026-12-01', name: 'Run', duration_min: 30, kcal_burned: 500 }],
+    });
+    await page.goto('/');
+    await expect(page.locator('#water-display')).toHaveText('250 / 2000 ml');
+    await page.evaluate(() => calSelectDate('2026-11-30'));
+    await expect(page.locator('#today-date-label')).not.toHaveText('Today');
+    await expect(page.locator('#water-display')).toHaveText('750 / 2000 ml');
+    await expect(page.locator('#exercise-list')).toContainText('No exercise logged yet');
+    await expect(page.locator('#net-kcal-display')).toBeHidden();
+
+    await page.locator('#water-card').getByRole('button', { name: '+250ml' }).click();
+    await expect(page.locator('#water-display')).toHaveText('1000 / 2000 ml');
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-11-30': 1000, '2026-12-01': 250 });
+
+    await page.locator('#exercise-card').getByRole('button', { name: '+ Add' }).click();
+    await page.fill('#ex-name', 'Walk');
+    await page.fill('#ex-kcal', '200');
+    await page.locator('#exercise-modal').getByRole('button', { name: 'Add Exercise', exact: true }).click();
+    await expect(page.locator('#net-kcal-display')).toContainText('Net: 800 kcal');
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.date)).toEqual(['2026-12-01', '2026-11-30']);
+  });
+
+  test('a fast started at 20:00 can be ended at 12:00 the next day', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await expect(btn).toHaveText('Start fast now');
+    await btn.click();
+    await expect(btn).toHaveText('End fast');
+
+    await page.clock.fastForward('16:00:00'); // 12:00 on 2 Dec
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast \(started/);
+    await expect(page.locator('#if-history-chips .if-day-dot.broken')).toHaveCount(0);
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    const log = await stored(page, 'mt_if_log');
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ date: '2026-12-01', completed: true });
+    expect(log[0].fastEnd).toBeTruthy();
+    await expect(page.locator('#if-history-chips .if-day-dot.completed')).toHaveCount(1);
+  });
+
+  test('an "End fast" button left on screen past the 48-hour limit does not start a new fast', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T20:00:00Z') });
+    await seedWith(page, { mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 } });
+    await page.goto('/');
+    await openView(page, 'Fasting');
+    const btn = page.locator('#if-log-btn');
+    await btn.click();
+    await page.clock.fastForward('47:00:00');
+    await openView(page, 'Today');
+    await openView(page, 'Fasting');
+    await expect(btn).toHaveText(/^End fast/);
+    await page.clock.fastForward('02:00:00'); // now 49 hours, button not redrawn
+    await btn.click();
+    await expect(btn).toHaveText('Start fast now');
+    expect(await stored(page, 'mt_if_log')).toHaveLength(1);
+  });
+});
+
+// ─── Backups and damaged saved data ──────────────────────────────────────────
+// Not about screen size either, so these also run on one phone project only.
+
+function allStorage(page) {
+  return page.evaluate(() => Object.fromEntries(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
+}
+
+// Picks a file through the real Import JSON code path. `answer` handles the confirm.
+async function importFile(page, testInfo, name, content) {
+  const file = testInfo.outputPath(name);
+  fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.evaluate(() => importData())]);
+  await chooser.setFiles(file);
+}
+
+test.describe('backups and damaged data', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  test('a wrong or damaged backup file never replaces good data', async ({ page }, testInfo) => {
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-12-01', 500)],
+      mt_weight_log: [{ date: '2026-12-01', weight: 80 }],
+      mt_display_prefs: { adminMode: true, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} },
+    });
+    await page.goto('/');
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const before = await allStorage(page);
+    const dialogs = [];
+    let answer = 'dismiss';
+    page.on('dialog', d => { dialogs.push(d.message()); d[answer](); });
+
+    // Refused before any question is asked, with nothing written.
+    for (const [name, content, said] of [
+      ['unrelated.json', { hello: 'world' }, 'Nothing Macrolog can use'],
+      ['array.json', [1, 2, 3], 'not a Macrolog backup'],
+      ['logs-null.json', { logs: null }, 'could not be read (food log)'],
+      ['logs-object.json', { logs: { '2026-12-01': [] } }, 'could not be read (food log)'],
+      ['settings-null.json', { settings: null }, 'could not be read (targets and settings)'],
+      ['other-app.json', { app: 'something-else', logs: [] }, 'different app'],
+      ['not-json.json', 'this is not json', 'not a JSON file'],
+    ]) {
+      await importFile(page, testInfo, name, content);
+      await expect(page.locator('#toast'), name).toContainText(said);
+      expect(await allStorage(page), name).toEqual(before);
+    }
+    expect(dialogs).toEqual([]);
+
+    // A day without entries is usable: the question says what is in the file, and saying no changes nothing.
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await expect.poll(() => dialogs.length).toBe(1);
+    expect(dialogs[0]).toContain('1 day of food logs');
+    expect(await allStorage(page)).toEqual(before);
+
+    // An empty displayPrefs object is merged over the defaults and keeps this device's Developer Mode.
+    answer = 'accept';
+    let reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'display-prefs-empty.json', { displayPrefs: {} });
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('500');
+    const after = await allStorage(page);
+    const prefs = JSON.parse(after.mt_display_prefs);
+    expect(prefs.adminMode).toBe(true);
+    expect(prefs.tabs).toMatchObject({ today: true, log: true, recipes: true, trends: true, fasting: true });
+    expect(prefs.sections).toMatchObject({ 'today-food-log': true });
+    delete after.mt_display_prefs;
+    const { mt_display_prefs, ...rest } = before;
+    expect(after).toEqual(rest);
+
+    // Accepting the day without entries: Today still works after the reload.
+    reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'day-without-entries.json', { logs: [{ date: '2026-12-01', notes: 'hi' }] });
+    await reloaded;
+    await expect(page.locator('#food-log-list')).toContainText('No foods logged yet');
+    expect(await stored(page, 'mt_logs')).toEqual([{ date: '2026-12-01', notes: 'hi', entries: [] }]);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('export then import gives back every saved item exactly', async ({ page }, testInfo) => {
+    const day = (date, extra) => ({ date, notes: 'Felt good', entries: [
+      { id: 'e1' + date, name: 'Porridge', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, satFat: 1.2, sodium: 0.1, potassium: 0, cholesterol: 0, weight: 300, barcode: null, per100kcal: 106.7, per100protein: 3.7, per100carbs: 17.3, per100fat: 2.3, ...extra },
+      { id: 'e2' + date, name: 'Quick snack', meal: 'Snacks', kcal: 150, protein: 3, carbs: 20, fat: 6, fibre: 0, sugar: 0, weight: null, barcode: null },
+    ] });
+    await seedWith(page, {
+      mt_settings: { kcal: 2100, protein: 150, carbs: 220, fat: 70, fibre: 32, sugarLimit: 50, waterTarget: 2500 },
+      // A field this version does not know (as a newer or beta version might write) must survive.
+      mt_logs: [day('2026-11-30', { betaField: { keep: 'me' } }), day('2026-12-01')],
+      mt_recipes: [{ id: 'r1', name: 'Chilli', totalWeight: 1200, totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 },
+        ingredients: [{ name: 'Beef mince', weight: 500, kcal: 250, protein: 26, carbs: 0, fat: 15 }] }],
+      mt_custom_foods: [{ id: 'c1', name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' }],
+      mt_barcode_cache: { '5011': { name: 'Oat milk', kcal: 46, protein: 1, carbs: 6.7, fat: 1.5, defaultWeight: 200, barcode: '5011' } },
+      mt_daily_targets: { '2026-11-30': { kcal: 2900, protein: 160, carbs: 400, fat: 80, fibre: 32 } },
+      mt_weight_log: [{ date: '2026-11-30', weight: 80.4 }, { date: '2026-12-01', weight: 80.1 }],
+      mt_water_log: { '2026-11-30': 2000, '2026-12-01': 750 },
+      mt_exercise_log: [{ id: 'x1', date: '2026-11-30', name: 'Run', duration_min: 45, kcal_burned: 520 }],
+      mt_if_settings: { enabled: true, windowHours: 8, startHour: 12 },
+      mt_if_log: [{ date: '2026-11-30', fastStart: '2026-11-30T20:00:00.000Z', fastEnd: '2026-12-01T12:00:00.000Z', completed: true }],
+      mt_recipe_draft: { name: 'Soup', totalWeight: '900', ingredients: [{ name: 'Leek', weight: 300, kcal: 31, protein: 1.5, carbs: 7, fat: 0.3 }], panEmpty: '', panPlusFood: '' },
+      mt_ai_daily_summary: { '2026-11-30': { headline: 'Good day', wins: ['Protein'], improvements: [], focus_tomorrow: 'Fibre' } },
+      mt_ai_weekly_summary: { '2026-11-30': { headline: 'Solid week' } },
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret-ai-key', model: '' },
+    });
+    await page.goto('/');
+    await quickAdd(page, SNACK); // one entry made by the live code path
+    await page.evaluate(() => {
+      localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
+      localStorage.setItem('syncApiKey', 'secret-sync-key');
+      setTheme('light');
+      populateDisplayPrefToggles();
+      document.getElementById('pref-admin-mode').checked = true;
+      document.getElementById('pref-sec-today-notes').checked = false;
+      saveDisplayPrefs();
+    });
+    const before = await allStorage(page);
+
+    await openDataSection(page);
+    await expect(page.locator('#data-body')).toContainText('API keys and sync settings are not included');
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('full-backup.json');
+    await download.saveAs(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const backup = JSON.parse(text);
+    expect(backup).toMatchObject({ app: 'macrolog', formatVersion: 2, theme: 'light', recipeDraft: { name: 'Soup' } });
+    expect(backup.appVersion).toMatch(/^\d{4}-\d{2}-\d{2}\.\d+$/);
+    expect(Number.isNaN(Date.parse(backup.exportedAt))).toBe(false);
+    expect(Object.keys(backup.barcodeCache)).toEqual(['5011']);
+    expect(backup.aiDailySummary).toHaveProperty('2026-11-30');
+    for (const secret of ['sk-secret-ai-key', 'secret-sync-key', '127.0.0.1:9']) expect(text).not.toContain(secret);
+
+    // Change things, then restore the file over them.
+    await page.evaluate(() => {
+      setTheme('dark');
+      localStorage.removeItem('mt_recipe_draft');
+      addWater(250);
+      deleteCustomFood(0);
+    });
+    let confirmText = '';
+    page.once('dialog', d => { confirmText = d.message(); d.accept(); });
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'full-backup.json', text);
+    await reloaded;
+    expect(confirmText).toContain('2 days of food logs');
+    expect(confirmText).toContain('1 recipe');
+    expect(confirmText).toContain('1 saved food');
+    expect(confirmText).not.toContain('left out');
+    expect(await allStorage(page)).toEqual(before);
+    await expect(page.locator('#data-problem-notice')).toBeHidden();
+  });
+
+  test('an older backup without the newer parts still imports', async ({ page }, testInfo) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const old = { logs: [dayWith('2026-12-01', 640)], recipes: [], customFoods: [], settings: TARGETS,
+      dailyTargets: {}, weightLog: [], waterLog: {}, exerciseLog: [], ifSettings: { enabled: false, windowHours: 8, startHour: 12 }, ifLog: [],
+      displayPrefs: { adminMode: false, tabs: { today: true, log: true, recipes: true, trends: true, fasting: true }, sections: {} } };
+    page.once('dialog', d => d.accept());
+    const reloaded = page.waitForEvent('load');
+    await importFile(page, testInfo, 'old-format.json', old);
+    await reloaded;
+    await expect(page.locator('#kcal-val')).toHaveText('640');
+  });
+
+  test('damaged saved data: the app still starts, says so, and keeps the original', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const notice = page.locator('#data-problem-notice');
+    await expect(notice).toBeHidden();
+    for (const [key, raw] of [
+      ['mt_logs', 'null'],
+      ['mt_logs', JSON.stringify([{ date: '2026-12-01', notes: 'x' }])],
+      ['mt_weight_log', '{}'],
+      ['mt_display_prefs', '{"tabs":null}'],
+      ['mt_settings', '{not json'],
+    ]) {
+      await page.evaluate(([key, raw, targets]) => {
+        localStorage.clear();
+        localStorage.setItem('mt_tour_complete', '1');
+        localStorage.setItem('mt_settings', JSON.stringify(targets));
+        localStorage.setItem(key, raw);
+      }, [key, raw, TARGETS]);
+      await page.reload();
+      await expect(notice, raw).toBeVisible();
+      await expect(page.locator('#food-log-list'), raw).toContainText('No foods logged yet');
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+      await notice.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(notice).toBeHidden();
+      await quickAdd(page, SNACK);
+      await openView(page, 'Today');
+      await expect(page.locator('#food-log-list .log-entry').filter({ hasText: SNACK.name })).toBeVisible();
+      expect(await page.evaluate(k => localStorage.getItem('mt_corrupt_' + k), key), raw).toBe(raw);
+    }
+    // Trends and Fasting still open after starting with damaged data.
+    await openView(page, 'Trends');
+    await openView(page, 'Fasting');
+
+    // If the original cannot be kept (storage full), ordinary saves leave it alone.
+    await page.addInitScript(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (String(k).startsWith('mt_corrupt_')) throw new DOMException('full', 'QuotaExceededError');
+        return set.call(this, k, v);
+      };
+    });
+    await page.evaluate(() => { localStorage.clear(); localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_logs', 'null'); });
+    await page.reload();
+    await expect(notice).toBeVisible();
+    await page.evaluate(() => saveDayLog(todayKey(), { date: todayKey(), entries: [] }));
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBe('null');
+    // The notice's export still carries that original, since no copy of it could be made.
+    const [download] = await Promise.all([page.waitForEvent('download'), notice.getByRole('button', { name: 'Export backup' }).click()]);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), 'utf8'));
+    expect(backup.unreadableData).toEqual({ mt_corrupt_mt_logs: 'null' });
+  });
+
+  test('numbers from the sync server are checked, and its targets apply to today only', async ({ page }) => {
+    const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', kcal: 100, protein: 5, carbs: 10, fat: 2, fibre: 0, sugar: 0, ...extra });
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const body = req.url().endsWith('/sync/targets')
+        ? { date: '2026-12-01', kcal: '2900', protein: 200, carbs: 'lots', fat: -5 }
+        : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', fibre: '5' }, { id: 'b', fibre: '7', sugar: '99999' }, null] }, null] };
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    });
+    await page.goto('/');
+    await expect.poll(async () => (await stored(page, 'mt_daily_targets'))['2026-12-01'])
+      .toEqual({ kcal: 2900, protein: 200, carbs: TARGETS.carbs, fat: TARGETS.fat, fibre: TARGETS.fibre });
+    expect(await stored(page, 'mt_settings')).toEqual(TARGETS);
+    await expect.poll(async () => (await stored(page, 'mt_logs'))[0].entries.map(e => [e.fibre, e.sugar]))
+      .toEqual([[5, 0], [7, 0]]);
+    await expect(page.locator('#kcal-remaining')).toHaveText('2700');
+    await expect(page.locator('#macro-bars .bar-text').last()).toHaveText('12/30g');
+  });
+});

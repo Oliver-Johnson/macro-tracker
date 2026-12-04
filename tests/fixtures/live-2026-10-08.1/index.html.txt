@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later. Copyright (C) 2026 Oliver Johnson -->
+<!-- Test fixture: the update code of the app as it was live before December 2026 (Version
+     2026-10-08.1), copied unchanged from index.html at that version. It is already on people's
+     devices, so tests/smoke.spec.js checks that moving from it to the current version is clean.
+     sw.js.txt beside this file is that version's service worker, unchanged. Both are stored as
+     .txt so that, on the published site, this folder can never run as an app of its own. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Macro Tracker</title>
+<link rel="manifest" href="manifest.json">
+</head>
+<body>
+<div>Version 2026-10-08.1</div>
+<script>
+// ═══════════════════════════════════════════════════
+//  PWA / SERVICE WORKER
+// ═══════════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
+    // Listen for a new SW installing — when it activates, reload to get fresh cache
+    registration.addEventListener('updatefound', () => {
+      const newWorker = registration.installing;
+      newWorker.addEventListener('statechange', () => {
+        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+          // New version available — reload to activate
+          window.location.reload();
+        }
+      });
+    });
+  }).catch(e => console.warn('SW reg failed', e));
+
+  // Auto-reload when a new SW takes control
+  navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.href = window.location.href; });
+}
+</script>
+</body>
+</html>

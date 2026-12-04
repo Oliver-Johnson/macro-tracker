@@ -1230,14 +1230,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-10-08.1 &middot; 8 Oct 2026</div>
+            <div class="version-badge">v2026-12-01.2 &middot; 1 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one drops the wearable sync promise from the Exercise card, gives laptops and desktops a layout of their own, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
+              Every release is driven by real use. This one makes backups safer: Import checks a file before it replaces anything, and the app keeps working if some saved data is damaged. The update before made sure everything you log lands on the right day, and earlier ones dropped the wearable sync promise and gave laptops and desktops a layout of their own.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1246,69 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fix: Safer backups">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Safer backups</h3>
+
+              <p class="t-body">
+                Import JSON now checks the file first. The wrong file, or a damaged one, gives a clear message and changes nothing, and a good one shows what it holds before anything is replaced.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  If an import cannot finish, everything is put back as it was, and Developer Mode no longer switches off. Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries (API keys and sync settings are still left out). If some saved data cannot be read, the app still opens, tells you and offers an export; the original is kept, never deleted. A sync server's targets now apply to today only.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Logging to the right day">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="18" rx="2"/>
+                  <path d="M16 2v4M8 2v4M3 10h18"/>
+                </svg>
+              </div>
+
+              <h3>Everything lands on the right day</h3>
+
+              <p class="t-body">
+                Food, water, weight and targets now go on your own calendar day, including just after midnight in summer and outside the UK. If the app is left open overnight it moves to the new day by itself.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Looking back at an earlier day now shows that day's water and exercise, and anything you add there goes on that day. A fast started in the evening can be ended the next morning and counts as completed. The 7-day average and Trends include today all year, and your streak no longer vanishes each morning before you log. Entries saved before this update stay where they are.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Smoother updates">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Updates no longer freeze the app</h3>
+
+              <p class="t-body">
+                If the app was open when an update arrived, it reloaded itself twice at once, and it could freeze on the screen it was showing until you closed it, or open slowly next time. Now an update reloads the app once and it opens straight away afterwards. Your first visit no longer reloads at all.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Your saved food, weights and settings were never at risk: they stayed exactly as they were in every case we tried.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Removed: Wearable sync note">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1346,7 +1409,7 @@
             Everything you need to stay on track.
           </h2>
           <p class="t-body">
-            Built for daily use. No subscription, no account required. Your food log stays on your device. Food searches are sent to Open Food Facts and USDA FoodData Central, and barcode lookups to Open Food Facts.
+            Built for daily use. No subscription, no account required. Your data stays on your device.
           </p>
         </div>
 
@@ -1454,7 +1517,7 @@
               </svg>
             </span>
             <h3>Private by default</h3>
-            <p>Your food log stays on your device. No account required, no tracking. Food searches are sent to Open Food Facts and USDA, and barcode lookups to Open Food Facts.</p>
+            <p>All data stays on your device. No account required, no tracking.</p>
           </article>
 
           <a class="feature-card feature-card--dev" href="developer.html">
