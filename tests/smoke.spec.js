@@ -4075,6 +4075,17 @@ test.describe('on a computer', () => {
     expect((await stored(page, 'mt_settings')).kcal).toBe(2100); // nothing saved silently
     await page.locator('#toast .toast-action').click();
     expect((await stored(page, 'mt_settings')).kcal).toBe(2345);
+    // Back on Settings (its fields filled again from storage) before pressing Save: Save still
+    // stores what was typed, and never says "saved" over the old values
+    await openView(page, 'Settings');
+    await page.fill('#set-kcal', '2222');
+    await openView(page, 'Trends');
+    await openView(page, 'Settings');
+    await expect(page.locator('#set-kcal')).toHaveValue('2345');
+    await page.locator('#toast .toast-action').click();
+    await expect(page.locator('#toast')).toHaveText('Targets saved!');
+    expect((await stored(page, 'mt_settings')).kcal).toBe(2222);
+    await expect(page.locator('#set-kcal')).toHaveValue('2222');
   });
 
   test('with no camera, Log Food says so and a barcode can be typed', async ({ page }, testInfo) => {

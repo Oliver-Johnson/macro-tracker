@@ -4436,7 +4436,12 @@ let targetsShown = null; // the target fields as last filled from storage or sav
 function targetFieldValues() { return TARGET_FIELDS.map(id => document.getElementById(id).value).join('|'); }
 function warnUnsavedTargets() {
   if (targetsShown === null || targetFieldValues() === targetsShown) return;
-  toast('Targets not saved', { label: 'Save', run: saveSettings });
+  const typed = TARGET_FIELDS.map(id => document.getElementById(id).value);
+  toast('Targets not saved', { label: 'Save', run: () => {
+    // Back on Settings, the fields were filled again from storage: Save stores what was typed
+    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { document.getElementById(id).value = typed[i]; });
+    saveSettings();
+  } });
 }
 
 function renderSettings() {
