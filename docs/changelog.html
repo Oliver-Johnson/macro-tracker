@@ -243,6 +243,19 @@
             <li><strong>Sync server</strong> — new <code>/sync/state</code> endpoint with revision checks, atomic writes and tests</li>
           </ul>
         </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Recipe drafts</strong> — a draft you reopen now saves itself as you edit it, and keeps its empty-pan and full-pan weights. Save Recipe is always on the sheet and says what is missing; Save as Draft is offered for new recipes and drafts only, so a finished recipe can no longer be turned back into a draft</li>
+            <li><strong>Deleting a draft</strong> — the bin asks first when the draft has ingredients, and with the app open in two tabs it can no longer delete a finished recipe by mistake</li>
+            <li><strong>Recipes without a cooked weight</strong> — can’t be logged until the weight is added, so they never add an entry with blank calories. Saving one recipe no longer throws away a new recipe you had started</li>
+            <li><strong>Enter on a manual ingredient</strong> — moves to the next empty box instead of adding the ingredient at 0 kcal; it adds once the name and calories are filled</li>
+            <li><strong>Barcode from a photo</strong> — when a photo shows a QR code or a shipping code as well, the product barcode is used. A photo with no readable barcode gives up after about 4 seconds instead of holding up the page</li>
+            <li><strong>Typed barcodes</strong> — a number typed with spaces, as printed on the pack, is looked up as a barcode, and one with a wrong digit says so</li>
+            <li><strong>Pasting text</strong> — pasting into Search or the nutrition text box works again when the text was copied from Excel, Word or a web page</li>
+            <li><strong>Trends</strong> — today is left out of the 7-day average and the last weekly bar until it is over, so the chart no longer dips every morning. Weeks with few days logged are drawn paler, and 1Y covers a full 365 days</li>
+          </ul>
+        </div>
       </div>
     </div>
 
