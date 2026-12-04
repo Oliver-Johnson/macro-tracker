@@ -4737,22 +4737,44 @@ function debounceSearch() {
 // ═══════════════════════════════════════════════════
 //  PWA / SERVICE WORKER
 // ═══════════════════════════════════════════════════
+// The page reloads at most once, and only when a newer version takes over: two reloads at once
+// can cut each other off and freeze the app.
+let swReloading = false;
+function reloadOnce() {
+  if (swReloading) return;
+  swReloading = true;
+  window.location.reload();
+}
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
-    // Listen for a new SW installing — when it activates, reload to get fresh cache
-    registration.addEventListener('updatefound', () => {
-      const newWorker = registration.installing;
-      newWorker.addEventListener('statechange', () => {
-        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-          // New version available — reload to activate
-          window.location.reload();
-        }
-      });
-    });
+    // A new worker that replaces a version from before December 2026 waits until a page of this
+    // version asks it to take over (see sw.js). This page asks, after a moment that lets open
+    // pages of the older version finish their own reload first.
+    const askToTakeOver = w => {
+      if (!w) return;
+      const ask = () => {
+        if (w.state === 'installed') setTimeout(() => { if (w.state === 'installed') w.postMessage({ type: 'take-over' }); }, 3000);
+      };
+      ask();
+      w.addEventListener('statechange', ask);
+    };
+    askToTakeOver(registration.waiting || registration.installing);
+    registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
   }).catch(e => console.warn('SW reg failed', e));
 
-  // Auto-reload when a new SW takes control
-  navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.href = window.location.href; });
+  // When a new worker takes over, ask its version: reload once if it is newer than this page.
+  // Nothing happens on a first install or when this page is already the new version.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const c = navigator.serviceWorker.controller;
+    if (c) c.postMessage({ type: 'version' });
+  });
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'version') return;
+    const worker = parseAppVersion('Version ' + e.data.version);
+    const page = parseAppVersion(document.documentElement.innerHTML);
+    if (worker && page && isNewerVersion(worker, page)) reloadOnce();
+  });
 }
 
 function parseAppVersion(html) {
@@ -4789,7 +4811,8 @@ async function checkForUpdate() {
       // Also trigger SW update so the new SW is installed
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update();
-      setTimeout(() => window.location.reload(), 1500);
+      // A new worker reloads the page once when it takes over; reload here only if there is none
+      if (!reg || !(reg.installing || reg.waiting)) setTimeout(reloadOnce, 1500);
     } else {
       toast(`Already up to date (${remote.raw})`);
     }
