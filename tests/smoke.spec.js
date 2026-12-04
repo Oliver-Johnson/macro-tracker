@@ -371,6 +371,41 @@ test.describe('returning user', () => {
       .toEqual([{ name: 'Olive oil', weight: 15, kcal: 884, protein: 0, carbs: 0, fat: 0 }]);
   });
 
+  // Today is only part-logged, so it is left out of the averages until it is over
+  test('Trends averages leave out today, and thin weeks are drawn paler', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'chart data, checked on one device');
+    await page.evaluate(() => {
+      const logs = [], today = todayKey();
+      const day = (n, kcal) => {
+        const d = new Date(today); d.setUTCDate(d.getUTCDate() - n);
+        logs.push({ date: d.toISOString().slice(0, 10), entries: [{ id: 'e' + n, name: 'Food', weight: 100, kcal, protein: 150, carbs: 200, fat: 66, meal: 'Lunch' }] });
+      };
+      for (let n = 200; n > 60; n--) if (n % 9 === 0) day(n, 2000); // older weeks: one day logged in each
+      for (let n = 60; n > 0; n--) day(n, 2000);                     // the last 60 days: every day
+      day(0, 300);                                                    // today so far: breakfast only
+      localStorage.setItem('mt_logs', JSON.stringify(logs));
+    });
+    await page.reload();
+    const r = await page.evaluate(() => {
+      trendsRange = '1m'; const daily = getTrendsData();
+      trendsRange = '6m'; const weeks = trendsByWeek(getTrendsData());
+      trendsRange = '1y'; const year = getTrendsData(), yearWeeks = trendsByWeek(year);
+      const last = weeks[weeks.length - 1];
+      trendsRange = '1m';
+      return { avg7Today: Math.round(daily[daily.length - 1].avg7), lastWeek: Math.round(last.kcal), lastWeekDays: last.daysLogged,
+        yearDays: year.length, yearWeeks: yearWeeks.length, firstWeekDays: (new Date(yearWeeks[0].endDate) - new Date(yearWeeks[0].date)) / 864e5 + 1 };
+    });
+    expect(r).toEqual({ avg7Today: 2000, lastWeek: 2000, lastWeekDays: 6, yearDays: 365, yearWeeks: 52, firstWeekDays: 8 });
+
+    await openView(page, 'Trends');
+    await expect(page.locator('#trends-legend-today')).toHaveText('Today joins the 7-day average tomorrow.');
+    await page.click('#trends-pill-6m');
+    await expect(page.locator('#trends-legend-today')).toContainText('Paler bars: fewer days logged');
+    const opacities = await page.locator('#trends-svg .trends-bar').evaluateAll(els => [...new Set(els.map(e => e.getAttribute('opacity')))].sort());
+    expect(opacities[0], 'a week with one day logged').toBe('0.4');
+    expect(opacities[opacities.length - 1], 'a full week').toBe('0.85');
+  });
+
   // ─── Recipe drafts (storage only, so one device is enough) ───
   test.describe('recipe drafts', () => {
     test.beforeEach(async ({}, testInfo) => {

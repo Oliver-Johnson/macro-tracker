@@ -1683,6 +1683,7 @@
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Kcal target</div>
         <div id="trends-legend-avg" style="display:flex;align-items:center;gap:5px;"><div style="width:16px;height:2px;background:var(--kcal);border-radius:2px;"></div>7-day avg kcal</div>
         <div id="trends-legend-weekly" style="display:none;align-items:center;gap:5px;">Each bar is a week's daily average</div>
+        <div id="trends-legend-today" style="flex-basis:100%;">Today joins the 7-day average tomorrow.</div>
       </div>
     </div>
 
@@ -6434,7 +6435,7 @@ function getTrendsDays() {
   if (trendsRange === '2w') return 14;
   if (trendsRange === '3m') return 90;
   if (trendsRange === '6m') return 182;
-  if (trendsRange === '1y') return 364;
+  if (trendsRange === '1y') return 365;
   return 30; // 1m default
 }
 
@@ -6473,13 +6474,14 @@ function getTrendsData() {
   const dailyTargets = getDailyTargets();
   const settings = getSettings();
 
-  // Average kcal over the 7 days ending on each date, from at least 3 logged days
+  // Average kcal over the 7 days ending on each date, from at least 3 logged days.
+  // Today is left out until it is over, so a half-logged day doesn't pull the line down every morning.
   const avg7Of = date => {
     const d = new Date(date);
     const vals = [];
     for (let i = 0; i < 7; i++) {
       const k = d.toISOString().slice(0, 10);
-      if (macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
+      if (k !== today && macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
       d.setUTCDate(d.getUTCDate() - 1);
     }
     return vals.length >= 3 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
@@ -6500,17 +6502,18 @@ function getTrendsData() {
   });
 }
 
-// Longer ranges show one bar per week: the average of the days logged that week,
-// with weeks counted back from today so the last bar ends today
+// Longer ranges show one bar per week: the average of the days logged that week (today only once it is over),
+// with weeks counted back from today so the last bar ends today; a part-week left at the start joins the first week
 function trendsShortDate(dateKey) {
   return new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 function trendsByWeek(daily) {
-  const weeks = [];
-  for (let end = daily.length; end > 0; end -= 7) {
-    const days = daily.slice(Math.max(0, end - 7), end);
-    const logged = days.filter(d => d.kcal != null && d.kcal > 0);
+  const weeks = [], today = todayKey();
+  for (let end = daily.length, start; end > 0; end = start) {
+    start = end - 14 < 0 ? 0 : end - 7;
+    const days = daily.slice(start, end);
+    const logged = days.filter(d => d.kcal != null && d.kcal > 0 && d.date !== today);
     const weighed = days.filter(d => d.weight != null);
     const mean = (arr, f) => arr.length ? arr.reduce((s, d) => s + (d[f] || 0), 0) / arr.length : null;
     weeks.unshift({
@@ -6551,6 +6554,8 @@ function renderTrends() {
   if (legendAvg) legendAvg.style.display = weekly ? 'none' : 'flex';
   const legendWeekly = document.getElementById('trends-legend-weekly');
   if (legendWeekly) legendWeekly.style.display = weekly ? 'flex' : 'none';
+  const legendToday = document.getElementById('trends-legend-today');
+  if (legendToday) legendToday.textContent = weekly ? 'Paler bars: fewer days logged. Today counts from tomorrow.' : 'Today joins the 7-day average tomorrow.';
   const svg = document.getElementById('trends-svg');
   if (!svg) return;
 
@@ -6635,6 +6640,9 @@ function renderTrends() {
     const ch = cFrac * totalBarH;
     const fh = fFrac * totalBarH;
 
+    // A week's bar is fainter the fewer days were logged (one day 0.4, a full week 0.85)
+    const op = d.weekly ? +(0.4 + 0.45 * (Math.min(d.daysLogged, 7) - 1) / 6).toFixed(2) : 0.85;
+
     // Encode all macro data on each rect for tooltip
     const label = d.weekly ? `Week of ${trendsShortDate(d.date)} · ${d.daysLogged} day${d.daysLogged === 1 ? '' : 's'} logged` : d.date;
     const dataAttrs = `data-date="${label}" data-kcal="${Math.round(d.kcal)}" data-target="${d.target}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
@@ -6642,22 +6650,22 @@ function renderTrends() {
     // Protein (bottom segment)
     if (ph > 0) {
       const segY = baseY - ph;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Carbs (middle segment)
     if (ch > 0) {
       const segY = baseY - ph - ch;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Fat (top segment)
     if (fh > 0) {
       const segY = baseY - ph - ch - fh;
       const rx = 2;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // If none of the macros are available, fall back to a single bar
     if (ph === 0 && ch === 0 && fh === 0 && totalBarH > 0) {
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="0.6" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="${(op * 0.6 / 0.85).toFixed(2)}" style="cursor:pointer;"/>`;
     }
   });
 
