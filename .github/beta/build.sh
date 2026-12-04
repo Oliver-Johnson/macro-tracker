@@ -20,6 +20,9 @@ for f in index.html sw.js icon-192.svg icon-512.svg .nojekyll; do
   cp "$src/$f" "$out/$f"
 done
 cp "$here/CNAME" "$here/manifest.json" "$out/"
+# Self-hosted fonts (woff2 files, licences and README) for the Bold, Gradient and Zen styles
+rm -rf "$out/fonts"
+cp -R "$src/fonts" "$out/fonts"
 
 # Replace a pattern that must occur exactly once, so a change to the app that
 # moves one of these lines fails the publish instead of shipping it unstamped.
