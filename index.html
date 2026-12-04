@@ -3,6 +3,26 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<!-- Content-Security-Policy. GitHub Pages cannot send headers, so it is set here, before anything
+     loads. Scripts and styles: this page and files from this site only (the app's own code is
+     inline, so 'unsafe-inline' stays). Network: this site, any https address (food search, AI
+     providers, a sync server the user chooses) and a sync server on this computer. No plugins,
+     frames, form posts or <base>. tests/smoke.spec.js fails on any violation. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<script>
+  // A second policy that also stops eval. Not on Chrome 96 and older: there the label reader's
+  // worker is under this page's policy, and those versions only let it run WebAssembly with
+  // 'unsafe-eval' (Chrome 97 gave workers their own policy). Everywhere else the worker has its
+  // own policy, so the label reader is unaffected.
+  (function () {
+    var m = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
+    if (m && +m[1] < 97) return;
+    var p = document.createElement('meta');
+    p.httpEquiv = 'Content-Security-Policy';
+    p.content = "script-src 'self' 'unsafe-inline'";
+    document.head.appendChild(p);
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -6228,6 +6248,10 @@ function getOcrWorker() {
       await ensureTesseract();
       const worker = await Tesseract.createWorker('eng', 1, {
         workerPath: tesseractFile('worker.min.js'),
+        // Started from its own file, not a blob: copy, so the page's Content-Security-Policy need
+        // not allow blob: scripts, and the worker, which runs WebAssembly, is not under the page's
+        // policy (except on Chrome 96 and older: see the policy at the top)
+        workerBlobURL: false,
         corePath: tesseractFile('core'),
         langPath: tesseractFile('lang'),
         logger: ocrLogger,
