@@ -3959,5 +3959,30 @@ test.describe('speed: storage meter', () => {
     expect(await say(3000000, '2025-06-01', '2026-12-01', false)).toContain('(57%). At the rate you\'ve been logging, there\'s room for about another year. Exporting a backup now and then keeps your history safe.');
     expect(await say(4300000, '2023-12-01', '2026-12-01', false)).toContain('(82%). Space is running low: export a backup now');
     expect(await say(2000, null, '2026-12-01', true)).toContain('This device is also low on free space');
+    // Saved foods and recipes do not grow by the day: a month of logging next to a large saved-food
+    // list is not "running low" and not "about another year"
+    expect(await say(300000, '2026-11-02', '2026-12-01', false, 100000)).toContain('room for about 4 more years.');
+    expect(await say(600000, '2026-11-02', '2026-12-01', false, 60000)).toContain('room for about 6 more years.');
+  });
+
+  test('the years left are worked out from the logs that grow each day, not from saved foods', async ({ page }) => {
+    // A month of light logging and a big saved-food list
+    await seedWith(page, {
+      mt_custom_foods: Array.from({ length: 400 }, (_, i) => ({ id: 'c' + i, name: 'Saved food ' + 'x'.repeat(900) + i, kcal: 100, protein: 1, carbs: 1, fat: 1, defaultWeight: 100 })),
+    });
+    await page.addInitScript(() => {
+      if (localStorage.getItem('mt_logs')) return;
+      const days = [];
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date(2026, 11, 1 - i);
+        const date = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        days.push({ date, entries: [{ id: 'e' + i, name: 'x'.repeat(2000), meal: 'Lunch', kcal: 1, protein: 0, carbs: 0, fat: 0 }] });
+      }
+      localStorage.setItem('mt_logs', JSON.stringify(days));
+    });
+    await page.goto('/');
+    await openDataSection(page);
+    const line = page.locator('#storage-used-line');
+    await expect(line).toContainText('(9%). At the rate you\'ve been logging, there\'s room for about 6 more years.');
   });
 });
