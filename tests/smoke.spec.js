@@ -730,6 +730,29 @@ test.describe('returning user', () => {
     });
   });
 
+  test('a barcode number typed with spaces is looked up, and a mistyped one is pointed out', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'search logic, checked on one device');
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await page.reload();
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    const results = page.locator('#search-results');
+    const warning = "That barcode number doesn't look right, check the digits";
+    for (const typed of ['5 000112 637922', '5000112-637922']) {
+      await page.fill('#search-input', typed);
+      await page.press('#search-input', 'Enter');
+      await expect(results.locator('.result-item').first()).toContainText('Smoke test beans');
+      await expect(results).not.toContainText(warning);
+    }
+    await page.fill('#search-input', '5000112637923'); // last digit wrong
+    await page.press('#search-input', 'Enter');
+    await expect(results.locator(':scope > *').first()).toHaveText(warning);
+    await expect(results).toContainText('No results found'); // the normal results still follow
+  });
+
   test('export then import on a wiped device restores the log', async ({ page }, testInfo) => {
     await quickAdd(page, SNACK);
 

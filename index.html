@@ -3554,13 +3554,18 @@ async function doSearch() {
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _saved: true }));
 
-  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly
-  const byBarcode = isValidGtin(q) ? await lookupBarcode(q) : null;
+  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly,
+  // also when typed with the spaces or hyphens printed on the pack ("5 000112 637922")
+  const digits = /^[\d\s-]+$/.test(q) ? q.replace(/[\s-]/g, '') : q;
+  const byBarcode = isValidGtin(digits) ? await lookupBarcode(digits) : null;
+  // (8 digits starting 0 or 1 may be a short US UPC-E code, which has its own check, so no warning for those)
+  const badBarcode = /^([2-9]\d{7}|\d{12,14})$/.test(digits) && !isValidGtin(digits)
+    ? '<div class="empty-state" style="padding:8px 0;">That barcode number doesn\'t look right, check the digits</div>' : '';
   const results = byBarcode ? [] : await searchOFF(q);
   const all = [...(byBarcode ? [{ ...byBarcode, _barcode: true }] : []), ...generics, ...customs, ...results];
 
-  if (!all.length) { el.innerHTML = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
-  el.innerHTML = all.slice(0, 25).map((r, i) => `
+  if (!all.length) { el.innerHTML = badBarcode + '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
+  el.innerHTML = badBarcode + all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._barcode ? ' <span class="tag tag-generic">Barcode</span>' : ''}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${r.kcal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g (per 100g)</div>
