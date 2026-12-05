@@ -10,8 +10,19 @@
 <title>Macro Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.svg">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700;900&family=Inter:wght@200;300;400;500&family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
+  /* Self-hosted fonts (see fonts/README.md). A file downloads only when a style that uses its family is active. */
+  @font-face { font-family:'Manrope'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/manrope-latin-400-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Manrope'; font-style:normal; font-weight:600; font-display:swap; src:url('fonts/manrope-latin-600-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Manrope'; font-style:normal; font-weight:700; font-display:swap; src:url('fonts/manrope-latin-700-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Manrope'; font-style:normal; font-weight:800; font-display:swap; src:url('fonts/manrope-latin-800-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Inter'; font-style:normal; font-weight:200; font-display:swap; src:url('fonts/inter-latin-200-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Inter'; font-style:normal; font-weight:300; font-display:swap; src:url('fonts/inter-latin-300-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Inter'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/inter-latin-400-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Inter'; font-style:normal; font-weight:500; font-display:swap; src:url('fonts/inter-latin-500-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Archivo'; font-style:normal; font-weight:400; font-display:swap; src:url('fonts/archivo-latin-400-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Archivo'; font-style:normal; font-weight:700; font-display:swap; src:url('fonts/archivo-latin-700-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+  @font-face { font-family:'Archivo'; font-style:normal; font-weight:900; font-display:swap; src:url('fonts/archivo-latin-900-normal.woff2') format('woff2'); unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
   :root {
     --bg: #0f0f13;
     --bg2: #1a1a24;
@@ -119,7 +130,7 @@
   /* ─── Buttons ─── */
   .btn { width: 100%; padding: 13px; border-radius: 10px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity 0.15s; }
   .btn:active { opacity: 0.8; }
-  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary { background: var(--accent); color: var(--on-accent, #fff); }
   .btn-secondary { background: var(--bg3); color: var(--text); border: 1px solid var(--border); }
   .btn-sm { padding: 7px 14px; font-size: 13px; border-radius: 8px; width: auto; }
 
@@ -327,7 +338,7 @@
     border-radius: 18px; cursor: pointer; transition: all 0.15s;
     min-height: 44px;
   }
-  .hist-pill-toggle button.active { background: var(--accent); color: #fff; }
+  .hist-pill-toggle button.active { background: var(--accent); color: var(--on-accent, #fff); }
   .hist-toggle-row { display: flex; gap: 8px; margin-bottom: 12px; }
   .hist-toggle-row .hist-pill-toggle { margin-bottom: 0; flex: 1; }
   .hist-chart-wrap {
@@ -409,7 +420,7 @@
   .cal-day:active { background: var(--bg3); }
   .cal-day.empty { cursor: default; pointer-events: none; }
   .cal-day.today .cal-day-num {
-    background: var(--accent); color: #fff;
+    background: var(--accent); color: var(--on-accent, #fff);
     border-radius: 50%; width: 28px; height: 28px;
     display: flex; align-items: center; justify-content: center;
   }
@@ -418,7 +429,7 @@
     color: var(--accent2); font-weight: 700;
   }
   .cal-day.today.selected .cal-day-num {
-    background: var(--accent); color: #fff;
+    background: var(--accent); color: var(--on-accent, #fff);
   }
   .cal-day-num {
     font-size: 14px; line-height: 1; color: var(--text);
@@ -518,7 +529,7 @@
     transition: background 0.15s;
   }
   .tour-tt-btns button.primary {
-    background: var(--accent); border-color: var(--accent); color: #fff;
+    background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff);
   }
   .tour-tt-btns button:active { opacity: 0.8; }
   .tour-exit-btn {
@@ -553,7 +564,7 @@
     font-size: 11px; color: var(--muted); margin-bottom: 10px;
   }
   #kofi-overlay .kofi-btn {
-    display: inline-block; background: var(--accent); color: #fff;
+    display: inline-block; background: var(--accent); color: var(--on-accent, #fff);
     border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 600;
     text-decoration: none; transition: opacity 0.15s;
   }
@@ -593,10 +604,18 @@
   .big-cal, .bold-pills, .zen-macroline { display: none; }
 
   /* GRADIENT ─── */
-  html.style-gradient { --accent:#8c6eff; --accent2:#5bd0c0; --kcal:#8c6eff; }
-  html.style-gradient #app { background: linear-gradient(165deg,#2b2260 0%,#1e2a55 40%,#123f4d 100%); min-height:100vh; }
+  html.style-gradient { --accent:#7956ff; --accent2:#5bd0c0; --kcal:#bdacff; --muted:#b5b5ce; --fat:#fba264; }
+  /* The darker dark-mode accent is for button fills; accent-coloured text keeps the lighter tint */
+  html.style-gradient.theme-dark { --accent-text:#bdacff; }
+  @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto { --accent-text:#bdacff; } }
+  html.style-gradient.theme-light { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; }
+  @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; } }
+  html.style-gradient .water-btn, html.style-editorial .water-btn { color: var(--kcal); }
+  html.style-gradient.theme-dark #water-display { color: #40c0f8 !important; }
+  @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto #water-display { color: #40c0f8 !important; } }
+  html.style-gradient #app { background: linear-gradient(165deg,#2b2260 0%,#1e2a55 40%,#123f4d 100%); }
   html.style-gradient .card, html.style-gradient .water-card, html.style-gradient .exercise-card {
-    background: rgba(255,255,255,.06); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.06);
     border: 1px solid rgba(255,255,255,.12);
   }
   html.style-gradient #kcal-ring { stroke: url(#kcalGrad); }
@@ -604,28 +623,25 @@
   html.style-gradient.theme-light #app,
   html.style-gradient.theme-light body {
     background: linear-gradient(165deg, #b8aaff 0%, #a8c0ff 50%, #8ee0d8 100%);
-    min-height: 100vh;
   }
   html.style-gradient.theme-light .card,
   html.style-gradient.theme-light .water-card,
   html.style-gradient.theme-light .exercise-card {
-    background: rgba(255,255,255,.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.72);
     border-color: rgba(140,110,255,.22); box-shadow: 0 4px 20px rgba(100,80,200,.1);
   }
   html.style-gradient.theme-light .stat-chip {
-    background: rgba(255,255,255,.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.72);
     border-color: rgba(140,110,255,.22); box-shadow: 0 4px 20px rgba(100,80,200,.1);
   }
   html.style-gradient.theme-light #today-streak-weight-row > div:last-child {
-    background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
-    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 4px 20px rgba(100,80,200,.1);
+    background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important; box-shadow: 0 4px 20px rgba(100,80,200,.1);
   }
   html.style-gradient.theme-light #diary-notes {
     background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
   }
   html.style-gradient.theme-light .kofi-mobile-card {
     background: rgba(255,255,255,.72); border-color: rgba(140,110,255,.22);
-    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   }
   html.style-gradient.theme-light .btn-secondary,
   html.style-gradient.theme-light .water-btn {
@@ -642,28 +658,25 @@
     html.style-gradient.theme-auto #app,
     html.style-gradient.theme-auto body {
       background: linear-gradient(165deg, #b8aaff 0%, #a8c0ff 50%, #8ee0d8 100%);
-      min-height: 100vh;
     }
     html.style-gradient.theme-auto .card,
     html.style-gradient.theme-auto .water-card,
     html.style-gradient.theme-auto .exercise-card {
-      background: rgba(255,255,255,.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(255,255,255,.72);
       border-color: rgba(140,110,255,.22); box-shadow: 0 4px 20px rgba(100,80,200,.1);
     }
     html.style-gradient.theme-auto .stat-chip {
-      background: rgba(255,255,255,.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(255,255,255,.72);
       border-color: rgba(140,110,255,.22); box-shadow: 0 4px 20px rgba(100,80,200,.1);
     }
     html.style-gradient.theme-auto #today-streak-weight-row > div:last-child {
-      background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
-      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 4px 20px rgba(100,80,200,.1);
+      background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important; box-shadow: 0 4px 20px rgba(100,80,200,.1);
     }
     html.style-gradient.theme-auto #diary-notes {
       background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
     }
     html.style-gradient.theme-auto .kofi-mobile-card {
       background: rgba(255,255,255,.72); border-color: rgba(140,110,255,.22);
-      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     }
     html.style-gradient.theme-auto .btn-secondary,
     html.style-gradient.theme-auto .water-btn { background: rgba(255,255,255,.6); border-color: rgba(140,110,255,.22); }
@@ -676,11 +689,11 @@
     }
   }
   html.style-gradient .stat-chip {
-    background: rgba(255,255,255,.06); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.06);
     border-color: rgba(255,255,255,.12);
   }
   html.style-gradient #today-streak-weight-row > div:last-child {
-    background: rgba(255,255,255,.06) !important; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.06) !important;
     border-color: rgba(255,255,255,.12) !important;
   }
   html.style-gradient #diary-notes {
@@ -688,7 +701,7 @@
     border-radius: 10px;
   }
   html.style-gradient .kofi-mobile-card {
-    background: rgba(255,255,255,.06); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    background: rgba(255,255,255,.06);
     border-color: rgba(255,255,255,.12);
   }
 
@@ -716,7 +729,7 @@
   }
 
   /* ZEN ─── */
-  html.style-zen { --accent:#8ba888; --accent2:#8ba888; --bg:#111112; --bg2:#111112; --bg3:#1a1a1b; --border:#262627; --text:#f2f2f0; --muted:#7a7a78; --kcal:#8ba888; }
+  html.style-zen { --accent:#8ba888; --accent2:#8ba888; --on-accent:#111112; --bg:#111112; --bg2:#111112; --bg3:#1a1a1b; --border:#262627; --text:#f2f2f0; --muted:#838381; --kcal:#8ba888; }
   html.style-zen body { font-family: 'Inter',-apple-system,sans-serif; }
   html.style-zen #today-ring-row,
   html.style-zen #macro-bars,
@@ -737,13 +750,13 @@
   html.style-zen .log-entry { border-bottom: 1px solid var(--border); padding: 10px 0; }
   html.style-zen .log-name { font-size: 14px; font-weight: 300; }
   html.style-zen .log-kcal { font-size: 14px; font-weight: 300; }
-  html.style-zen.theme-light { --bg:#fafaf8; --bg2:#fafaf8; --bg3:#f0f0ec; --border:#e4e4e0; --text:#1a1a18; --muted:#888884; }
+  html.style-zen.theme-light { --accent:#567153; --accent2:#567153; --kcal:#567153; --on-accent:#fff; --bg:#fafaf8; --bg2:#fafaf8; --bg3:#f0f0ec; --border:#e4e4e0; --text:#1a1a18; --muted:#6c6c69; }
   @media (prefers-color-scheme: light) {
-    html.style-zen.theme-auto { --bg:#fafaf8; --bg2:#fafaf8; --bg3:#f0f0ec; --border:#e4e4e0; --text:#1a1a18; --muted:#888884; }
+    html.style-zen.theme-auto { --accent:#567153; --accent2:#567153; --kcal:#567153; --on-accent:#fff; --bg:#fafaf8; --bg2:#fafaf8; --bg3:#f0f0ec; --border:#e4e4e0; --text:#1a1a18; --muted:#6c6c69; }
   }
 
   /* BOLD ─── */
-  html.style-bold { --accent:#c6ff3a; --accent2:#c6ff3a; --bg:#08090c; --bg2:#0f1014; --bg3:#15161b; --border:#16171b; --text:#f5f5f5; --muted:#5a5c63; --kcal:#c6ff3a; }
+  html.style-bold { --accent:#c6ff3a; --accent2:#c6ff3a; --on-accent:#0b0c10; --bg:#08090c; --bg2:#0f1014; --bg3:#15161b; --border:#16171b; --text:#f5f5f5; --muted:#7d8089; --kcal:#c6ff3a; }
   html.style-bold body { font-family: 'Archivo',-apple-system,sans-serif; }
   html.style-bold #today-ring-row,
   html.style-bold .stat-chips { display: none !important; }
@@ -757,7 +770,9 @@
   html.style-bold .bp { flex: 1; border-radius: 14px; padding: 12px 10px; text-align: center; }
   html.style-bold .bp-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
   html.style-bold .bp-num { font-size: 22px; font-weight: 900; }
-  html.style-bold .bp-goal { font-size: 11px; opacity: .7; margin-top: 4px; }
+  html.style-bold .bp-goal { font-size: 11px; opacity: .85; margin-top: 4px; }
+  html.style-bold .bp { min-width: 0; }
+  @media (max-width: 359px) { html.style-bold .bold-pills { gap: 6px; } html.style-bold .bp { padding: 12px 4px; } html.style-bold .bp-num { font-size: 18px; } }
   html.style-bold .bp.p { background: #ff5c7a; color: #1a0308; }
   html.style-bold .bp.c { background: #3a9bff; color: #02101f; }
   html.style-bold .bp.f { background: #ffb03a; color: #1f1202; }
@@ -769,36 +784,40 @@
   html.style-bold body.modal-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   html.style-bold body.keyboard-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   html.style-bold #view-today, html.style-bold .view { padding-bottom: calc(96px + var(--safe-bottom)); }
-  html.style-bold.theme-light { --accent: #5fbf00; --bg: #f7f7f4; --bg3: #ebebe6; --bg2: #f7f7f4; --border: #e0e0da; --text: #111; --muted: #666; --kcal: #5fbf00; }
+  html.style-bold.theme-light { --accent: #3a7600; --accent2: #3a7600; --on-accent: #fff; --bg: #f7f7f4; --bg3: #ebebe6; --bg2: #f7f7f4; --border: #e0e0da; --text: #111; --muted: #666; --kcal: #3a7600; }
   html.style-bold.theme-light nav { background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,.12); }
   @media (prefers-color-scheme: light) {
-    html.style-bold.theme-auto { --accent: #5fbf00; --bg: #f7f7f4; --bg3: #ebebe6; --bg2: #f7f7f4; --border: #e0e0da; --text: #111; --muted: #666; --kcal: #5fbf00; }
+    html.style-bold.theme-auto { --accent: #3a7600; --accent2: #3a7600; --on-accent: #fff; --bg: #f7f7f4; --bg3: #ebebe6; --bg2: #f7f7f4; --border: #e0e0da; --text: #111; --muted: #666; --kcal: #3a7600; }
     html.style-bold.theme-auto nav { background: #fff; box-shadow: 0 4px 24px rgba(0,0,0,.12); }
   }
 
   /* SOFT ─── */
-  html.style-soft { --accent:#e8845a; --accent2:#f0b57e; --bg:#1a1210; --bg2:#231815; --bg3:#2e211d; --border:#3d2e28; --text:#f5ede8; --muted:#9a7a6e; --kcal:#e8845a; }
+  html.style-soft { --accent:#e8845a; --accent2:#f0b57e; --on-accent:#1a1210; --bg:#1a1210; --bg2:#231815; --bg3:#2e211d; --border:#3d2e28; --text:#f5ede8; --muted:#a2857a; --kcal:#e8845a; }
   html.style-soft .card, html.style-soft .water-card, html.style-soft .exercise-card { border-radius:24px; }
   html.style-soft nav button { border-radius:20px; }
-  html.style-soft nav button.active { background:var(--accent); color:#fff; }
-  html.style-soft.theme-light { --accent:#c2683f; --bg:#f4efe6; --bg2:#fffdf8; --bg3:#ebe3d6; --border:#ddd2c0; --text:#33291f; --muted:#8a7d6b; --kcal:#c2683f; }
-  @media(prefers-color-scheme:light){html.style-soft.theme-auto{--accent:#c2683f;--bg:#f4efe6;--bg2:#fffdf8;--bg3:#ebe3d6;--border:#ddd2c0;--text:#33291f;--muted:#8a7d6b;--kcal:#c2683f;}}
+  html.style-soft nav button.active { background:var(--accent); color:var(--on-accent); }
+  html.style-soft.theme-light { --accent:#995131; --accent2:#995312; --on-accent:#fff; --bg:#f4efe6; --bg2:#fffdf8; --bg3:#ebe3d6; --border:#ddd2c0; --text:#33291f; --muted:#6e6456; --kcal:#995131; }
+  @media(prefers-color-scheme:light){html.style-soft.theme-auto{--accent:#995131;--accent2:#995312;--on-accent:#fff;--bg:#f4efe6;--bg2:#fffdf8;--bg3:#ebe3d6;--border:#ddd2c0;--text:#33291f;--muted:#6e6456;--kcal:#995131;}}
 
   /* EDITORIAL ─── */
-  html.style-editorial { --accent:#3b82f6; --accent2:#60a5fa; --bg:#0c0d0f; --bg2:#141618; --bg3:#1c1e22; --border:#2a2d33; --text:#f0f2f5; --muted:#7a8090; --kcal:#3b82f6; }
+  html.style-editorial { --accent:#1c6ef5; --accent2:#60a5fa; --bg:#0c0d0f; --bg2:#141618; --bg3:#1c1e22; --border:#2a2d33; --text:#f0f2f5; --muted:#808695; --kcal:#3b82f6; }
+  html.style-editorial.theme-dark { --accent-text:#3b82f6; }
+  @media (prefers-color-scheme: dark) { html.style-editorial.theme-auto { --accent-text:#3b82f6; } }
   html.style-editorial .card, html.style-editorial .water-card, html.style-editorial .exercise-card { border-radius:4px; }
   html.style-editorial nav { border-radius:0; }
-  html.style-editorial.theme-light { --accent:#1d4ed8; --bg:#f8f9fa; --bg2:#ffffff; --bg3:#e9ecef; --border:#dee2e6; --text:#111827; --muted:#6b7280; --kcal:#1d4ed8; }
-  @media(prefers-color-scheme:light){html.style-editorial.theme-auto{--accent:#1d4ed8;--bg:#f8f9fa;--bg2:#ffffff;--bg3:#e9ecef;--border:#dee2e6;--text:#111827;--muted:#6b7280;--kcal:#1d4ed8;}}
+  html.style-editorial.theme-light { --accent:#1d4ed8; --accent2:#0765da; --bg:#f8f9fa; --bg2:#ffffff; --bg3:#e9ecef; --border:#dee2e6; --text:#111827; --muted:#646a77; --kcal:#1d4ed8; }
+  @media(prefers-color-scheme:light){html.style-editorial.theme-auto{--accent:#1d4ed8;--accent2:#0765da;--bg:#f8f9fa;--bg2:#ffffff;--bg3:#e9ecef;--border:#dee2e6;--text:#111827;--muted:#646a77;--kcal:#1d4ed8;}}
 
   /* RETRO ─── */
-  html.style-retro { --accent:#00ff41; --accent2:#00cc33; --bg:#0a0a0a; --bg2:#0f0f0f; --bg3:#141414; --border:#1a2e1a; --text:#00ff41; --muted:#1a6b1a; --kcal:#00ff41; --protein:#00ff41; --carbs:#00ff41; --fat:#00ff41; }
+  html.style-retro { --accent:#00ff41; --accent2:#00cc33; --on-accent:#0a0a0a; --bg:#0a0a0a; --bg2:#0f0f0f; --bg3:#141414; --border:#1a2e1a; --text:#00ff41; --muted:#239223; --kcal:#00ff41; --protein:#00ff41; --carbs:#00ff41; --fat:#00ff41; }
   html.style-retro body { font-family:'Courier New',Courier,monospace; }
   html.style-retro .card, html.style-retro .water-card, html.style-retro .exercise-card { border-radius:0; border:1px solid #1a6b1a; background:#0a0a0a; }
   html.style-retro nav { border-radius:0; border-top:1px solid #1a6b1a; }
   html.style-retro nav button.active { background:#00ff41; color:#0a0a0a; border-radius:0; }
-  html.style-retro.theme-light { --accent:#8b6914; --accent2:#c8a020; --bg:#fff8e7; --bg2:#fffef5; --bg3:#f5edcc; --border:#c8b464; --text:#1a1000; --muted:#8b7a30; --kcal:#8b6914; --protein:#8b6914; --carbs:#8b6914; --fat:#8b6914; }
-  @media(prefers-color-scheme:light){html.style-retro.theme-auto{--accent:#8b6914;--bg:#fff8e7;--bg2:#fffef5;--bg3:#f5edcc;--border:#c8b464;--text:#1a1000;--muted:#8b7a30;--kcal:#8b6914;}}
+  html.style-retro.theme-light { --accent:#836313; --accent2:#816715; --on-accent:#fff; --bg:#fff8e7; --bg2:#fffef5; --bg3:#f5edcc; --border:#c8b464; --text:#1a1000; --muted:#796a2a; --kcal:#836313; --protein:#836313; --carbs:#836313; --fat:#836313; }
+  @media(prefers-color-scheme:light){html.style-retro.theme-auto{--accent:#836313;--accent2:#816715;--on-accent:#fff;--bg:#fff8e7;--bg2:#fffef5;--bg3:#f5edcc;--border:#c8b464;--text:#1a1000;--muted:#796a2a;--kcal:#836313;--protein:#836313;--carbs:#836313;--fat:#836313;}
+    html.style-retro.theme-auto .card, html.style-retro.theme-auto .water-card, html.style-retro.theme-auto .exercise-card { background:var(--bg2); }}
+  html.style-retro.theme-light .card, html.style-retro.theme-light .water-card, html.style-retro.theme-light .exercise-card { background:var(--bg2); }
   .hidden { display: none; }
 
   /* ─── Tablet (≥768px): keep the phone layout, but centre it and float sheets ─── */
@@ -1400,7 +1419,7 @@
       <div class="field">
         <label>Sync Server URL</label>
         <input type="url" id="set-sync-url" placeholder="https://your-tunnel.trycloudflare.com">
-        <input type="password" id="set-sync-key" placeholder="API key (optional)" style="margin-top:6px;">
+        <input type="password" id="set-sync-key" placeholder="API key (SYNC_API_KEY on your server)" style="margin-top:6px;">
       </div>
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
       <button id="settings-sync-to-server-btn" class="btn btn-secondary" style="margin-top:8px;" onclick="syncNow()">Sync now</button>
@@ -1631,7 +1650,7 @@
     <div class="card" style="margin-top:8px;">
       <div class="card-title">Support Me</div>
       <div style="font-size:13px;color:var(--muted);margin-bottom:12px;">Macrolog is free and open. No ads, no accounts, no fees. If it saves you time, a coffee goes a long way.</div>
-      <a href="https://ko-fi.com/oliver_johnson" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:#fff;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;text-decoration:none;transition:opacity 0.15s;" onmouseenter="this.style.opacity='0.85'" onmouseleave="this.style.opacity='1'">
+      <a href="https://ko-fi.com/oliver_johnson" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--on-accent, #fff);border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;text-decoration:none;transition:opacity 0.15s;" onmouseenter="this.style.opacity='0.85'" onmouseleave="this.style.opacity='1'">
         &#9749; Buy me a coffee
       </a>
     </div>
@@ -1683,6 +1702,7 @@
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Kcal target</div>
         <div id="trends-legend-avg" style="display:flex;align-items:center;gap:5px;"><div style="width:16px;height:2px;background:var(--kcal);border-radius:2px;"></div>7-day avg kcal</div>
         <div id="trends-legend-weekly" style="display:none;align-items:center;gap:5px;">Each bar is a week's daily average</div>
+        <div id="trends-legend-today" style="flex-basis:100%;">Today joins the 7-day average tomorrow.</div>
       </div>
     </div>
 
@@ -2041,6 +2061,19 @@
       </div>
     </div>
     <button class="btn btn-primary" onclick="confirmLogFood()">Add to Log</button>
+  </div>
+</div>
+
+<!-- ─── Paused sync review ─── -->
+<div class="modal-backdrop" id="sync-review-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('sync-review-modal')">✕</button>
+    <div class="modal-title">Sync paused</div>
+    <div id="sync-review-text" style="font-size:14px; line-height:1.5; margin-bottom:14px;"></div>
+    <button class="btn btn-primary" id="sync-review-keep" onclick="syncReviewChoose('keep')">Keep this device's data and upload it</button>
+    <div id="sync-review-keep-note" style="font-size:12px; color:var(--muted); margin:6px 2px 14px;">Nothing is deleted anywhere. Anything missing here comes back from the server.</div>
+    <button class="btn btn-secondary" id="sync-review-delete" style="margin-bottom:8px;" onclick="syncReviewChoose('delete')">Delete them</button>
+    <button class="btn btn-secondary" onclick="syncReviewChoose('later')">Decide later</button>
   </div>
 </div>
 
@@ -2920,6 +2953,8 @@ function saveEditEntryToFoods() {
 
 function deleteEntry(dateKey, idx) {
   const day = getDayLog(dateKey);
+  const gone = day.entries[idx];
+  if (gone) syncNoteDeleted('entries', gone.id);
   day.entries.splice(idx, 1);
   saveDayLog(dateKey, day);
   renderToday();
@@ -3185,7 +3220,8 @@ function toggleScan() {
 }
 
 // ─── Barcode from an image (desktops without a camera, screenshots, saved photos) ───
-const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code'];
+// No QR codes: on a pack they are links, never the product's barcode
+const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf'];
 // [rotation°, long side in px, tryHarder]. Quick passes first; the slower tryHarder passes catch
 // sideways, blurry and diagonal barcodes. 3000px keeps small barcodes in big phone photos readable.
 const IMAGE_SCAN_PASSES = [
@@ -3203,7 +3239,8 @@ function loadImageFile(file) {
   });
 }
 
-// Returns the barcode text, or null if none could be read
+// Returns the barcode text, or null if none could be read. A valid product barcode (EAN/UPC/GTIN) wins over
+// any other code in the picture; another code is only returned when no product barcode is found.
 async function decodeBarcodeFromImage(file) {
   const img = await loadImageFile(file);
   if ('BarcodeDetector' in window) {
@@ -3214,13 +3251,14 @@ async function decodeBarcodeFromImage(file) {
       const formats = BARCODE_FORMATS.filter(f => supported.includes(f));
       if (formats.length) {
         const found = await orTimeout(new BarcodeDetector({ formats }).detect(img), []);
-        if (found.length) return found[0].rawValue;
+        const best = found.find(f => isValidGtin(f.rawValue)) || found[0];
+        if (best) return best.rawValue;
       }
     } catch(e) {}
   }
   if (typeof ZXing === 'undefined') throw new Error('Barcode reader not loaded. Check your connection and try again.');
   const F = ZXing.BarcodeFormat;
-  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.QR_CODE];
+  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF];
   const readers = [false, true].map(tryHarder => {
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, formats]]);
     if (tryHarder) hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
@@ -3232,33 +3270,49 @@ async function decodeBarcodeFromImage(file) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const w = img.naturalWidth, h = img.naturalHeight, longSide = Math.max(w, h);
   const tried = new Set(), seen = {}, started = Date.now();
-  for (const [angle, size, tryHarder] of IMAGE_SCAN_PASSES) {
-    const scale = Math.min(1, size / longSide);
-    const key = `${angle}/${scale}/${tryHarder}`;
-    if (tried.has(key) || Date.now() - started > 10000) continue; // small images repeat sizes
-    tried.add(key);
-    const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
-    const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
-    canvas.width = Math.round(sw * cos + sh * sin);
-    canvas.height = Math.round(sw * sin + sh * cos);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    try {
-      const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
-      const text = readers[+tryHarder].decodeWithState(bitmap).getText();
-      // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
-      if (!tryHarder) return text;
-      seen[text] = (seen[text] || 0) + 1;
-      if (seen[text] >= 2) return text;
-    } catch(e) {} // nothing found at this size/angle
-    await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+  let other = null; // first accepted read that is not a product barcode, used only if none turns up
+  // The work runs on the page itself, so keep it short: reading stops after about 4 s unless a read is
+  // waiting for its confirming pass (10 s at most). Every pass stays in the list: on a slow phone the time
+  // limit stops before the heaviest ones anyway, and a fast phone needs the last (45° 2400 px) to read a
+  // large diagonal barcode
+  const passes = IMAGE_SCAN_PASSES;
+  try {
+    for (const [angle, size, tryHarder] of passes) {
+      const elapsed = Date.now() - started;
+      if (elapsed > 10000 || (elapsed > 4000 && !Object.values(seen).includes(1))) break;
+      const scale = Math.min(1, size / longSide);
+      const key = `${angle}/${scale}/${tryHarder}`;
+      if (tried.has(key)) continue; // small images repeat sizes
+      tried.add(key);
+      const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
+      const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+      canvas.width = Math.round(sw * cos + sh * sin);
+      canvas.height = Math.round(sw * sin + sh * cos);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      try {
+        const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
+        const text = readers[+tryHarder].decodeWithState(bitmap).getText();
+        // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
+        if (tryHarder) seen[text] = (seen[text] || 0) + 1;
+        if (!tryHarder || seen[text] >= 2) {
+          if (isValidGtin(text)) return text;
+          if (other === null) other = text; // keep looking for the product barcode
+        }
+      } catch(e) {} // nothing found at this size/angle
+      await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+    }
+  } finally {
+    canvas.width = canvas.height = 0; // hand the canvas memory back now (iOS Safari otherwise keeps it)
   }
-  const reads = Object.keys(seen);
-  return reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
+  const reads = Object.keys(seen), gtins = reads.filter(isValidGtin);
+  if (gtins.length === 1) return gtins[0];
+  if (other !== null) return other;
+  return !gtins.length && reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
 }
 
 // Reads and looks up a barcode image, reporting progress through say(). Returns the food or null.
@@ -3287,7 +3341,10 @@ async function scanBarcodeImage(file, resume = scanActive) {
   const statusEl = document.getElementById('scan-status');
   const onScanTab = document.getElementById('log-scan').style.display !== 'none';
   const food = await lookupBarcodeImage(file, msg => onScanTab ? (statusEl.textContent = msg) : toast(msg));
-  if (food) showWeightModal(food, resume);
+  if (food) {
+    showWeightModal(food, resume);
+    if (onScanTab) statusEl.textContent = ''; // don't leave "Found …, looking it up…" behind
+  }
 }
 
 async function pickIngredientBarcodeImage() {
@@ -3335,6 +3392,10 @@ function firstImageFile(files) {
     else toast('Drop a photo or screenshot of a barcode');
   });
   document.addEventListener('paste', e => {
+    // Text pasted into a text box always goes in, even when the clipboard also holds a picture
+    // of it (as Excel, Word and some web pages put there)
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) &&
+        e.clipboardData && e.clipboardData.getData('text/plain')) return;
     const handler = barcodeImageHandler();
     const file = handler && firstImageFile(e.clipboardData && e.clipboardData.files);
     if (!file) return; // let text pastes through
@@ -3546,13 +3607,18 @@ async function doSearch() {
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _saved: true }));
 
-  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly
-  const byBarcode = isValidGtin(q) ? await lookupBarcode(q) : null;
+  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly,
+  // also when typed with the spaces or hyphens printed on the pack ("5 000112 637922")
+  const digits = /^[\d\s-]+$/.test(q) ? q.replace(/[\s-]/g, '') : q;
+  const byBarcode = isValidGtin(digits) ? await lookupBarcode(digits) : null;
+  // (8 digits starting 0 or 1 may be a short US UPC-E code, which has its own check, so no warning for those)
+  const badBarcode = /^([2-9]\d{7}|\d{12,14})$/.test(digits) && !isValidGtin(digits)
+    ? '<div class="empty-state" style="padding:8px 0;">That barcode number doesn\'t look right, check the digits</div>' : '';
   const results = byBarcode ? [] : await searchOFF(q);
   const all = [...(byBarcode ? [{ ...byBarcode, _barcode: true }] : []), ...generics, ...customs, ...results];
 
-  if (!all.length) { el.innerHTML = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
-  el.innerHTML = all.slice(0, 25).map((r, i) => `
+  if (!all.length) { el.innerHTML = badBarcode + '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
+  el.innerHTML = badBarcode + all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._barcode ? ' <span class="tag tag-generic">Barcode</span>' : ''}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${r.kcal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g (per 100g)</div>
@@ -3717,7 +3783,7 @@ function renderRecipes() {
           </div>
           <div style="display:flex;gap:4px;">
             <button class="btn-icon" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:12px;padding:4px 8px;">Edit</button>
-            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${i})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
+            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${esc(JSON.stringify(String(r.id)))})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
           </div>
         </div>
       </div>`;
@@ -3734,11 +3800,16 @@ function renderRecipes() {
   }).join('');
 }
 
-function deleteDraftRecipe(i) {
+function deleteDraftRecipe(id) {
+  const r = getRecipes().find(x => x.id === id && x.draft === true);
+  if (r && (r.ingredients || []).length &&
+      !confirm(`Delete the draft "${r.name}" and its ${r.ingredients.length} ingredient${r.ingredients.length === 1 ? '' : 's'}? This can't be undone.`)) return;
+  // Look it up again by id (another tab may have changed the list meanwhile) and only ever delete a draft
   const recipes = getRecipes();
-  const r = recipes[i];
-  if (!r) return;
-  recipes.splice(i, 1);
+  const idx = recipes.findIndex(x => x.id === id && x.draft === true);
+  if (idx < 0) { renderRecipes(); toast('That draft was already deleted or finished elsewhere. Nothing was deleted.'); return; }
+  syncNoteDeleted('recipes', recipes[idx].id != null ? recipes[idx].id : 'n:' + recipes[idx].name);
+  recipes.splice(idx, 1);
   LS.set('mt_recipes', recipes);
   renderRecipes();
   toast('Draft deleted');
@@ -3746,6 +3817,8 @@ function deleteDraftRecipe(i) {
 
 function showRecipeOptions(i) {
   const r = getRecipes()[i];
+  if (!r) return;
+  if (!(r.totalWeight > 0)) { toast(`"${r.name}" has no total cooked weight yet. Tap Edit and add it before logging.`); return; }
   pendingRecipeForLog = r;
   document.getElementById('recipe-log-title').textContent = r.name;
   document.getElementById('recipe-log-info').textContent = `Total: ${r.totalWeight}g · ${Math.round(r.totalNutrition.kcal)} kcal`;
@@ -3776,7 +3849,8 @@ function confirmLogRecipe() {
 }
 
 function recipeNutritionForWeight(recipe, weightEaten) {
-  const factor = weightEaten / recipe.totalWeight;
+  // No cooked weight (a draft, or bad data): zeros rather than blank or NaN values
+  const factor = recipe.totalWeight > 0 ? (weightEaten / recipe.totalWeight) || 0 : 0;
   return {
     kcal: r1(recipe.totalNutrition.kcal * factor),
     protein: r1(recipe.totalNutrition.protein * factor),
@@ -3796,8 +3870,7 @@ function openCreateRecipe() {
       editingRecipeIngredients = draft.ingredients || [];
       document.getElementById('recipe-name-input').value = draft.name || '';
       document.getElementById('recipe-total-weight').value = draft.totalWeight || '';
-      document.getElementById('recipe-pan-empty').value = draft.panEmpty || '';
-      document.getElementById('recipe-pan-full').value = draft.panPlusFood || '';
+      setRecipePanFields(draft.panEmpty, draft.panPlusFood);
       calcRecipePanWeight();
       document.getElementById('recipe-clear-draft-btn').style.display = '';
     } catch(e) {
@@ -3830,6 +3903,9 @@ function openEditRecipe(i) {
   document.getElementById('recipe-edit-title').textContent = 'Edit Recipe';
   document.getElementById('recipe-name-input').value = r.name;
   document.getElementById('recipe-total-weight').value = r.totalWeight || '';
+  // A draft keeps its pan weights; anything else starts with none (never the previous sheet's)
+  setRecipePanFields(r.draft ? r.panEmpty : null, r.draft ? r.panPlusFood : null);
+  document.getElementById('recipe-clear-draft-btn').style.display = 'none'; // that button belongs to the new-recipe sheet
   renderRecipeIngredients();
   updateRecipeSaveButtons();
   openModal('recipe-edit-modal');
@@ -4073,13 +4149,27 @@ function showIngredientWeight(food) {
   }
 }
 
-// Enter adds the ingredient from anywhere in the sheet: "Add to Recipe" on the weight step, "Add" on the manual form
+// Enter adds the ingredient on the weight step ("Add to Recipe"). On the manual form it moves to the
+// next empty field, and only adds from the last field (weight) once name and calories are filled.
+const MANUAL_ING_FIELDS = ['ing-name', 'ing-kcal', 'ing-prot', 'ing-carb', 'ing-fat', 'ing-weight'];
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 229: IME still composing (Safari)
   if (!document.getElementById('ingredient-modal').classList.contains('open')) return;
   if (['BUTTON', 'TEXTAREA', 'A', 'SELECT'].includes(e.target.tagName)) return; // these handle Enter themselves
   if (document.getElementById('ing-weight-final')) { e.preventDefault(); confirmIngredient(); }
-  else if (document.getElementById('ing-name')) { e.preventDefault(); addManualIngredient(); }
+  else if (document.getElementById('ing-name')) {
+    e.preventDefault();
+    const at = MANUAL_ING_FIELDS.indexOf(e.target.id);
+    const field = id => document.getElementById(id);
+    if (at >= 0 && at < MANUAL_ING_FIELDS.length - 1) {
+      const next = MANUAL_ING_FIELDS.slice(at + 1).find(id => !field(id).value.trim()) || MANUAL_ING_FIELDS[MANUAL_ING_FIELDS.length - 1];
+      field(next).focus();
+      return;
+    }
+    if (!field('ing-name').value.trim()) { toast('Enter ingredient name'); field('ing-name').focus(); return; }
+    if (!field('ing-kcal').value.trim()) { toast('Enter calories per 100g'); field('ing-kcal').focus(); return; }
+    addManualIngredient();
+  }
 });
 
 function confirmIngredient() {
@@ -4135,7 +4225,7 @@ function saveRecipe() {
     recipes.push(recipe);
   }
   LS.set('mt_recipes', recipes);
-  localStorage.removeItem('mt_recipe_draft');
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();
@@ -4145,23 +4235,28 @@ function saveRecipe() {
 function updateRecipeSaveButtons() {
   const name = document.getElementById('recipe-name-input').value.trim();
   const hasIngredients = editingRecipeIngredients && editingRecipeIngredients.length > 0;
-  const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value);
-  const hasWeight = !isNaN(totalWeight) && totalWeight > 0;
-  const isValid = hasIngredients && hasWeight;
+  const hasAnything = !!name || hasIngredients || !!document.getElementById('recipe-total-weight').value ||
+    !!document.getElementById('recipe-pan-empty').value || !!document.getElementById('recipe-pan-full').value;
+  // Save Recipe is always there (its messages say what is missing). Save as Draft only for a new recipe
+  // or an existing draft, never for a finished recipe, which must not be turned back into a draft.
+  const canDraft = !editingRecipe || !!editingRecipe.draft;
 
   const saveBtn = document.getElementById('save-recipe-btn');
   const draftBtn = document.getElementById('save-draft-btn');
-  if (saveBtn) saveBtn.style.display = isValid ? '' : 'none';
-  if (draftBtn) draftBtn.style.display = (!isValid && name) ? '' : 'none';
+  if (saveBtn) saveBtn.style.display = '';
+  if (draftBtn) draftBtn.style.display = (canDraft && hasAnything) ? '' : 'none';
 }
 
-function saveRecipeAsDraft() {
-  const name = document.getElementById('recipe-name-input').value.trim();
-  if (!name) { toast('Add a recipe name first'); return; }
+// autosave: called while a saved draft is being edited; writes quietly and keeps the sheet open
+function saveRecipeAsDraft(autosave) {
+  if (editingRecipe && !editingRecipe.draft) return; // a finished recipe is never turned back into a draft
+  const name = document.getElementById('recipe-name-input').value.trim() || 'Untitled recipe';
 
   const recipes = getRecipes();
   const draftId = editingRecipe ? editingRecipe.id : uid();
   const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value) || 0;
+  const panEmpty = parseFloat(document.getElementById('recipe-pan-empty').value);
+  const panPlusFood = parseFloat(document.getElementById('recipe-pan-full').value);
 
   // Compute partial nutrition for any ingredients already added
   const totalNutrition = editingRecipeIngredients.reduce((acc, ing) => {
@@ -4179,13 +4274,21 @@ function saveRecipeAsDraft() {
     draft: true,
     savedAt: new Date().toISOString()
   };
+  if (!isNaN(panEmpty)) draft.panEmpty = panEmpty;
+  if (!isNaN(panPlusFood)) draft.panPlusFood = panPlusFood;
 
   const existingIdx = recipes.findIndex(r => r.id === draftId);
+  // Finished meanwhile (another tab): leave the finished recipe alone
+  if (existingIdx >= 0 && !recipes[existingIdx].draft) {
+    if (!autosave) toast('This recipe was finished elsewhere, so it was not saved as a draft');
+    return;
+  }
   if (existingIdx >= 0) recipes[existingIdx] = draft;
   else recipes.push(draft);
 
   LS.set('mt_recipes', recipes);
-  localStorage.removeItem('mt_recipe_draft');
+  if (autosave) { editingRecipe = draft; renderRecipes(); return; }
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();
@@ -4261,6 +4364,7 @@ function saveSettings() {
 
 function deleteCustomFood(i) {
   const foods = getCustomFoods();
+  if (foods[i]) syncNoteDeleted('customFoods', syncFoodKey(foods[i]));
   foods.splice(i, 1);
   LS.set('mt_custom_foods', foods);
   renderSettings();
@@ -4298,7 +4402,13 @@ function importData() {
     reader.onload = ev => {
       try {
         const data = JSON.parse(ev.target.result);
-        if (!confirm('This will overwrite your current data with the imported file. Continue?')) return;
+        const synced = !!getSyncUrl();
+        if (!confirm(synced
+          ? "Import this backup? Its records replace this device's copies and are added to your sync server. Nothing on the server or your other devices is deleted, and records that aren't in the backup come back on the next sync."
+          : 'This will overwrite your current data with the imported file. Continue?')) return;
+        // On a synced device the next sync merges the backup with the server's copy and
+        // deletes nothing anywhere, instead of reading what the backup lacks as deletions
+        if (synced) LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {}, { importKeep: true }));
         if (data.logs !== undefined)         LS.set('mt_logs', data.logs);
         if (data.recipes !== undefined)      LS.set('mt_recipes', data.recipes);
         if (data.customFoods !== undefined)  LS.set('mt_custom_foods', data.customFoods);
@@ -4326,7 +4436,8 @@ function importData() {
 }
 
 function getSyncUrl() {
-  return localStorage.getItem('syncServerUrl') || '';
+  // "https://host/" and "https://host" are the same server
+  return (localStorage.getItem('syncServerUrl') || '').trim().replace(/\/+$/, '');
 }
 
 function getSyncKey() {
@@ -4341,7 +4452,7 @@ function getSyncHeaders() {
 }
 
 function saveSyncSettings() {
-  const url = document.getElementById('set-sync-url').value.trim();
+  const url = document.getElementById('set-sync-url').value.trim().replace(/\/+$/, '');
   const key = document.getElementById('set-sync-key').value.trim();
   if (url) { localStorage.setItem('syncServerUrl', url); } else { localStorage.removeItem('syncServerUrl'); }
   if (key) { localStorage.setItem('syncApiKey', key); } else { localStorage.removeItem('syncApiKey'); }
@@ -4589,7 +4700,7 @@ function formatAIDailySummary(r) {
     html += r.wins.map(w => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(w)}</div>`).join('');
   }
   if (r.improvements && r.improvements.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--accent);margin:8px 0 4px;">↑ Improvements</div>`;
+    html += `<div style="font-size:12px;font-weight:600;color:var(--accent-text, var(--accent));margin:8px 0 4px;">↑ Improvements</div>`;
     html += r.improvements.map(i => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(i)}</div>`).join('');
   }
   if (r.focus_tomorrow) {
@@ -4659,7 +4770,7 @@ async function generateWeeklySummary() {
 function formatAIWeeklySummary(r) {
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.patterns && r.patterns.length) {
-    html += `<div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:4px;">Patterns</div>`;
+    html += `<div style="font-size:12px;font-weight:600;color:var(--accent-text, var(--accent));margin-bottom:4px;">Patterns</div>`;
     html += r.patterns.map(p => `<div style="font-size:13px;margin-bottom:4px;padding-left:8px;">· ${esc(p)}</div>`).join('');
   }
   if (r.recommendations && r.recommendations.length) {
@@ -4686,7 +4797,7 @@ function syncFoodLog() {
     headers: getSyncHeaders(),
     body: JSON.stringify(data)
   }).then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(res => { if (res) toast('Synced to server'); })
@@ -4719,7 +4830,7 @@ function fetchSyncFoodLog() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -4760,7 +4871,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(t => {
@@ -4786,12 +4897,34 @@ function fetchSyncTargets() {
 // ═══════════════════════════════════════════════════
 // Each device remembers a fingerprint of every record as of its last sync. A sync
 // fetches the server's copy and merges record by record: a side whose record still
-// matches the fingerprint hasn't touched it, so the other side's version (or its
-// deletion) wins. When both sides changed the same record this device's edit wins,
-// an edit beats a delete, and water added on both devices on the same day is summed.
+// matches the fingerprint hasn't touched it, so the other side's version wins. When
+// both sides changed the same record this device's edit wins, an edit beats a delete,
+// and water added on both devices on the same day is summed.
+// A record missing from one side is never deleted for that reason alone: the delete
+// buttons note what they delete, and only for those does the sync write a deletion marker
+// (its key, its fingerprint and when) to the server; every device removes the record on
+// seeing the marker. Anything else that is gone from this device (damaged or lost
+// storage, a failed write, an import) comes back from the server. Markers are kept for
+// SYNC_TOMB_DAYS.
+// The server's data carries an id and a counter that goes up with every upload. If the
+// id changes (file lost, new server) or the counter goes back (a restored or stale
+// copy), the device merges both ways once and deletes nothing.
 // The merged data goes back with the revision it started from, so if another device
 // synced in between the server refuses it and the merge runs again.
 const SYNC_BASE_KEY = 'mt_sync_base';
+const SYNC_FAIL_KEY = 'mt_sync_failing';
+const syncPageId = Math.random().toString(36).slice(2);
+const SYNC_TOMB_DAYS = 180;
+// Records that disappear from this device without being deleted in the app add up over
+// this many days before a sync stops to ask
+const SYNC_DRIP_DAYS = 14;
+const SYNC_DAY_MS = 24 * 60 * 60 * 1000;
+const SYNC_KIND_NAMES = {
+  entries: ['food entry', 'food entries'], days: ['day note', 'day notes'], recipes: ['recipe', 'recipes'],
+  customFoods: ['saved food', 'saved foods'], dailyTargets: ["day's targets", "days' targets"],
+  weightLog: ['weight', 'weights'], waterLog: ['day of water', 'days of water'], exerciseLog: ['exercise', 'exercises'],
+  ifLog: ['fast', 'fasts'], settings: ['setting', 'settings'], ifSettings: ['fasting setting', 'fasting settings']
+};
 const SYNC_DATA_KEYS = {
   logs: 'mt_logs', recipes: 'mt_recipes', customFoods: 'mt_custom_foods',
   settings: 'mt_settings', dailyTargets: 'mt_daily_targets', weightLog: 'mt_weight_log',
@@ -4819,12 +4952,37 @@ function readSyncData(source, from) {
   return d;
 }
 
+// A record of the wrong shape from the server (a hand edit or a script) would break the
+// app once written here, so the sync stops and says which data is damaged
+function syncCheckServerData(d) {
+  const bad = name => { throw new SyncError(`Sync stopped — ${name} on the server has a damaged record`); };
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  for (const name of SYNC_LIST_DATA) if (!d[name].every(isObj)) bad(name);
+  for (const day of d.logs) {
+    if (typeof day.date !== 'string' || !day.date) bad('logs');
+    if (day.entries !== undefined && !(Array.isArray(day.entries) && day.entries.every(isObj))) bad('logs');
+  }
+  if (!d.weightLog.every(x => typeof x.date === 'string')) bad('weightLog');
+  if (!Object.values(d.dailyTargets).every(isObj)) bad('dailyTargets');
+  if (!Object.values(d.waterLog).every(v => typeof v === 'number')) bad('waterLog');
+  return d;
+}
+
 function getSyncableData() {
   return readSyncData(name => {
     const raw = localStorage.getItem(SYNC_DATA_KEYS[name]);
     if (raw === null) return undefined;
     try { return JSON.parse(raw); } catch { throw new SyncError(`Sync stopped — ${name} on this device can't be read`); }
   }, 'this device');
+}
+
+// An entry without an id gets one made from its day and what it holds, so the same
+// entry gets the same id on every device and in an old one-way copy on the server
+function syncNoIdKey(date, e, seen) {
+  const k = 'n' + syncHash(String(date) + '|' + syncStable({ name: e.name, meal: e.meal, weight: e.weight, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat }));
+  const n = (seen.get(k) || 0) + 1;
+  seen.set(k, n);
+  return n > 1 ? k + '-' + n : k;
 }
 
 // Entries are matched by id, so give any entry without one (or with a copy of
@@ -4835,12 +4993,13 @@ function ensureEntryIds() {
   let logs;
   try { logs = JSON.parse(raw); } catch { return; } // getSyncableData reports unreadable logs
   if (!Array.isArray(logs)) return;
-  const seen = new Set();
+  const seen = new Set(), noIds = new Map();
   let changed = false;
   for (const day of logs) {
     for (const e of (day && day.entries) || []) {
       if (!e || typeof e !== 'object') continue;
-      if (e.id == null || e.id === '' || seen.has(String(e.id))) { e.id = uid(); changed = true; }
+      if (e.id == null || e.id === '') { e.id = syncNoIdKey(day.date, e, noIds); changed = true; }
+      if (seen.has(String(e.id))) { e.id = uid(); changed = true; }
       seen.add(String(e.id));
     }
   }
@@ -4875,6 +5034,15 @@ function syncFp(coll, v) {
   return coll === 'waterLog' && typeof v === 'number' ? v : syncHash(syncStable(v));
 }
 
+// Older versions added the seed foods on every device, each copy with its own id, so
+// copies nobody has edited are matched by their content instead of being duplicated
+let syncSeedNames = null;
+function syncFoodKey(x) {
+  if (!syncSeedNames) syncSeedNames = new Set(SEED_FOODS.map(s => s.name));
+  if (x && x.barcode == null && syncSeedNames.has(x.name)) { const { id, ...rest } = x; return 'seed:' + syncHash(syncStable(rest)); }
+  return x && x.id != null ? x.id : 'n:' + (x && (x.barcode || x.name));
+}
+
 // Split the data into records keyed by something every device agrees on
 function syncToRecords(d) {
   const r = {};
@@ -4884,24 +5052,18 @@ function syncToRecords(d) {
     while (r[coll].has(k)) k = `${key}~${++n}`;
     r[coll].set(k, value);
   };
+  const noIds = new Map();
   d.logs.forEach((day, i) => {
     if (!day || typeof day !== 'object' || !day.date) return;
     (day.entries || []).forEach((e, j) => {
-      if (e && typeof e === 'object') put('entries', e.id != null && e.id !== '' ? e.id : `noid:${day.date}:${j}`, { date: day.date, entry: e });
+      if (e && typeof e === 'object') put('entries', e.id != null && e.id !== '' ? e.id : syncNoIdKey(day.date, e, noIds), { date: day.date, entry: e });
     });
     const rest = {};
     for (const k of Object.keys(day)) if (k !== 'date' && k !== 'entries') rest[k] = day[k];
     if (Object.keys(rest).length) put('days', day.date, rest);
   });
   d.recipes.forEach(x => put('recipes', x && x.id != null ? x.id : 'n:' + (x && x.name), x));
-  // Older versions added the seed foods on every device, each copy with its own id, so
-  // copies nobody has edited are matched by their content instead of being duplicated
-  const seedNames = new Set(SEED_FOODS.map(s => s.name));
-  const foodKey = x => {
-    if (x && x.barcode == null && seedNames.has(x.name)) { const { id, ...rest } = x; return 'seed:' + syncHash(syncStable(rest)); }
-    return x && x.id != null ? x.id : 'n:' + (x && (x.barcode || x.name));
-  };
-  d.customFoods.forEach(x => put('customFoods', foodKey(x), x));
+  d.customFoods.forEach(x => put('customFoods', syncFoodKey(x), x));
   d.weightLog.forEach(x => put('weightLog', x && x.date, x));
   d.exerciseLog.forEach(x => put('exerciseLog', x && x.id != null ? x.id : 'n:' + (x && x.date) + ':' + (x && x.name), x));
   d.ifLog.forEach(x => put('ifLog', x && x.date, x));
@@ -4947,6 +5109,26 @@ function syncFingerprints(r) {
 
 const syncHas = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
+// Fingerprints that differ from a base (null: not there), and the base with them applied
+function syncFpDiff(fp, baseFp) {
+  const d = {};
+  for (const c of SYNC_COLLECTIONS) {
+    const a = fp[c] || {}, b = baseFp[c] || {}, out = {};
+    for (const k of Object.keys(a)) if (a[k] !== b[k]) out[k] = a[k];
+    for (const k of Object.keys(b)) if (!syncHas(a, k)) out[k] = null;
+    d[c] = out;
+  }
+  return d;
+}
+function syncFpPatch(baseFp, diff) {
+  const fp = {};
+  for (const c of SYNC_COLLECTIONS) {
+    fp[c] = Object.assign({}, (baseFp && baseFp[c]) || {});
+    for (const [k, v] of Object.entries((diff && diff[c]) || {})) { if (v === null) delete fp[c][k]; else fp[c][k] = v; }
+  }
+  return fp;
+}
+
 function syncChangedSinceBase(r, baseFp) {
   for (const c of SYNC_COLLECTIONS) {
     const b = baseFp[c] || {};
@@ -4969,29 +5151,73 @@ function syncEnrich(entryRec, serverRec) {
   return e === entryRec.entry ? entryRec : { date: entryRec.date, entry: e };
 }
 
-// mode: 'base' (three-way, with base fingerprints), 'first' (this device has never synced
-// with this server), or 'legacy' (the server holds an old one-way push from a phone)
-function syncMerge(L, S, baseFp, mode) {
+// Deletion markers by collection: { entries: { <key>: { at, fp, ui?, ok? } }, ... }.
+// ui: deleted with a delete button in the app; ok: the user confirmed the deletion.
+function syncTombs(t) {
   const out = {};
-  const stats = { pulled: 0, pushed: 0, conflicts: 0, removedLocal: 0, removedServer: 0 };
   for (const c of SYNC_COLLECTIONS) {
-    const Lc = L[c], Sc = S[c], B = baseFp ? (baseFp[c] || {}) : null;
+    out[c] = {};
+    const src = t && typeof t === 'object' && t[c] && typeof t[c] === 'object' ? t[c] : {};
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object' && typeof v.at === 'number' && v.fp !== undefined) out[c][k] = Object.assign({}, v);
+    }
+  }
+  return out;
+}
+
+// Keys of records deleted with a delete button since the last sync: { entries: { <key>: at } }
+function syncUiNotes(u) {
+  const out = {};
+  for (const c of SYNC_COLLECTIONS) out[c] = Object.assign({}, u && typeof u === 'object' && u[c] && typeof u[c] === 'object' ? u[c] : {});
+  return out;
+}
+
+// Called by the app's delete buttons, so a deletion the user made here is never
+// mistaken for data that went missing
+function syncNoteDeleted(coll, key) {
+  if (key == null || !getSyncUrl()) return;
+  const b = LS.get(SYNC_BASE_KEY, null);
+  if (!b || typeof b !== 'object' || !b.fp) return;
+  b.ui = syncUiNotes(b.ui);
+  b.ui[coll][String(key)] = Date.now();
+  LS.set(SYNC_BASE_KEY, b);
+}
+
+const syncCount = (o, c) => { o[c] = (o[c] || 0) + 1; };
+
+// mode: 'base' (three-way, with base fingerprints), 'first' (this device has never synced
+// with this server), 'rejoin' (this device synced before, but the server's data was
+// replaced or restored, or this is the first sync after an update: merge both ways, this
+// device's version winning), or 'legacy' (the server holds an old one-way push from a phone).
+// opts.keep deletes nothing anywhere; opts.ui holds this device's delete-button notes.
+function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
+  const out = {}, now = Date.now();
+  const tombs = syncTombs(serverTombs);
+  const ui = opts.ui || {};
+  const stats = { pulled: 0, pushed: 0, conflicts: 0, keptLocal: 0, removedLocal: 0, removedServer: 0,
+    outgoing: {}, incoming: {}, incomingUi: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
+  for (const c of SYNC_COLLECTIONS) {
+    const Lc = L[c], Sc = S[c], B = mode === 'base' && baseFp ? (baseFp[c] || {}) : null, T = tombs[c];
     const m = new Map();
     for (const k of new Set([...Lc.keys(), ...Sc.keys()])) {
       const l = Lc.get(k), s = Sc.get(k);
       const fl = l === undefined ? undefined : syncFp(c, l);
       const fs = s === undefined ? undefined : syncFp(c, s);
       const fb = syncHas(B, k) ? B[k] : undefined;
-      let v;
+      let v, deletedHere = false;
       // Equal on both sides counts as one change, so a retried upload is never applied twice
       // (the same amount of water added on two devices between syncs counts once)
       if (fl === fs) v = l;
-      else if (l === undefined || s === undefined) {
-        if (mode !== 'base') v = l === undefined ? s : l;     // union on a first sync
-        else if (fl === fb) v = s;                            // only the server changed it
-        else if (fs === fb) v = l;                            // only this device changed it
-        else { v = l === undefined ? s : l; stats.conflicts++; } // an edit beats a delete
-      } else if (mode === 'base' && fl === fb) v = s;
+      else if (l === undefined) {
+        // Only a delete button here deletes (or a saved food saved again under a new key);
+        // a record that went missing any other way comes back from the server
+        if (fb !== undefined && !opts.keep && (syncHas(ui[c], k) || (c === 'customFoods' && syncFoodReplaced(s, k, Lc, B)))) {
+          if (fs === fb) { v = undefined; deletedHere = true; } // deleted on this device
+          else { v = s; stats.conflicts++; }                    // edited elsewhere: an edit beats a delete
+        } else v = s;                                           // new from another device
+      }
+      else if (s === undefined) v = l;  // missing on the server is never a deletion: it goes back up
+      else if (mode === 'base' && fl === fb) v = s;
       else if (mode === 'base' && fs === fb) v = l;
       else {
         stats.conflicts++;
@@ -5003,26 +5229,119 @@ function syncMerge(L, S, baseFp, mode) {
         else if (water) v = Math.max(l, s);
         else if (autoL || autoS) v = autoL ? s : l;
         else if (mode === 'first' && SYNC_SERVER_FIRST.includes(c)) v = s;
-        else v = c === 'entries' && mode === 'legacy' ? syncEnrich(l, s) : l;
+        else {
+          v = c === 'entries' && mode === 'legacy' ? syncEnrich(l, s) : l;
+          if (mode === 'base') stats.keptLocal++; // changed on both sides since the last sync
+        }
+      }
+      if (deletedHere) {
+        // Only explicit deletions get here, so every marker is a delete-button marker
+        T[k] = { at: now, fp: fb, ui: 1 };
+        stats.tombsChanged = true;
+        stats.newTombs.push([c, k]);
+      } else if (v !== undefined && T[k] && !opts.keep) {
+        // Another device deleted it: remove it here too, unless it was edited after that
+        const fv = syncFp(c, v);
+        if (fv === T[k].fp || (s === undefined && fl !== undefined && fl === fb)) {
+          if (l !== undefined && !T[k].ok) syncCount(T[k].ui ? stats.incomingUi : stats.incoming, c);
+          v = undefined;
+        }
       }
       const fv = v === undefined ? undefined : syncFp(c, v);
-      if (fv !== fl) { if (v === undefined) stats.removedLocal++; else stats.pulled++; }
-      if (fv !== fs) { if (v === undefined) stats.removedServer++; else stats.pushed++; }
+      if (fv !== fl) { if (v === undefined) { stats.removedLocal++; syncCount(stats.lostLocal, c); } else stats.pulled++; }
+      if (fv !== fs) { if (v === undefined) { stats.removedServer++; syncCount(stats.lostServer, c); } else stats.pushed++; }
       if (v !== undefined) m.set(k, v);
     }
     out[c] = m;
   }
-  return { records: out, stats };
+  if (syncPruneTombs(tombs, out)) stats.tombsChanged = true;
+  return { records: out, stats, tombs };
+}
+
+// Markers for records that exist (an edit beat the delete, or nothing was to be deleted)
+// and markers older than SYNC_TOMB_DAYS are dropped
+function syncPruneTombs(tombs, records) {
+  const oldest = Date.now() - SYNC_TOMB_DAYS * SYNC_DAY_MS;
+  let changed = false;
+  for (const c of SYNC_COLLECTIONS) {
+    for (const k of Object.keys(tombs[c])) {
+      if (records[c].has(k) || tombs[c][k].at < oldest) { delete tombs[c][k]; changed = true; }
+    }
+  }
+  return changed;
+}
+
+// A saved food that is gone from this device under one key while a food of the same name
+// was added or changed here under another was saved again (seed foods are matched by
+// their content, so editing one changes its key): the old copy goes, not comes back
+function syncFoodReplaced(s, k, Lc, B) {
+  const name = s && typeof s.name === 'string' ? s.name.trim().toLowerCase() : '';
+  if (!name) return false;
+  for (const [k2, v2] of Lc) {
+    if (k2 !== k && v2 && typeof v2.name === 'string' && v2.name.trim().toLowerCase() === name &&
+      (!syncHas(B, k2) || B[k2] !== syncFp('customFoods', v2))) return true;
+  }
+  return false;
 }
 
 function syncRecordCount(r) {
   return SYNC_COLLECTIONS.reduce((n, c) => n + r[c].size, 0);
 }
 
-// A sync that deletes a large share of either side is more likely a wiped device
-// or server than a real cleanup, so it waits for the user to confirm
-function syncTooDestructive(removed, total) {
-  return removed > 10 && removed > total * 0.2;
+// A second line of defence: deletion markers that would remove records here without
+// anyone pressing a delete button (written by a script or an older version) wait for the
+// user when there are many, when they are most of a kind, or when they are every food
+// entry. Deletions made with delete buttons on another device wait only when there are
+// more than SYNC_GUARD_UI of one kind in one sync, or when they are every food entry here
+// (more than 10). Nothing this device lost is ever sent as a deletion (outgoing stays
+// empty since markers are only made by delete buttons), so the outgoing rule is a backstop.
+const SYNC_GUARD_UI = 50;
+function syncGuardTrips(stats, serverSizes, localSizes, drip) {
+  const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
+  const recent = (Array.isArray(drip) ? drip : []).filter(d => d && d.at > since);
+  const trips = (c, r, total, sum) => r > 0 &&
+    (sum > (c === 'entries' ? 5 : 10) || (r >= 2 && r * 2 >= total) || (c === 'entries' && r >= total));
+  for (const c of SYNC_COLLECTIONS) {
+    const out = stats.outgoing[c] || 0, inc = stats.incoming[c] || 0;
+    const sum = out + recent.reduce((n, d) => n + ((d.n && d.n[c]) || 0), 0);
+    if (trips(c, out, serverSizes[c] || 0, sum) || trips(c, inc, localSizes[c] || 0, inc)) return true;
+    const incUi = (stats.incomingUi && stats.incomingUi[c]) || 0, here = localSizes[c] || 0;
+    if (incUi > SYNC_GUARD_UI || (c === 'entries' && here > 10 && inc + incUi >= here)) return true;
+  }
+  return false;
+}
+
+function syncKindList(counts) {
+  const parts = SYNC_COLLECTIONS.filter(c => counts[c]).map(c => `${counts[c]} ${SYNC_KIND_NAMES[c][counts[c] === 1 ? 0 : 1]}`);
+  return parts.length ? parts.join(', ') : 'nothing';
+}
+
+function syncReviewText(stats) {
+  return `This sync would delete ${syncKindList(stats.lostLocal)} from this device and ` +
+    `${syncKindList(stats.lostServer)} from the server and your other devices.`;
+}
+
+let syncReviewResolve = null;
+// The paused sync's choice: 'keep' (delete nothing, upload this device's data), 'delete' or 'later'
+// With merge: true it asks whether to merge with a server that holds another log ('keep' merges)
+function syncAskUser(text, { merge = false } = {}) {
+  return new Promise(resolve => {
+    syncReviewResolve = resolve;
+    document.getElementById('sync-review-text').textContent = text;
+    document.getElementById('sync-review-keep').textContent = merge ? 'Merge the two logs' : "Keep this device's data and upload it";
+    document.getElementById('sync-review-keep-note').textContent = merge
+      ? "Both logs end up on this device and on the server. Nothing is deleted."
+      : 'Nothing is deleted anywhere. Anything missing here comes back from the server.';
+    document.getElementById('sync-review-delete').style.display = merge ? 'none' : '';
+    openModal('sync-review-modal');
+  });
+}
+
+function syncReviewChoose(choice) {
+  const resolve = syncReviewResolve;
+  syncReviewResolve = null;
+  if (document.getElementById('sync-review-modal').classList.contains('open')) closeModal('sync-review-modal');
+  if (resolve) resolve(choice);
 }
 
 function writeSyncData(state) {
@@ -5038,11 +5357,17 @@ function writeSyncData(state) {
 }
 
 // Applying changes under an open sheet could shift the entry it is editing, and
-// re-rendering would wipe what someone is typing, so those wait a few seconds
+// re-rendering would wipe what someone is typing, so those wait a few seconds.
+// A focused field only counts while someone is typing in it (the desktop Log Food
+// search box is focused all the time), and never in a hidden tab.
+let syncTypedAt = 0;
+document.addEventListener('input', () => { syncTypedAt = Date.now(); }, true);
 function syncShouldWait() {
+  if (document.querySelector('.modal-backdrop.open')) return true;
+  if (document.visibilityState === 'hidden') return false;
   const a = document.activeElement;
-  return !!document.querySelector('.modal-backdrop.open') ||
-    !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'));
+  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) &&
+    Date.now() - syncTypedAt < 5000;
 }
 
 let syncInFlight = false, syncAgain = false, syncTimer = null, syncLastAt = 0, syncLegacyUrl = null, syncStatusMsg = '';
@@ -5054,10 +5379,51 @@ function setSyncStatus(text) {
   if (el) el.textContent = text;
 }
 
+// While sync is paused or failing the Today button says so, so it isn't only a passing
+// toast or a line in Settings. state: 'paused', 'failed' or '' (working)
+function setSyncBadge(state, detail) {
+  const btn = document.getElementById('today-sync-btn');
+  if (!btn) return;
+  btn.textContent = state === 'paused' ? '⇅ Sync paused' : state === 'failed' ? '⇅ Sync failed' : '⇅ Sync';
+  btn.title = state === 'paused' ? 'Sync is paused: tap to review' : state === 'failed' ? detail : 'Sync with your server';
+}
+
+// The sync server needs a key unless it runs with --no-auth on the same computer
+function syncKeyMessage() {
+  return getSyncKey() ? 'Sync failed — wrong API key' : 'Sync failed — the server needs an API key: enter it in Settings under Sync Server';
+}
+
+// The text of a failed request: the server's own error where it gives one
+async function syncHttpError(res) {
+  if (res.status === 401) return new SyncError(syncKeyMessage());
+  if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
+  if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
+  let detail = '';
+  try { const j = await res.json(); if (j && typeof j.error === 'string') detail = ': ' + j.error; } catch {}
+  return new SyncError('Sync failed — server error ' + res.status + detail);
+}
+
+// Failures are remembered across app opens. Automatic syncs that keep failing (for 10
+// minutes, or since an earlier app open) say so once per app open, and Settings shows since when.
+function syncNoteFailure(msg, quiet) {
+  const f = LS.get(SYNC_FAIL_KEY, null) || { since: Date.now() };
+  const since = new Date(f.since).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const text = msg.startsWith('Sync failed — ') ? msg.replace('Sync failed — ', `Sync failing since ${since} — `) : `${msg} (since ${since})`;
+  const long = Date.now() - f.since > 10 * 60 * 1000 || (f.page && f.page !== syncPageId);
+  if (quiet && long && f.told !== syncPageId && document.visibilityState === 'visible') { toast(text); f.told = syncPageId; }
+  f.page = syncPageId;
+  f.text = text;
+  LS.set(SYNC_FAIL_KEY, f);
+  setSyncStatus(text);
+  setSyncBadge('failed', text);
+}
+
 function syncStatusText() {
   const base = LS.get(SYNC_BASE_KEY, null);
   if (!getSyncUrl()) return 'Not set up';
-  if (!base || base.url !== getSyncUrl()) return 'Not synced yet';
+  const failing = LS.get(SYNC_FAIL_KEY, null);
+  if (failing && failing.text) return failing.text;
+  if (!base || !base.at || base.url !== getSyncUrl()) return 'Not synced yet';
   return 'Last synced ' + new Date(base.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
@@ -5073,7 +5439,7 @@ async function syncNow(opts = {}) {
   if (!url) { if (!quiet) toast('Set sync URL in Settings first'); return; }
   if (localStorage.getItem(TOUR_DEMO_KEY)) { if (!quiet) toast('Finish the tour first, then sync'); return; }
   if (quiet && syncLegacyUrl === url) return;
-  if (quiet && syncShouldWait()) { scheduleSync(5000); return; }
+  // Uploading never waits; applying what other devices sent waits for typing (in syncRun)
   if (syncInFlight) { syncAgain = true; return; }
   syncInFlight = true;
   setSyncStatus('Syncing…');
@@ -5083,21 +5449,28 @@ async function syncNow(opts = {}) {
       ? await navigator.locks.request('macrolog-sync', run)  // one sync at a time across tabs
       : await run();
     syncLastAt = Date.now();
+    localStorage.removeItem(SYNC_FAIL_KEY);
     setSyncStatus(result && result.message ? result.message : syncStatusText());
     if (!quiet && result && result.toast) toast(result.toast);
+    if (result && result.notice) toast(result.notice);
     if (result && result.paused) {
+      setSyncBadge('paused');
       // Automatic syncs stay paused until someone reviews it, so say so once, not on every retry
       if (!quiet) syncPauseToldUser = true;
       else if (!syncPauseToldUser && document.visibilityState === 'visible') {
         syncPauseToldUser = true;
         toast('Sync paused — tap ⇅ Sync to review');
       }
-    } else if (result && result.toast) {
-      syncPauseToldUser = false; // this sync went through
+    } else {
+      setSyncBadge('');
+      if (result && result.toast) syncPauseToldUser = false; // this sync went through
     }
   } catch (err) {
-    const msg = err instanceof SyncError ? err.message : 'Sync failed — server offline?';
-    setSyncStatus(msg);
+    // fetch rejects with a TypeError when the server can't be reached (or the browser blocks it)
+    const offline = err instanceof TypeError && /fetch|network|load failed/i.test(err.message);
+    if (!(err instanceof SyncError) && !offline) console.error('Sync failed', err);
+    const msg = err instanceof SyncError ? err.message : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
+    syncNoteFailure(msg, quiet);
     if (!quiet) toast(msg);
   } finally {
     syncInFlight = false;
@@ -5105,15 +5478,23 @@ async function syncNow(opts = {}) {
   }
 }
 
-async function syncRun(url, quiet) {
+const SYNC_NOTICE_REPLACED = "Your sync server's data was replaced, so this device merged its records back in. Nothing was deleted.";
+const SYNC_NOTICE_OLDER = "Your sync server's data went back to an older copy, so this device merged its newer records back in. Nothing was deleted.";
+
+async function syncRun(url, quiet, opts = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
     const saved = LS.get(SYNC_BASE_KEY, null);
-    const base = saved && saved.url === url && saved.fp ? saved : null;
-    const res = await fetch(url + '/sync/state' + (base ? '?rev=' + encodeURIComponent(base.rev) : ''),
+    const known = saved && typeof saved === 'object' && saved.fp && typeof saved.fp === 'object' ? saved : null;
+    // The server's data is recognised by its id, so the same data at a new address keeps its history
+    let base = known && (known.sid || known.url === url) ? known : null;
+    // A device away for longer than deletion markers are kept merges both ways
+    const away = !!base && !(Date.now() - (base.at || 0) < SYNC_TOMB_DAYS * SYNC_DAY_MS);
+    // (base.v 2 without an id: this version synced with a server too old to give one)
+    const fast = !!base && (!!base.sid || base.v === 2) && base.url === url && !away && !opts.full;
+    const res = await fetch(url + '/sync/state' + (fast ? '?rev=' + encodeURIComponent(base.rev) : ''),
       { headers: getSyncHeaders(), cache: 'no-store' });
-    if (res.status === 401) throw new SyncError('Sync failed — wrong API key');
     if (res.status === 404) return syncWithOldServer(url, quiet);
-    if (!res.ok) throw new SyncError('Sync failed — server error ' + res.status);
+    if (!res.ok) throw await syncHttpError(res);
     const got = await res.json();
     syncLegacyUrl = null;
 
@@ -5121,37 +5502,93 @@ async function syncRun(url, quiet) {
     ensureEntryIds();
     const local = getSyncableData();
     const localJson = JSON.stringify(local);
-    const L = syncToRecords(local);
+    let L = syncToRecords(local);
+    const ui = syncUiNotes(saved && saved.ui);
+    // After importing a backup, its records are added and nothing is deleted
+    const keep = !!(opts.keep || (saved && saved.importKeep));
 
-    let merged, stats, destructive, legacy = false;
-    if (got.unchanged && base) {
-      // The server hasn't changed since this device last synced, so it only needs this device's changes
+    let merged, stats, tombs, mode, sid, seq, server = null, reset = false, notice = '';
+    const serverSizes = {}, localSizes = {};
+    if (got.unchanged && fast) {
+      // The server holds exactly what this device last synced, so only this device's changes go up
       if (!syncChangedSinceBase(L, base.fp)) {
         LS.set(SYNC_BASE_KEY, Object.assign({}, base, { at: Date.now() }));
         return { toast: 'Already up to date' };
       }
+      // Restoring records this device is missing needs the server's copy
+      // Records gone from this device without a delete button come back from the server's copy
+      const lost = SYNC_COLLECTIONS.some(c => Object.keys(base.fp[c] || {}).some(k => !L[c].has(k) && !syncHas(ui[c], k)));
+      if (keep || lost) { opts = Object.assign({}, opts, { full: true }); attempt--; continue; }
+      mode = 'base'; sid = base.sid; seq = base.seq;
       merged = L;
-      let removed = 0, total = 0;
+      tombs = syncTombs(base.tomb);
+      stats = { pulled: 0, pushed: 1, conflicts: 0, removedLocal: 0, removedServer: 0,
+        outgoing: {}, incoming: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
+      const now = Date.now();
       for (const c of SYNC_COLLECTIONS) {
-        for (const k of Object.keys(base.fp[c] || {})) { total++; if (!L[c].has(k)) removed++; }
+        const b = base.fp[c] || {};
+        serverSizes[c] = Object.keys(b).length;
+        localSizes[c] = L[c].size;
+        for (const k of Object.keys(b)) {
+          if (L[c].has(k)) continue;
+          tombs[c][k] = { at: now, fp: b[k], ui: 1 }; // deleted with a delete button (checked above)
+          stats.tombsChanged = true;
+          stats.newTombs.push([c, k]);
+          stats.removedServer++;
+          syncCount(stats.lostServer, c);
+        }
       }
-      stats = { pulled: 0, pushed: 1, conflicts: 0, removedLocal: 0, removedServer: removed };
-      destructive = syncTooDestructive(removed, total);
+      syncPruneTombs(tombs, merged);
     } else {
-      const server = got.data && typeof got.data === 'object' ? got.data : {};
-      legacy = !server._sync;
-      const S = syncToRecords(readSyncData(name => server[name], 'the server'));
-      const mode = legacy ? 'legacy' : base ? 'base' : 'first';
-      ({ records: merged, stats } = syncMerge(L, S, mode === 'base' ? base.fp : null, mode));
-      destructive = syncTooDestructive(stats.removedLocal, syncRecordCount(L)) ||
-        syncTooDestructive(stats.removedServer, syncRecordCount(S));
+      server = got.data && typeof got.data === 'object' && !Array.isArray(got.data) ? got.data : {};
+      const st = server._sync && typeof server._sync === 'object' ? server._sync : null;
+      sid = st && typeof st.id === 'string' && st.id ? st.id : null;
+      seq = st && Number.isInteger(st.seq) ? st.seq : 0;
+      const S = syncToRecords(syncCheckServerData(readSyncData(name => server[name], 'the server')));
+      const pending = saved && saved.pending;
+      if (pending && pending.url === url && st && st.upload && st.upload === pending.upload) {
+        // The last upload reached the server but its reply was lost. Catch this device up as
+        // that sync would have (keeping changes made since), then carry on from the server's
+        // copy, so nothing in that upload (water above all) is counted twice
+        const startFp = syncFpPatch(pending.full ? {} : known && known.fp, pending.fp);
+        L = syncToRecords(syncFromRecords(syncMerge(L, S, startFp, 'base', null, { ui }).records)); // button deletions stay deleted
+        base = Object.assign({}, known || {}, { url, fp: syncFingerprints(S), sid, seq, tomb: server._deleted, at: Date.now() });
+      }
+      if (!st) mode = 'legacy';
+      else if (!base) mode = 'first';
+      else if (base.sid && sid !== base.sid) mode = 'rejoin';
+      else if (base.sid && seq < (base.seq || 0)) { mode = 'rejoin'; reset = true; }
+      else if (away) mode = 'rejoin';              // back after months away
+      else if (!base.sid && (base.v !== 2 || sid)) mode = 'rejoin'; // first sync after this update
+      else mode = 'base';
+      if (base && base.sid && !away && base.url === url && (sid !== base.sid || reset)) notice = reset ? SYNC_NOTICE_OLDER : SYNC_NOTICE_REPLACED;
+      if (mode === 'first' && keep) mode = 'rejoin'; // an imported backup's settings win over the server's
+      // Pointed at a new address whose server already holds another log: ask before merging the two
+      if (known && known.url !== url && (!known.sid || sid !== known.sid) && !opts.mergeOk && !keep &&
+          S.entries.size && L.entries.size) {
+        const msg = `This server already holds ${S.entries.size} food ${S.entries.size === 1 ? 'entry' : 'entries'} from another log. ` +
+          `Merging adds them to this device, and this device's ${L.entries.size} to the server.`;
+        const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
+        if (quiet) return paused;
+        if (await syncAskUser(msg, { merge: true }) !== 'keep') return paused;
+        opts = Object.assign({}, opts, { mergeOk: true });
+        if (mode === 'first') mode = 'rejoin'; // this device's targets stay
+      }
+      ({ records: merged, stats, tombs } = syncMerge(L, S, mode === 'base' ? base.fp : null, mode, server._deleted, { keep, ui }));
+      for (const c of SYNC_COLLECTIONS) { serverSizes[c] = S[c].size; localSizes[c] = L[c].size; }
     }
 
-    if (destructive) {
-      const msg = `This sync would delete ${stats.removedServer} records from the server and ${stats.removedLocal} from this device.`;
-      if (quiet || !confirm(msg + ' Continue?')) {
-        return { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync cancelled', paused: true };
-      }
+    let confirmed = false;
+    if (!keep && syncGuardTrips(stats, serverSizes, localSizes, saved && saved.drip)) {
+      const msg = syncReviewText(stats);
+      const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
+      if (quiet) return paused;
+      const choice = await syncAskUser(msg);
+      if (choice === 'keep') { opts = Object.assign({}, opts, { keep: true, full: true }); attempt--; continue; }
+      if (choice !== 'delete') return paused;
+      confirmed = true;
+      // Confirmed here, so the other devices don't ask again
+      for (const c of SYNC_COLLECTIONS) for (const k of Object.keys(tombs[c])) { tombs[c][k].ok = 1; stats.tombsChanged = true; }
     }
 
     // Applying changes under an open sheet or while someone types waits, before anything is uploaded
@@ -5160,16 +5597,30 @@ async function syncRun(url, quiet) {
     let state = syncFromRecords(merged);
     const fp = syncFingerprints(merged);
     let rev = got.rev;
-    if (stats.pushed > 0 || legacy || got.unchanged) {
+    // A new device with nothing to send doesn't create data on an empty server
+    const nothing = !!server && !server._sync && syncRecordCount(merged) === 0;
+    if (!nothing && (stats.pushed > 0 || stats.removedServer > 0 || stats.tombsChanged || mode !== 'base' || got.unchanged || !sid)) {
+      // If the reply is lost, the next sync can tell from this id that the upload landed
+      const upload = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const pendingFp = saved && saved.fp ? syncFpDiff(syncFingerprints(L), saved.fp) : syncFingerprints(L);
+      LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {},
+        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp } }));
       // The server keeps any other top-level keys it holds (for example from agents)
-      const body = Object.assign({}, state, { _sync: { version: 1, updatedAt: new Date().toISOString() } });
+      const body = Object.assign({}, state, {
+        _sync: Object.assign({ version: 2, updatedAt: new Date().toISOString(), upload }, reset ? { reset: true } : {}),
+        _deleted: tombs
+      });
       const put = await fetch(url + '/sync/state', {
         method: 'PUT', headers: getSyncHeaders(), body: JSON.stringify({ baseRev: got.rev, data: body })
       });
       if (put.status === 409) continue; // another device synced in between: merge again
-      if (put.status === 401) throw new SyncError('Sync failed — wrong API key');
-      if (!put.ok) throw new SyncError('Sync failed — server error ' + put.status);
-      rev = (await put.json()).rev;
+      if (!put.ok) throw await syncHttpError(put);
+      const done = await put.json();
+      rev = done.rev;
+      if (typeof done.id === 'string') { sid = done.id; seq = done.seq; }
+      // The server put back records this upload left out without a deletion marker
+      // (older servers don't say): fetch them next time
+      if (done.restored) { rev = ''; syncAgain = true; }
     }
 
     if (localStorage.getItem(TOUR_DEMO_KEY)) return null;
@@ -5178,7 +5629,9 @@ async function syncRun(url, quiet) {
     let changedMeanwhile = false;
     if (JSON.stringify(getSyncableData()) !== localJson) {
       const now = syncToRecords(getSyncableData());
-      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base').records);
+      // Deletions made with a delete button meanwhile stay deleted (their notes are kept for the next sync)
+      const uiNow = syncUiNotes((LS.get(SYNC_BASE_KEY, null) || {}).ui);
+      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base', null, { ui: uiNow }).records);
       changedMeanwhile = true;
     }
     try {
@@ -5186,9 +5639,16 @@ async function syncRun(url, quiet) {
     } catch (e) {
       throw new SyncError('Sync failed — storage full on this device');
     }
-    LS.set(SYNC_BASE_KEY, { url, rev, fp, at: Date.now() });
+    // Delete-button notes made during this sync stay for the next one
+    const after = LS.get(SYNC_BASE_KEY, null);
+    const uiLeft = syncUiNotes(after && after.ui);
+    for (const c of SYNC_COLLECTIONS) for (const k of Object.keys(ui[c])) delete uiLeft[c][k];
+    const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
+    const drip = confirmed ? [] : (Array.isArray(saved && saved.drip) ? saved.drip : []).filter(d => d && d.at > since);
+    if (!confirmed && Object.keys(stats.outgoing).length) drip.push({ at: Date.now(), n: stats.outgoing });
+    LS.set(SYNC_BASE_KEY, { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, at: Date.now() });
     if (changedMeanwhile) syncAgain = true;
-    if (stats.pulled > 0) {
+    if (stats.pulled > 0 || stats.removedLocal > 0) {
       renderToday();
       renderRecipes();
       renderSettings();
@@ -5199,7 +5659,9 @@ async function syncRun(url, quiet) {
     const parts = [];
     if (stats.pulled) parts.push(`${stats.pulled} update${stats.pulled === 1 ? '' : 's'} received`);
     if (stats.pushed && !got.unchanged) parts.push(`${stats.pushed} sent`);
-    return { toast: parts.length ? 'Synced: ' + parts.join(', ') : 'Synced' };
+    // Say when another device's edit to the same record was replaced by this device's
+    if (stats.keptLocal) parts.push(`${stats.keptLocal} edited on two devices, this device's version kept`);
+    return { toast: parts.length ? 'Synced: ' + parts.join(', ') : 'Synced', notice };
   }
   throw new SyncError('Sync busy — other devices kept syncing; try again');
 }
@@ -5253,6 +5715,7 @@ function openModal(id) {
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   document.body.style.overflow = '';
+  if (id === 'sync-review-modal' && syncReviewResolve) syncReviewChoose('later');
   // If weight modal was dismissed without logging, resume scanning if it was active
   if (id === 'weight-modal' && pendingFood && pendingFood._keepScanning) {
     pendingFood = null;
@@ -5353,6 +5816,7 @@ function openWeightHistory() {
 
 function deleteWeightEntry(dateStr) {
   let log = getWeightLog();
+  syncNoteDeleted('weightLog', dateStr);
   log = log.filter(e => e.date !== dateStr);
   LS.set('mt_weight_log', log);
   // Refresh history modal list
@@ -5782,8 +6246,10 @@ function prefillManualForm(nutrition) {
 // ─── Recipe draft autosave ───
 function saveRecipeDraft() {
   if (editingRecipe) {
+    // A saved draft is written straight back to its own record; a finished recipe is never autosaved
+    if (editingRecipe.draft) saveRecipeAsDraft(true);
     updateRecipeSaveButtons();
-    return; // Only autosave for new recipes, but still update buttons for edits
+    return;
   }
   const draft = {
     name: document.getElementById('recipe-name-input').value,
@@ -5836,9 +6302,20 @@ function calcRecipePanWeight() {
   const empty = parseFloat(document.getElementById('recipe-pan-empty').value) || 0;
   const full = parseFloat(document.getElementById('recipe-pan-full').value) || 0;
   const net = full - empty;
-  if (net > 0) {
-    document.getElementById('recipe-total-weight').value = net;
-    saveRecipeDraft();
+  if (net > 0) document.getElementById('recipe-total-weight').value = net;
+  saveRecipeDraft(); // keep an empty-pan weight typed on its own too
+}
+
+// Fills the recipe sheet's pan weights (blank when missing) and opens the calculator when there are any,
+// since opening it by hand clears both fields
+function setRecipePanFields(panEmpty, panPlusFood) {
+  const e = panEmpty == null ? '' : String(panEmpty);
+  const f = panPlusFood == null ? '' : String(panPlusFood);
+  document.getElementById('recipe-pan-empty').value = e;
+  document.getElementById('recipe-pan-full').value = f;
+  if (e || f) {
+    document.getElementById('recipe-pan-calc').style.display = '';
+    document.getElementById('recipe-pan-calc-chevron').textContent = '▼';
   }
 }
 
@@ -5886,6 +6363,11 @@ function applyStyle(style) {
     b.className = s === style ? 'btn btn-primary' : 'btn btn-secondary';
     b.style.fontSize = '12px';
   });
+  // Fetch the style's font weights once the app is idle, so the service worker has them for offline use
+  const fontFamily = { gradient: ['Manrope', [400, 600, 700, 800]], zen: ['Inter', [200, 300, 400, 500]], bold: ['Archivo', [400, 700, 900]] }[style];
+  if (fontFamily && document.fonts && document.fonts.load) {
+    setTimeout(() => { try { fontFamily[1].forEach(w => document.fonts.load(w + ' 16px ' + fontFamily[0]).catch(() => {})); } catch (e) {} }, 2000);
+  }
   const themeColorMap = {
     'current': '#0f0f13',
     'bold': '#0d0d0d',
@@ -6356,7 +6838,7 @@ function getTrendsDays() {
   if (trendsRange === '2w') return 14;
   if (trendsRange === '3m') return 90;
   if (trendsRange === '6m') return 182;
-  if (trendsRange === '1y') return 364;
+  if (trendsRange === '1y') return 365;
   return 30; // 1m default
 }
 
@@ -6395,13 +6877,14 @@ function getTrendsData() {
   const dailyTargets = getDailyTargets();
   const settings = getSettings();
 
-  // Average kcal over the 7 days ending on each date, from at least 3 logged days
+  // Average kcal over the 7 days ending on each date, from at least 3 logged days.
+  // Today is left out until it is over, so a half-logged day doesn't pull the line down every morning.
   const avg7Of = date => {
     const d = new Date(date);
     const vals = [];
     for (let i = 0; i < 7; i++) {
       const k = d.toISOString().slice(0, 10);
-      if (macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
+      if (k !== today && macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
       d.setUTCDate(d.getUTCDate() - 1);
     }
     return vals.length >= 3 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
@@ -6422,17 +6905,18 @@ function getTrendsData() {
   });
 }
 
-// Longer ranges show one bar per week: the average of the days logged that week,
-// with weeks counted back from today so the last bar ends today
+// Longer ranges show one bar per week: the average of the days logged that week (today only once it is over),
+// with weeks counted back from today so the last bar ends today; a part-week left at the start joins the first week
 function trendsShortDate(dateKey) {
   return new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 function trendsByWeek(daily) {
-  const weeks = [];
-  for (let end = daily.length; end > 0; end -= 7) {
-    const days = daily.slice(Math.max(0, end - 7), end);
-    const logged = days.filter(d => d.kcal != null && d.kcal > 0);
+  const weeks = [], today = todayKey();
+  for (let end = daily.length, start; end > 0; end = start) {
+    start = end - 14 < 0 ? 0 : end - 7;
+    const days = daily.slice(start, end);
+    const logged = days.filter(d => d.kcal != null && d.kcal > 0 && d.date !== today);
     const weighed = days.filter(d => d.weight != null);
     const mean = (arr, f) => arr.length ? arr.reduce((s, d) => s + (d[f] || 0), 0) / arr.length : null;
     weeks.unshift({
@@ -6473,6 +6957,8 @@ function renderTrends() {
   if (legendAvg) legendAvg.style.display = weekly ? 'none' : 'flex';
   const legendWeekly = document.getElementById('trends-legend-weekly');
   if (legendWeekly) legendWeekly.style.display = weekly ? 'flex' : 'none';
+  const legendToday = document.getElementById('trends-legend-today');
+  if (legendToday) legendToday.textContent = weekly ? 'Paler bars: fewer days logged. Today counts from tomorrow.' : 'Today joins the 7-day average tomorrow.';
   const svg = document.getElementById('trends-svg');
   if (!svg) return;
 
@@ -6557,6 +7043,9 @@ function renderTrends() {
     const ch = cFrac * totalBarH;
     const fh = fFrac * totalBarH;
 
+    // A week's bar is fainter the fewer days were logged (one day 0.4, a full week 0.85)
+    const op = d.weekly ? +(0.4 + 0.45 * (Math.min(d.daysLogged, 7) - 1) / 6).toFixed(2) : 0.85;
+
     // Encode all macro data on each rect for tooltip
     const label = d.weekly ? `Week of ${trendsShortDate(d.date)} · ${d.daysLogged} day${d.daysLogged === 1 ? '' : 's'} logged` : d.date;
     const dataAttrs = `data-date="${label}" data-kcal="${Math.round(d.kcal)}" data-target="${d.target}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
@@ -6564,22 +7053,22 @@ function renderTrends() {
     // Protein (bottom segment)
     if (ph > 0) {
       const segY = baseY - ph;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Carbs (middle segment)
     if (ch > 0) {
       const segY = baseY - ph - ch;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Fat (top segment)
     if (fh > 0) {
       const segY = baseY - ph - ch - fh;
       const rx = 2;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // If none of the macros are available, fall back to a single bar
     if (ph === 0 && ch === 0 && fh === 0 && totalBarH > 0) {
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="0.6" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="${(op * 0.6 / 0.85).toFixed(2)}" style="cursor:pointer;"/>`;
     }
   });
 
@@ -7180,6 +7669,7 @@ function confirmAddExercise() {
 }
 
 function deleteExercise(id) {
+  syncNoteDeleted('exerciseLog', id);
   const log = getExerciseLog().filter(e => e.id !== id);
   LS.set('mt_exercise_log', log);
   renderToday();
@@ -7331,7 +7821,7 @@ function ifToggleFast() {
   } else {
     // Reset
     const idx = log.findIndex(e => e.date === today);
-    if (idx >= 0) log.splice(idx, 1);
+    if (idx >= 0) { syncNoteDeleted('ifLog', today); log.splice(idx, 1); }
     LS.set('mt_if_log', log);
     toast('Fast reset');
   }

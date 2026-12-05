@@ -44,7 +44,10 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         new_rev = res.get_json()["rev"]
         state = self.get_state()
-        self.assertEqual(state["data"], data)
+        stored = dict(state["data"])
+        stamp = stored.pop("_sync")
+        self.assertEqual(stored, {"logs": data["logs"]})
+        self.assertEqual(stamp["version"], 1)
         self.assertEqual(state["rev"], new_rev)
 
     def test_stale_put_is_rejected(self):
@@ -86,7 +89,26 @@ class SyncServerTest(unittest.TestCase):
 
     def test_bad_put_body_is_rejected(self):
         self.assertEqual(self.client.put("/sync/state", json={"baseRev": "x"}).status_code, 400)
-        self.assertEqual(self.client.put("/sync/state", data="nope").status_code, 400)
+        self.assertEqual(self.client.put("/sync/state", data="nope", content_type="application/json").status_code, 400)
+        # A body that does not say it is JSON is refused before it is read
+        self.assertEqual(self.client.put("/sync/state", data="nope").status_code, 415)
+
+    def test_put_that_is_not_json_is_refused_and_writes_nothing(self):
+        rev = self.get_state()["rev"]
+        body = json.dumps({"baseRev": rev, "data": {"logs": []}})
+        for content_type in ("text/plain", None):
+            kwargs = {"content_type": content_type} if content_type else {}
+            res = self.client.put("/sync/state", data=body, **kwargs)
+            self.assertEqual(res.status_code, 415, content_type)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+
+    def test_data_of_the_wrong_shape_is_rejected(self):
+        rev = self.get_state()["rev"]
+        res = self.put_state(rev, {"logs": "not a list"})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("logs", res.get_json()["error"])
+        self.assertEqual(self.put_state(rev, {"settings": []}).status_code, 400)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
 
     def test_corrupt_file_is_not_overwritten(self):
         with open(server.FOOD_LOG_PATH, "w") as f:
@@ -112,7 +134,20 @@ class SyncServerTest(unittest.TestCase):
         self.put_state(rev, {"logs": [{"date": "d", "entries": [{"id": "a"}]}], "_sync": {}})
         res = self.client.post("/sync/food-log", json={"logs": []})
         self.assertEqual(res.status_code, 409)
+        # Not JSON: app versions before two-way sync show any JSON reply as "Synced to server"
+        self.assertEqual(res.mimetype, "text/plain")
+        self.assertIsNone(res.get_json(silent=True))
         self.assertEqual(len(self.get_state()["data"]["logs"]), 1)
+
+    def test_legacy_push_never_overwrites_a_damaged_file(self):
+        for damaged in ("{not json", "", "[]", "null"):
+            with open(server.FOOD_LOG_PATH, "w") as f:
+                f.write(damaged)
+            res = self.client.post("/sync/food-log", json={"logs": []})
+            self.assertEqual(res.status_code, 500)
+            self.assertEqual(res.mimetype, "text/plain")
+            with open(server.FOOD_LOG_PATH) as f:
+                self.assertEqual(f.read(), damaged)
 
     def test_legacy_push_waits_for_a_two_way_sync_in_progress(self):
         with open(server.FOOD_LOG_PATH, "w") as f:
@@ -129,11 +164,201 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual(statuses, [409])
         self.assertEqual(len(self.get_state()["data"]["logs"]), 1)
 
+    # ─── Identity, counter, deletion markers and backups ───────────────────────
+
+    def entry_ids(self, data=None):
+        data = data if data is not None else self.get_state()["data"]
+        return sorted(e["id"] for d in data.get("logs", []) for e in d.get("entries", []))
+
+    def test_uploads_get_an_id_and_a_counter_that_only_goes_up(self):
+        rev = self.get_state()["rev"]
+        first = self.put_state(rev, {"logs": [], "_sync": {"version": 2}}).get_json()
+        self.assertTrue(first["id"])
+        self.assertEqual(first["seq"], 1)
+        # A client can't choose the id or the counter
+        second = self.put_state(first["rev"], {"logs": [], "_sync": {"version": 2, "id": "mine", "seq": 99}}).get_json()
+        self.assertEqual(second["id"], first["id"])
+        self.assertEqual(second["seq"], 2)
+        stamp = self.get_state()["data"]["_sync"]
+        self.assertEqual((stamp["id"], stamp["seq"]), (first["id"], 2))
+
+    def test_an_old_app_upload_keeps_the_id(self):
+        rev = self.get_state()["rev"]
+        first = self.put_state(rev, {"logs": [], "_sync": {"version": 2}}).get_json()
+        # Today's beta app sends {"version": 1, "updatedAt": ...} and nothing else
+        old = self.put_state(first["rev"], {"logs": [], "_sync": {"version": 1, "updatedAt": "x"}}).get_json()
+        self.assertEqual((old["id"], old["seq"]), (first["id"], 2))
+
+    def test_reset_gives_the_data_a_new_id(self):
+        rev = self.get_state()["rev"]
+        first = self.put_state(rev, {"logs": [], "_sync": {"version": 2}}).get_json()
+        again = self.put_state(first["rev"], {"logs": [], "_sync": {"version": 2, "reset": True}}).get_json()
+        self.assertNotEqual(again["id"], first["id"])
+        self.assertEqual(again["seq"], 2)
+        self.assertNotIn("reset", self.get_state()["data"]["_sync"])
+
+    def test_records_left_out_without_a_deletion_marker_are_kept(self):
+        rev = self.get_state()["rev"]
+        data = {"logs": [{"date": "d1", "entries": [{"id": "a"}, {"id": "b"}]}, {"date": "d2", "entries": [{"id": "c"}]}],
+                "recipes": [{"id": "r1"}, {"id": "r2"}], "weightLog": [{"date": "d1", "weight": 70}], "_sync": {}}
+        rev = self.put_state(rev, data).get_json()["rev"]
+        # An upload missing a, c, r2 and the weight, with a marker only for b... and a
+        res = self.put_state(rev, {"logs": [{"date": "d1", "entries": [{"id": "b"}]}], "recipes": [{"id": "r1"}],
+                                   "weightLog": [], "_deleted": {"entries": {"a": {"at": 1}}}, "_sync": {}})
+        self.assertEqual(res.get_json()["restored"], 3)
+        state = self.get_state()["data"]
+        self.assertEqual(self.entry_ids(state), ["b", "c"])
+        self.assertEqual(sorted(r["id"] for r in state["recipes"]), ["r1", "r2"])
+        self.assertEqual(state["weightLog"], [{"date": "d1", "weight": 70}])
+        # The markers stay in the file even when an older app's upload leaves them out
+        rev = self.get_state()["rev"]
+        self.put_state(rev, {"logs": [{"date": "d1", "entries": [{"id": "b"}]}], "_sync": {}})
+        self.assertEqual(self.get_state()["data"]["_deleted"], {"entries": {"a": {"at": 1}}})
+        self.assertEqual(self.entry_ids(), ["b", "c"])
+
+    def backups(self):
+        folder = server.backup_dir()
+        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+
+    def test_each_change_keeps_a_copy_of_the_previous_file(self):
+        rev = self.get_state()["rev"]
+        rev = self.put_state(rev, {"logs": [{"date": "d", "entries": [{"id": "a"}]}], "_sync": {}}).get_json()["rev"]
+        self.assertEqual(self.backups(), [])  # nothing to keep before the first write
+        self.put_state(rev, {"logs": [], "_deleted": {"entries": {"a": {"at": 1}}}, "_sync": {}})
+        names = self.backups()
+        self.assertEqual(len(names), 1)
+        with open(os.path.join(server.backup_dir(), names[0])) as f:
+            self.assertEqual(self.entry_ids(json.load(f)), ["a"])
+        # The one-way upload keeps a copy too
+        os.remove(server.FOOD_LOG_PATH)
+        self.client.post("/sync/food-log", json={"logs": []})
+        self.client.post("/sync/food-log", json={"logs": [{"date": "d", "entries": []}]})
+        self.assertEqual(len(self.backups()), 2)
+        self.assertFalse([n for n in os.listdir(server.backup_dir()) if n.endswith(".tmp")])
+
+    def test_backups_are_bounded(self):
+        folder = server.backup_dir()
+        os.makedirs(folder)
+        now = server.datetime.datetime(2026, 12, 2, 12, tzinfo=server.datetime.timezone.utc)
+        names = []
+        for day in range(1, 31):  # 30 days of history, 3 copies a day
+            for hour in (8, 12, 20):
+                stamp = (now - server.datetime.timedelta(days=day, hours=-hour + 12)).strftime("%Y%m%dT%H%M%S%fZ")
+                names.append(f"food_log_export-{stamp}.json")
+        for hour in range(12):  # and 12 copies today
+            names.append(f"food_log_export-20261202T{hour:02d}0000000000Z.json")
+        for n in names:
+            open(os.path.join(folder, n), "w").close()
+        server.prune_backups(now)
+        kept = sorted(os.listdir(folder))
+        self.assertEqual(kept[-10:], sorted(names)[-10:])  # the 10 newest
+        days = sorted({n[16:24] for n in kept})
+        self.assertEqual(days[0], "20261118")  # one a day back to 14 days ago, nothing older
+        self.assertEqual(len(kept), 10 + 14)  # today's 10 newest + one for each earlier day
+
     def test_api_key_is_required_when_set(self):
         server.SYNC_API_KEY = "secret"
         self.assertEqual(self.client.get("/sync/state").status_code, 401)
         ok = self.client.get("/sync/state", headers={"Authorization": "Bearer secret"})
         self.assertEqual(ok.status_code, 200)
+
+
+class TwoWayRouteAuthTest(unittest.TestCase):
+    """The two-way route (/sync/state) is behind the same checks as the others:
+    a key, the allowed sites, and, without a key, only this computer's own names."""
+    KEY = "two-way-test-key"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = (server.SYNC_API_KEY, server.GARMIN_DIR, server.FOOD_LOG_PATH, server.TARGETS_PATH)
+        server.GARMIN_DIR = os.path.join(self.tmp.name, "data")
+        server.FOOD_LOG_PATH = os.path.join(server.GARMIN_DIR, "food_log_export.json")
+        server.TARGETS_PATH = os.path.join(server.GARMIN_DIR, "macro_targets.json")
+        server.SYNC_API_KEY = self.KEY
+        self.client = server.app.test_client()
+
+    def tearDown(self):
+        (server.SYNC_API_KEY, server.GARMIN_DIR, server.FOOD_LOG_PATH, server.TARGETS_PATH) = self.saved
+        self.tmp.cleanup()
+
+    def auth(self, key):
+        return {"Authorization": "Bearer " + key} if key is not None else {}
+
+    def test_get_needs_the_right_key(self):
+        for key in (None, "", "wrong", self.KEY + "x", self.KEY.upper()):
+            self.assertEqual(self.client.get("/sync/state", headers=self.auth(key)).status_code, 401, key)
+        self.assertEqual(self.client.get("/sync/state", headers={"Authorization": self.KEY}).status_code, 401)
+        self.assertEqual(self.client.get("/sync/state", headers=self.auth(self.KEY)).status_code, 200)
+
+    def test_put_needs_the_right_key_and_writes_nothing_without_it(self):
+        rev = self.client.get("/sync/state", headers=self.auth(self.KEY)).get_json()["rev"]
+        body = {"baseRev": rev, "data": {"logs": [{"date": "d", "entries": [{"id": "a"}]}], "_sync": {}}}
+        for key in (None, "wrong"):
+            self.assertEqual(self.client.put("/sync/state", json=body, headers=self.auth(key)).status_code, 401, key)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+        res = self.client.put("/sync/state", json=body, headers=self.auth(self.KEY))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(os.path.exists(server.FOOD_LOG_PATH))
+
+    def test_put_without_json_type_gets_415_even_with_the_key(self):
+        rev = self.client.get("/sync/state", headers=self.auth(self.KEY)).get_json()["rev"]
+        body = json.dumps({"baseRev": rev, "data": {"logs": []}})
+        res = self.client.put("/sync/state", data=body, content_type="text/plain", headers=self.auth(self.KEY))
+        self.assertEqual(res.status_code, 415)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+
+    def test_cors_preflight_for_put_from_the_app_sites_only(self):
+        def preflight(origin):
+            return self.client.options("/sync/state", headers={
+                "Origin": origin, "Access-Control-Request-Method": "PUT",
+                "Access-Control-Request-Headers": "authorization,content-type"})
+        for origin in ("https://macroslog.co.uk", "https://beta.macroslog.co.uk", "http://localhost:8080"):
+            r = preflight(origin)
+            self.assertEqual(r.headers.get("Access-Control-Allow-Origin"), origin, origin)
+            self.assertIn("PUT", r.headers.get("Access-Control-Allow-Methods", ""), origin)
+            self.assertIn("authorization", r.headers.get("Access-Control-Allow-Headers", "").lower(), origin)
+        self.assertIsNone(preflight("https://evil.example").headers.get("Access-Control-Allow-Origin"))
+
+    def test_without_a_key_only_this_computers_names_are_answered(self):
+        server.SYNC_API_KEY = ""
+        self.assertEqual(self.client.get("/sync/state", headers={"Host": "localhost:5001"}).status_code, 200)
+        for host in ("evil.example:5001", "abc.trycloudflare.com"):
+            self.assertEqual(self.client.get("/sync/state", headers={"Host": host}).status_code, 403, host)
+            res = self.client.put("/sync/state", json={"baseRev": "", "data": {"logs": []}}, headers={"Host": host})
+            self.assertEqual(res.status_code, 403, host)
+        self.assertFalse(os.path.exists(server.FOOD_LOG_PATH))
+
+    def test_files_and_backups_are_private(self):
+        import stat
+        rev = self.client.get("/sync/state", headers=self.auth(self.KEY)).get_json()["rev"]
+        rev = self.client.put("/sync/state", json={"baseRev": rev, "data": {"logs": [], "_sync": {}}},
+                              headers=self.auth(self.KEY)).get_json()["rev"]
+        self.client.put("/sync/state", json={"baseRev": rev, "data": {"logs": [], "_sync": {}}}, headers=self.auth(self.KEY))
+        self.assertEqual(stat.S_IMODE(os.stat(server.FOOD_LOG_PATH).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(server.GARMIN_DIR).st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(os.stat(server.backup_dir()).st_mode), 0o700)
+        names = os.listdir(server.backup_dir())
+        self.assertEqual(len(names), 1)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(server.backup_dir(), names[0])).st_mode), 0o600)
+
+    def test_saving_works_where_permissions_cannot_be_changed(self):
+        # Some file systems refuse chmod; the data must still be saved and backed up
+        from unittest import mock
+
+        def refuse(*args, **kwargs):
+            raise PermissionError("chmod not supported")
+        with mock.patch.object(server.os, "chmod", refuse):
+            rev = self.client.get("/sync/state", headers=self.auth(self.KEY)).get_json()["rev"]
+            for n in (1, 2):
+                res = self.client.put("/sync/state", json={"baseRev": rev, "data": {"logs": [], "n": n, "_sync": {}}},
+                                      headers=self.auth(self.KEY))
+                self.assertEqual(res.status_code, 200)
+                rev = res.get_json()["rev"]
+            res = self.client.post("/sync/targets", json={"kcal": 1}, headers=self.auth(self.KEY))
+            self.assertEqual(res.status_code, 200)
+        self.assertEqual(server.read_store()["n"], 2)
+        self.assertEqual(len(os.listdir(server.backup_dir())), 1)
+        self.assertEqual(sorted(os.listdir(server.GARMIN_DIR)), ["backups", "food_log_export.json", "macro_targets.json"])
 
 
 if __name__ == "__main__":

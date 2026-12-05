@@ -399,6 +399,8 @@
         grid-template-columns: 1fr;
         gap: var(--sc-8);
       }
+      /* In one column the cards scroll under this text: kept sticky it would cover them */
+      #whats-new .whats-new__meta { position: static; }
     }
 
     .whats-new__meta {
@@ -1165,6 +1167,8 @@
       stroke-width: 18;
     }
   </style>
+  <!-- With JavaScript off, show what the scroll animations would otherwise keep hidden -->
+  <noscript><style>.wipe-card, .feature-card, .ai-card, .step { opacity: 1 !important; transform: none !important; clip-path: none !important; }</style></noscript>
 </head>
 <body>
 
@@ -1230,14 +1234,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-10-08.1 &middot; 8 Oct 2026</div>
+            <div class="version-badge">Beta &middot; 2 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one drops the wearable sync promise from the Exercise card, reads barcodes from photos and screenshots for computers without a camera, gives laptops and desktops a layout of their own across Today, Log Food, Settings and Fasting, lets you add recipe ingredients with the Enter key, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
+              Every release is driven by real use. The beta now has two-way sync that is safe when the server's data is lost or restored, barcodes read from photos and screenshots, a layout for laptops and desktops and a choice of visual styles. It also fixes recipes, Trends, custom foods, chart dates and the first-run tour, helps new users set their own targets, and no longer promises wearable sync. Each card below says what changed.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1250,69 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fixed: Visual styles on the beta">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M12 3v18M12 3a9 9 0 0 1 0 18"/>
+                </svg>
+              </div>
+
+              <h3>Beta styles: easier to read, no Google Fonts</h3>
+
+              <p class="t-body">
+                On the beta, the Gradient style keeps its bottom nav on screen in a phone browser, Retro with the Light theme is readable again, and buttons and captions are easier to read in every style.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Bold, Zen and Gradient now carry their fonts with the app instead of fetching them from Google, so the first screen no longer waits for a font server and a style you have used online keeps its font offline. Bold also fits 320px phones.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fixed: Recipes, barcodes and Trends on the beta">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 5h16v14H4z"/>
+                  <path d="M8 9v6M11 9v6M14 9v6M17 9v6"/>
+                </svg>
+              </div>
+
+              <h3>Beta: safer recipe drafts, smarter barcode photos</h3>
+
+              <p class="t-body">
+                On the beta, a recipe draft you reopen now saves itself as you go and keeps its pan weights, Save Recipe is always there and says what is missing, and a finished recipe can no longer become a draft or be deleted by the draft bin.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  A photo with a QR code beside the barcode now uses the barcode, and a photo with no readable barcode no longer holds up the page. Barcode numbers can be typed with spaces, pasting copied text works again, and Trends no longer shows a dip every morning while today is still being logged.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fixed: Two-way sync never deletes by accident">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/>
+                  <path d="M18 2v4h-4M6 22v-4h4"/>
+                </svg>
+              </div>
+
+              <h3>Two-way sync keeps your log safe</h3>
+
+              <p class="t-body">
+                On the beta, two-way sync now only removes something from your other devices when you delete it. If your sync server's data is lost or restored from an older backup, or you import a backup, your devices merge their records back in and delete nothing.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Anything that goes missing on one device without being deleted comes back from your sync server. If a sync would remove records that no delete button removed, it pauses and lists them, and you can keep this device's data and upload it, delete them, or decide later. When sync fails, the Sync button on Today says so. The sync server also keeps recent copies of your data so a mistake can be undone. It now needs an API key: if you run your own, start it with a key and enter the same key under Settings → Sync Server on each device.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Removed: Wearable sync note">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1388,7 +1455,7 @@
             Everything you need to stay on track.
           </h2>
           <p class="t-body">
-            Built for daily use. No subscription, no account required. Your data stays on your device.
+            Built for daily use. No subscription, no account required. Your food log stays on your device, or on your own devices and sync server if you set one up. Food searches are sent to Open Food Facts and USDA FoodData Central, and barcode lookups to Open Food Facts.
           </p>
         </div>
 
@@ -1496,7 +1563,7 @@
               </svg>
             </span>
             <h3>Private by default</h3>
-            <p>All data stays on your device. No account required, no tracking.</p>
+            <p>Your food log stays on your device, or on your own devices and sync server if you set one up. No account required, no tracking. Food searches are sent to Open Food Facts and USDA, and barcode lookups to Open Food Facts.</p>
           </article>
 
           <a class="feature-card feature-card--dev" href="developer.html">
@@ -1750,6 +1817,15 @@
   </footer>
 
   <script>
+    // Browsers without IntersectionObserver: everything counts as on screen at once, so nothing
+    // below stays hidden
+    if (!('IntersectionObserver' in window)) {
+      window.IntersectionObserver = function (callback) {
+        this.observe = function (el) { callback([{ isIntersecting: true, target: el }]); };
+        this.unobserve = function () {};
+      };
+    }
+
     // ── Intersection Observer: wipe-reveal for What's New cards ──
     (function () {
       var cards = document.querySelectorAll('.wipe-card');
@@ -1757,6 +1833,8 @@
 
       // Watch the cards' column rather than the cards: Chromium treats an element
       // clipped to nothing (the cards' starting clip-path) as never intersecting.
+      // The column grows with every release, so the reveal starts when its top edge is a little
+      // way up the screen, never when a share of it is on screen (a tall column never would be).
       var column = cards[0].parentElement;
       var obs = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
@@ -1767,7 +1845,7 @@
             obs.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.15 });
+      }, { threshold: 0, rootMargin: '0px 0px -15% 0px' });
 
       obs.observe(column);
     })();
