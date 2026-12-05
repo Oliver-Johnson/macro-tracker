@@ -1480,7 +1480,7 @@
       </div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
         <button class="btn btn-secondary" style="width:100%;font-size:0.8125rem;" onclick="restoreTourBackup()">🔄 Restore pre-tour backup</button>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind. If it finds a backup made by an older version instead, it puts that back, which replaces your food log, weigh-ins and water with that earlier copy.</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind. If it finds a backup made by an older version instead, it asks before that copy replaces your food log, weigh-ins and water, and a second tap brings back what you had.</div>
         <div id="restore-result" style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;display:none;"></div>
       </div>
     </div>
@@ -8474,6 +8474,27 @@ function restoreTourBackup() {
     if (ok) setTimeout(() => location.reload(), 1200);
     return;
   }
+  const found = keys.filter(k => localStorage.getItem('mt_tour_backup_' + k));
+  if (!found.length && localStorage.getItem(RESTORE_UNDO_KEY)) { putBackBeforeRestore(resultEl); return; }
+  // An older version's backup replaces whole lists. If anything here now is not in it, ask first,
+  // and keep what is replaced so that the next tap can put it back.
+  let kept = false;
+  if (found.some(k => hasRecordsNotIn(k, localStorage.getItem(k), localStorage.getItem('mt_tour_backup_' + k)))) {
+    const newest = newestDateIn(found.map(k => localStorage.getItem('mt_tour_backup_' + k)));
+    if (!confirm('Put back the backup an older version made before its tour?\n\n' +
+      'It replaces your ' + found.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that earlier copy' +
+      (newest ? ', whose newest record is for ' + formatDate(newest) : '') + '. ' +
+      'Anything logged since then will be replaced.\n\n' +
+      'What you have now is kept: tap Restore pre-tour backup again to bring it back.')) return;
+    const copy = { savedAt: new Date().toISOString(), data: {} };
+    found.forEach(k => { copy.data[k] = localStorage.getItem(k); });
+    if (!LS.setText(RESTORE_UNDO_KEY, JSON.stringify(copy))) {
+      resultEl.style.color = 'var(--danger)';
+      resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+      return;
+    }
+    kept = true;
+  }
   let restored = 0;
   keys.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
@@ -8486,12 +8507,73 @@ function restoreTourBackup() {
   localStorage.removeItem(TOUR_DEMO_KEY);
   if (restored > 0) {
     resultEl.style.color = 'var(--accent)';
-    resultEl.textContent = '✓ Restored ' + restored + ' data set(s) — reloading…';
+    resultEl.textContent = '✓ Restored ' + restored + ' data set(s)' +
+      (kept ? '. To undo, tap Restore pre-tour backup again.' : '') + ' Reloading…';
     setTimeout(() => location.reload(), 1200);
   } else {
     resultEl.style.color = 'var(--muted)';
     resultEl.textContent = 'No backup found. Data may have already been restored or was not backed up.';
   }
+}
+
+// What an older backup replaced, kept until it is put back (or Clear All Data).
+const RESTORE_UNDO_KEY = 'mt_restore_undo';
+const RESTORE_NAMES = { mt_logs: 'food log', mt_weight_log: 'weigh-ins', mt_water_log: 'water' };
+// True if the stored text holds a food entry, day note, weigh-in or water amount the copy lacks.
+function hasRecordsNotIn(key, nowText, copyText) {
+  if (nowText === null || nowText === copyText) return false;
+  const records = text => {
+    let v;
+    try { v = JSON.parse(text); } catch (e) { return null; }
+    if (key === 'mt_water_log') return isPlainObj(v) ? Object.keys(v).map(d => d + ':' + JSON.stringify(v[d])) : null;
+    if (!Array.isArray(v)) return null;
+    if (key !== 'mt_logs') return v.map(e => JSON.stringify(e));
+    const out = [];
+    v.forEach(d => {
+      if (!isPlainObj(d)) return;
+      if (d.notes) out.push(d.date + ' notes ' + JSON.stringify(d.notes));
+      (Array.isArray(d.entries) ? d.entries : []).forEach(e => out.push(d.date + ' ' + JSON.stringify(e)));
+    });
+    return out;
+  };
+  const now = records(nowText), copy = records(copyText);
+  if (now === null) return true; // unreadable now: never replace it without asking
+  const left = (copy || []).slice();
+  return now.some(r => { const i = left.indexOf(r); if (i < 0) return true; left.splice(i, 1); return false; });
+}
+// The latest day (YYYY-MM-DD) a stored food log, weigh-in list or water log mentions, or null.
+function newestDateIn(texts) {
+  let newest = null;
+  texts.forEach(t => {
+    let v;
+    try { v = JSON.parse(t); } catch (e) { return; }
+    const dates = Array.isArray(v) ? v.map(x => x && x.date) : isPlainObj(v) ? Object.keys(v) : [];
+    dates.forEach(d => { if (isDayKey(d) && (!newest || d > newest)) newest = d; });
+  });
+  return newest;
+}
+// The second tap after a restore: put back what the restore replaced, after asking.
+function putBackBeforeRestore(resultEl) {
+  let copy = null;
+  try { copy = JSON.parse(localStorage.getItem(RESTORE_UNDO_KEY)); } catch (e) {}
+  const keys = isPlainObj(copy) && isPlainObj(copy.data) ? Object.keys(copy.data).filter(k => RESTORE_NAMES[k]) : [];
+  if (!keys.length) { localStorage.removeItem(RESTORE_UNDO_KEY); return; }
+  const when = new Date(copy.savedAt);
+  if (!confirm('Bring back what you had before the last restore' +
+    (isNaN(when) ? '' : ' (' + when.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')') + '?\n\n' +
+    'It replaces your ' + keys.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that copy. ' +
+    'Anything logged since the restore will be replaced.')) return;
+  const writes = keys.filter(k => typeof copy.data[k] === 'string').map(k => ({ store: k, text: copy.data[k] }));
+  if (!writeBackupParts(writes)) {
+    resultEl.style.color = 'var(--danger)';
+    resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+    return;
+  }
+  keys.filter(k => copy.data[k] === null).forEach(k => localStorage.removeItem(k));
+  localStorage.removeItem(RESTORE_UNDO_KEY);
+  resultEl.style.color = 'var(--accent)';
+  resultEl.textContent = '✓ Put back what you had before the restore — reloading…';
+  setTimeout(() => location.reload(), 1200);
 }
 
 function hasExistingUserData() {

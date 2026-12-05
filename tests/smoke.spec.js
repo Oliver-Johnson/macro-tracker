@@ -4754,4 +4754,60 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     const soup = (await stored(page, 'mt_recipes'))[1];
     expect([soup.servings, soup.note, soup.totalWeight]).toEqual([undefined, 'kept', 1000]);
   });
+
+  test('Restore pre-tour backup asks before an older backup replaces newer entries, and a second tap brings them back', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const dialogs = [];
+    let answer = true;
+    page.on('dialog', d => { dialogs.push(d.message()); answer ? d.accept() : d.dismiss(); });
+    const restore = () => Promise.all([page.waitForEvent('load'), page.evaluate(() => restoreTourBackup())]);
+    // Tour examples left behind: taken away with no question, as before
+    await page.evaluate(() => tourStart());
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    await restore();
+    expect(dialogs).toEqual([]);
+    expect(Object.keys(await allStorage(page)).filter(k => /^mt_(logs|weight_log|water_log|tour_demo_active|restore_undo)$/.test(k))).toEqual([]);
+    // An older version's backup, with newer food and a newer weigh-in logged since
+    const food = (id, date) => ({ date, entries: [{ id, name: 'Food ' + id, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 }] });
+    const older = { logs: [food('a', '2026-11-29')], weights: [{ date: '2026-11-29', weight: 80 }] };
+    const now = { logs: [food('a', '2026-11-29'), food('b', '2026-12-01')], weights: [{ date: '2026-11-29', weight: 80 }, { date: '2026-12-01', weight: 79.5 }], water: { '2026-12-01': 750 } };
+    await page.evaluate(({ older, now }) => {
+      localStorage.setItem('mt_logs', JSON.stringify(now.logs));
+      localStorage.setItem('mt_weight_log', JSON.stringify(now.weights));
+      localStorage.setItem('mt_water_log', JSON.stringify(now.water));
+      localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(older.logs));
+      localStorage.setItem('mt_tour_backup_mt_weight_log', JSON.stringify(older.weights));
+    }, { older, now });
+    const before = await allStorage(page);
+    // Cancel changes nothing at all
+    answer = false;
+    await page.evaluate(() => restoreTourBackup());
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0]).toContain('replaces your food log, weigh-ins on this device with that earlier copy, whose newest record is for');
+    expect(dialogs[0]).toContain('Nov 29');
+    expect(dialogs[0]).toContain('Anything logged since then will be replaced');
+    expect(await allStorage(page)).toEqual(before);
+    // OK puts the backup back and keeps what it replaced
+    answer = true;
+    await restore();
+    let s = await allStorage(page);
+    expect([JSON.parse(s.mt_logs), JSON.parse(s.mt_weight_log), s.mt_water_log]).toEqual([older.logs, older.weights, before.mt_water_log]);
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+    expect(JSON.parse(s.mt_restore_undo).data).toEqual({ mt_logs: before.mt_logs, mt_weight_log: before.mt_weight_log });
+    // The same button again asks, then brings back exactly what was there
+    await restore();
+    expect(dialogs).toHaveLength(3);
+    expect(dialogs[2]).toContain('Bring back what you had before the last restore');
+    s = await allStorage(page);
+    const expected = { ...before };
+    delete expected.mt_tour_backup_mt_logs; delete expected.mt_tour_backup_mt_weight_log;
+    expect(s).toEqual(expected);
+    // A backup holding everything there is now needs no question, and keeps no copy
+    await page.evaluate(c => localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(JSON.parse(localStorage.getItem('mt_logs')).concat([c]))), food('c', '2026-11-01'));
+    await restore();
+    expect(dialogs).toHaveLength(3);
+    s = await allStorage(page);
+    expect([JSON.parse(s.mt_logs).length, s.mt_restore_undo]).toEqual([3, undefined]);
+  });
 });
