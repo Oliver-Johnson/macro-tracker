@@ -25,7 +25,30 @@ jobs:
       - name: Install Playwright
         run: npm install --no-save playwright@1.56.1
 
+      # Why two install steps: on some runs the system package download behind
+      # "--with-deps" stalls and prints nothing, which used to hold the whole
+      # job until its 20 minute limit and show as "cancelled". Now apt gives up
+      # on a stalled download after 30 seconds and retries, the first install
+      # attempt is capped at 6 minutes, and if it still fails a second attempt
+      # (capped at 8 minutes) gets a fresh start. A second failure fails the job
+      # with a clear step name.
+      - name: Make apt give up on stalled downloads
+        run: |
+          printf '%s\n' \
+            'Acquire::http::Timeout "30";' \
+            'Acquire::https::Timeout "30";' \
+            'Acquire::Retries "3";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+
       - name: Install browsers
+        id: install_browsers
+        timeout-minutes: 6
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Install browsers (second try)
+        if: steps.install_browsers.outcome != 'success'
+        timeout-minutes: 8
         run: npx playwright install --with-deps chromium webkit
 
       - name: Run smoke tests (Chromium + WebKit)
