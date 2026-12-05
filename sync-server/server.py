@@ -1,25 +1,54 @@
 """Macro Sync Server — bridges macro-tracker PWA with local fitness agents."""
 
+import argparse
 import datetime
 import functools
 import hashlib
+import hmac
 import json
 import os
+import re
 import secrets
 import shutil
+import sys
 import tempfile
 import threading
 from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
 
 app = Flask(__name__)
-CORS(app)
+
+# Sites allowed to call this server from a browser. Override with a comma-separated
+# list in SYNC_ALLOWED_ORIGINS, e.g. "https://macroslog.co.uk,http://localhost:*".
+# A trailing ":*" on an entry means "any port".
+DEFAULT_ALLOWED_ORIGINS = (
+    "https://macroslog.co.uk,https://beta.macroslog.co.uk,"
+    "http://localhost:*,http://127.0.0.1:*"
+)
+
+
+def origin_patterns(spec):
+    """Turn a comma-separated origin list into regexes that flask-cors matches exactly."""
+    patterns = []
+    for origin in spec.split(","):
+        origin = origin.strip().rstrip("/")
+        if not origin:
+            continue
+        if origin.endswith(":*"):
+            patterns.append(re.escape(origin[:-2]) + r"(?::\d{1,5})?")
+        else:
+            patterns.append(re.escape(origin))
+    return ["^" + p + "$" for p in patterns]
+
+
+CORS(app, origins=origin_patterns(os.environ.get("SYNC_ALLOWED_ORIGINS") or DEFAULT_ALLOWED_ORIGINS))
 
 # Reject request bodies larger than 5MB (Flask returns 413 automatically).
 MAX_BODY_BYTES = 5 * 1024 * 1024
 app.config["MAX_CONTENT_LENGTH"] = MAX_BODY_BYTES
 
-SYNC_API_KEY = os.environ.get("SYNC_API_KEY", "")
+# Stripped because the app trims the key it sends; a key of only spaces counts as no key.
+SYNC_API_KEY = os.environ.get("SYNC_API_KEY", "").strip()
 
 GARMIN_DIR = os.path.expanduser("~/.claude/garmin-tools")
 FOOD_LOG_PATH = os.path.join(GARMIN_DIR, "food_log_export.json")
@@ -52,15 +81,63 @@ DEFAULT_TARGETS = {
 }
 
 
+def write_private_json(path, data):
+    """Write JSON to path atomically, readable only by the current user (mode 0600)."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".tmp-", suffix=".json")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
+
+
+@app.before_request
+def only_this_computer_without_key():
+    """Without a key (--no-auth), answer only requests addressed to this computer.
+
+    Binding to 127.0.0.1 alone does not stop a web page whose domain is made to
+    resolve to 127.0.0.1 (DNS rebinding) or a tunnel running on this machine; both
+    arrive with a different Host header, so they are refused here.
+    """
+    if SYNC_API_KEY:
+        return None
+    host = request.host.lower()
+    name = host.split("]")[0] + "]" if host.startswith("[") else host.split(":")[0]
+    if name not in LOOPBACK_NAMES:
+        return jsonify({"error": "Forbidden"}), 403
+    return None
+
+
 def require_auth(f):
     @functools.wraps(f)
     def decorated(*args, **kwargs):
         if SYNC_API_KEY:
             auth = request.headers.get("Authorization", "")
-            if auth != f"Bearer {SYNC_API_KEY}":
+            if not hmac.compare_digest(auth.encode(), f"Bearer {SYNC_API_KEY}".encode()):
                 return jsonify({"error": "Unauthorized"}), 401
         return f(*args, **kwargs)
     return decorated
+
+
+def not_json_error():
+    """Writes must say they are JSON. A plain-text body is what a form or a
+    sendBeacon from another site can send without asking the browser first."""
+    if not request.is_json:
+        return jsonify({"error": "Content-Type must be application/json"}), 415
+    return None
 
 
 def parse_json_body(expected_keys):
@@ -68,10 +145,10 @@ def parse_json_body(expected_keys):
 
     Returns (data, None) on success, or (None, (response, status)) on failure.
     """
-    try:
-        data = request.get_json(force=True, silent=True)
-    except Exception:
-        data = None
+    err = not_json_error()
+    if err:
+        return None, err
+    data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return None, (jsonify({"error": "Invalid JSON body"}), 400)
     if not any(k in data for k in expected_keys):
@@ -115,11 +192,12 @@ def prune_backups(now=None):
 
 def backup_current():
     """Copy the current data file into backups/ before it is replaced. The copy is
-    written to a temporary file and renamed, so a backup is never half written."""
+    written to a temporary file and renamed, so a backup is never half written.
+    Like the data file, copies are readable only by the current user."""
     if not os.path.exists(FOOD_LOG_PATH):
         return
     folder = backup_dir()
-    os.makedirs(folder, exist_ok=True)
+    os.makedirs(folder, mode=0o700, exist_ok=True)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     fd, tmp_path = tempfile.mkstemp(dir=folder, prefix=".backup.", suffix=".tmp")
     try:
@@ -127,6 +205,7 @@ def backup_current():
             shutil.copyfileobj(src, out)
             out.flush()
             os.fsync(out.fileno())
+        os.chmod(tmp_path, 0o600)
         os.replace(tmp_path, os.path.join(folder, f"{BACKUP_PREFIX}{stamp}.json"))
     except Exception:
         if os.path.exists(tmp_path):
@@ -136,21 +215,11 @@ def backup_current():
 
 
 def write_store(data):
-    """Write the food log atomically, so a crash never leaves half a file, after
-    keeping a copy of the previous version in backups/."""
-    os.makedirs(GARMIN_DIR, exist_ok=True)
+    """Write the food log atomically (mode 0600), so a crash never leaves half a
+    file, after keeping a copy of the previous version in backups/."""
+    os.makedirs(GARMIN_DIR, mode=0o700, exist_ok=True)
     backup_current()
-    fd, tmp_path = tempfile.mkstemp(dir=GARMIN_DIR, prefix=".food_log_export.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, FOOD_LOG_PATH)
-    except Exception:
-        if os.path.exists(tmp_path):
-            os.remove(tmp_path)
-        raise
+    write_private_json(FOOD_LOG_PATH, data)
 
 
 def stamp_sync(current, new):
@@ -244,6 +313,10 @@ def sync_state():
     with its own data record by record, then PUTs the result with the revision it
     started from. If another device synced in between, the PUT gets 409 and the
     app merges again, so neither device's changes are lost."""
+    if request.method == "PUT":
+        err = not_json_error()
+        if err:
+            return err
     with STATE_LOCK:
         try:
             current = read_store()
@@ -255,7 +328,7 @@ def sync_state():
                 return jsonify({"rev": rev, "unchanged": True})
             return jsonify({"rev": rev, "data": current})
 
-        body = request.get_json(force=True, silent=True)
+        body = request.get_json(silent=True)
         if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
             return jsonify({"error": "Expected a JSON body with baseRev and data"}), 400
         for k in LIST_KEYS:
@@ -284,7 +357,7 @@ def food_log():
         data, err = parse_json_body(("logs", "recipes", "customFoods", "settings"))
         if err:
             return err
-        os.makedirs(GARMIN_DIR, exist_ok=True)
+        os.makedirs(GARMIN_DIR, mode=0o700, exist_ok=True)
         # Held from the read to the write, so a two-way sync can't land in between
         # and then be overwritten by this push
         with STATE_LOCK:
@@ -338,9 +411,7 @@ def targets():
         data, err = parse_json_body(("date", "kcal", "protein", "carbs", "fat", "day_type"))
         if err:
             return err
-        os.makedirs(GARMIN_DIR, exist_ok=True)
-        with open(TARGETS_PATH, "w") as f:
-            json.dump(data, f, indent=2)
+        write_private_json(TARGETS_PATH, data)
         return jsonify({"status": "saved"})
     else:
         if os.path.exists(TARGETS_PATH):
@@ -349,9 +420,58 @@ def targets():
         return jsonify(DEFAULT_TARGETS)
 
 
-if __name__ == "__main__":
+NO_KEY_MESSAGE = """\
+The sync server will not start without an API key, because without one anyone
+who can reach it could read and overwrite your food log.
+
+To fix this, do one of the following:
+
+  1. Make a key and start the server with it (recommended):
+       python server.py --new-key          (prints a new key; copy it)
+       SYNC_API_KEY=<the key> python server.py
+     Then enter the same key in Macrolog under Settings -> Sync Server,
+     on every device that syncs with this server.
+
+  2. Only if you use the server on this computer alone:
+       python server.py --no-auth
+     This listens on 127.0.0.1 only, so no other device can reach it.
+"""
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Macrolog sync server")
+    parser.add_argument("--new-key", action="store_true",
+                        help="print a new random API key and exit")
+    parser.add_argument("--no-auth", action="store_true",
+                        help="run without an API key (listens on 127.0.0.1 only)")
+    parser.add_argument("--host", default=os.environ.get("SYNC_HOST"),
+                        help="address to listen on (env SYNC_HOST; default 0.0.0.0 with a key)")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("SYNC_PORT") or 5001),
+                        help="port to listen on (env SYNC_PORT; default 5001)")
+    args = parser.parse_args(argv)
+
+    if args.new_key:
+        print(secrets.token_urlsafe(32))
+        return 0
+
+    if not SYNC_API_KEY and not args.no_auth:
+        print(NO_KEY_MESSAGE, file=sys.stderr)
+        return 2
+
     if SYNC_API_KEY:
-        print(f"Auth enabled. Key: {SYNC_API_KEY[:8]}...")
+        host = args.host or "0.0.0.0"
+        print("Auth enabled.")
     else:
-        print("WARNING: SYNC_API_KEY not set — running without authentication")
-    app.run(host="0.0.0.0", port=5001)
+        host = args.host or "127.0.0.1"
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            print("--no-auth only works on 127.0.0.1. Set SYNC_API_KEY to listen on other addresses.",
+                  file=sys.stderr)
+            return 2
+        print("WARNING: running with --no-auth. Only this computer can reach the server.")
+    print(f"Listening on http://{host}:{args.port}")
+    app.run(host=host, port=args.port)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
