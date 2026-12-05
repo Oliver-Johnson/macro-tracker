@@ -1,12 +1,15 @@
 """Macro Sync Server — bridges macro-tracker PWA with local fitness agents."""
 
+import datetime
 import functools
 import hashlib
 import json
 import os
+import secrets
+import shutil
 import tempfile
 import threading
-from flask import Flask, request, jsonify
+from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
 
 app = Flask(__name__)
@@ -26,9 +29,18 @@ TARGETS_PATH = os.path.join(GARMIN_DIR, "macro_targets.json")
 STATE_LOCK = threading.Lock()
 
 # Top-level keys the app syncs. Anything else in the file (for example added by
-# agents) is kept when the app uploads.
+# agents, or the deletion markers in "_deleted") is kept when an upload leaves it out.
 APP_KEYS = {"logs", "recipes", "customFoods", "settings", "dailyTargets", "weightLog",
             "waterLog", "exerciseLog", "ifSettings", "ifLog", "_sync"}
+
+LIST_KEYS = ("logs", "recipes", "customFoods", "weightLog", "exerciseLog", "ifLog")
+OBJECT_KEYS = ("settings", "dailyTargets", "waterLog", "ifSettings", "_sync", "_deleted")
+
+# Copies of the data file kept before each change: the most recent ones, plus the
+# newest copy of each day for the last two weeks
+BACKUP_KEEP_RECENT = 10
+BACKUP_KEEP_DAYS = 14
+BACKUP_PREFIX = "food_log_export-"
 
 DEFAULT_TARGETS = {
     "date": "",
@@ -78,18 +90,138 @@ def read_store():
     return data
 
 
+def backup_dir():
+    return os.path.join(GARMIN_DIR, "backups")
+
+
+def prune_backups(now=None):
+    """Keep the newest BACKUP_KEEP_RECENT copies and the newest copy of each of the
+    last BACKUP_KEEP_DAYS days; remove the rest."""
+    folder = backup_dir()
+    names = sorted(n for n in os.listdir(folder) if n.startswith(BACKUP_PREFIX) and n.endswith(".json"))
+    keep = set(names[-BACKUP_KEEP_RECENT:])
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    first_day = (now - datetime.timedelta(days=BACKUP_KEEP_DAYS)).strftime("%Y%m%d")
+    days = set()
+    for name in reversed(names):  # newest first, so each day keeps its latest copy
+        day = name[len(BACKUP_PREFIX):len(BACKUP_PREFIX) + 8]
+        if day >= first_day and day not in days:
+            days.add(day)
+            keep.add(name)
+    for name in names:
+        if name not in keep:
+            os.remove(os.path.join(folder, name))
+
+
+def backup_current():
+    """Copy the current data file into backups/ before it is replaced. The copy is
+    written to a temporary file and renamed, so a backup is never half written."""
+    if not os.path.exists(FOOD_LOG_PATH):
+        return
+    folder = backup_dir()
+    os.makedirs(folder, exist_ok=True)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    fd, tmp_path = tempfile.mkstemp(dir=folder, prefix=".backup.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as out, open(FOOD_LOG_PATH, "rb") as src:
+            shutil.copyfileobj(src, out)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(tmp_path, os.path.join(folder, f"{BACKUP_PREFIX}{stamp}.json"))
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+    prune_backups()
+
+
 def write_store(data):
-    """Write the food log atomically, so a crash never leaves half a file."""
+    """Write the food log atomically, so a crash never leaves half a file, after
+    keeping a copy of the previous version in backups/."""
     os.makedirs(GARMIN_DIR, exist_ok=True)
+    backup_current()
     fd, tmp_path = tempfile.mkstemp(dir=GARMIN_DIR, prefix=".food_log_export.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
             json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp_path, FOOD_LOG_PATH)
     except Exception:
         if os.path.exists(tmp_path):
             os.remove(tmp_path)
         raise
+
+
+def stamp_sync(current, new):
+    """Give the data an identity and a counter the app can check. The id is created
+    with the first two-way upload and kept after that (a new one is made when the app
+    asks for it, after it found the file had gone back in time); the counter goes up
+    by one with every upload. A restored or stale copy of the file therefore carries
+    a lower counter, and a lost file loses its id, so devices merge instead of
+    deleting what the file is missing."""
+    cur = current.get("_sync") if isinstance(current.get("_sync"), dict) else {}
+    sent = dict(new["_sync"]) if isinstance(new.get("_sync"), dict) else {}
+    reset = sent.pop("reset", False) is True
+    cur_id = cur.get("id")
+    cur_seq = cur.get("seq")
+    if not isinstance(cur_seq, int) or isinstance(cur_seq, bool) or cur_seq < 0:
+        cur_seq = 0
+    sent["id"] = cur_id if isinstance(cur_id, str) and cur_id and not reset else secrets.token_hex(8)
+    sent["seq"] = cur_seq + 1
+    new["_sync"] = sent
+
+
+def keep_unmarked_records(current, new):
+    """A record is only removed with a deletion marker in "_deleted" (written by the
+    app on the device where it was deleted). Food entries, recipes and weights that
+    the upload leaves out without a marker (for example from an older copy of the
+    app) are put back. Returns how many were put back."""
+    marks = new.get("_deleted") if isinstance(new.get("_deleted"), dict) else {}
+
+    def marked(coll, key):
+        m = marks.get(coll)
+        return isinstance(m, dict) and str(key) in m
+
+    def as_list(v):
+        return v if isinstance(v, list) else None
+
+    restored = 0
+    cur_logs, new_logs = as_list(current.get("logs")), as_list(new.get("logs"))
+    if cur_logs is not None and new_logs is not None:
+        have = {str(e.get("id")) for d in new_logs if isinstance(d, dict)
+                for e in (d.get("entries") or []) if isinstance(e, dict) and e.get("id") is not None}
+        for day in cur_logs:
+            if not isinstance(day, dict) or not isinstance(day.get("entries"), list):
+                continue
+            for e in day["entries"]:
+                if not isinstance(e, dict) or e.get("id") is None or e.get("id") == "":
+                    continue
+                if str(e["id"]) in have or marked("entries", e["id"]):
+                    continue
+                target = next((d for d in new_logs if isinstance(d, dict) and d.get("date") == day.get("date")), None)
+                if target is None:
+                    target = {"date": day.get("date"), "entries": []}
+                    new_logs.append(target)
+                if not isinstance(target.get("entries"), list):
+                    target["entries"] = []
+                target["entries"].append(e)
+                have.add(str(e["id"]))
+                restored += 1
+    for coll, field in (("recipes", "id"), ("weightLog", "date")):
+        cur_list, new_list = as_list(current.get(coll)), as_list(new.get(coll))
+        if cur_list is None or new_list is None:
+            continue
+        have = {str(x.get(field)) for x in new_list if isinstance(x, dict) and x.get(field) is not None}
+        for x in cur_list:
+            if not isinstance(x, dict) or x.get(field) is None or x.get(field) == "":
+                continue
+            if str(x[field]) in have or marked(coll, x[field]):
+                continue
+            new_list.append(x)
+            have.add(str(x[field]))
+            restored += 1
+    return restored
 
 
 def revision(data):
@@ -126,14 +258,23 @@ def sync_state():
         body = request.get_json(force=True, silent=True)
         if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
             return jsonify({"error": "Expected a JSON body with baseRev and data"}), 400
+        for k in LIST_KEYS:
+            if k in body["data"] and not isinstance(body["data"][k], list):
+                return jsonify({"error": f"{k} must be a list"}), 400
+        for k in OBJECT_KEYS:
+            if k in body["data"] and not isinstance(body["data"][k], dict):
+                return jsonify({"error": f"{k} must be an object"}), 400
         if body.get("baseRev") != rev:
             return jsonify({"error": "The data changed since you fetched it; sync again", "rev": rev}), 409
         new = dict(body["data"])
         for k, v in current.items():
             if k not in APP_KEYS and k not in new:
                 new[k] = v
+        restored = keep_unmarked_records(current, new)
+        stamp_sync(current, new)
         write_store(new)
-        return jsonify({"rev": revision(new)})
+        return jsonify({"rev": revision(new), "id": new["_sync"]["id"], "seq": new["_sync"]["seq"],
+                        "restored": restored})
 
 
 @app.route("/sync/food-log", methods=["GET", "POST"])
@@ -150,13 +291,23 @@ def food_log():
             # Preserve non-zero fibre/sugar/sodium from existing server data
             # so manual enrichment isn't wiped by phone syncs
             if os.path.exists(FOOD_LOG_PATH):
+                # Old copies of the app treat any JSON reply as success, so refusals here are
+                # plain text, which they report as a failed sync
                 try:
                     with open(FOOD_LOG_PATH) as f:
                         existing = json.load(f)
-                    # A one-way push from an old copy of the app would overwrite
-                    # changes other devices made through two-way sync
-                    if isinstance(existing, dict) and "_sync" in existing:
-                        return jsonify({"error": "This server uses two-way sync. Update the app and sync again."}), 409
+                except (OSError, ValueError):
+                    existing = None
+                if not isinstance(existing, dict):
+                    # Never overwrite a data file that can't be read: it may be the only copy
+                    return Response("The sync server's data file can't be read. Restore it from backups/ before syncing.",
+                                    500, mimetype="text/plain")
+                # A one-way push from an old copy of the app would overwrite
+                # changes other devices made through two-way sync
+                if "_sync" in existing:
+                    return Response("This server uses two-way sync. Update the app and sync again.",
+                                    409, mimetype="text/plain")
+                try:
                     existing_by_id = {}
                     for day in existing.get("logs", []):
                         for entry in day.get("entries", []):
