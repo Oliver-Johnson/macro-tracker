@@ -511,6 +511,17 @@
       color: var(--sc-ink);
       font-weight: 500;
     }
+    .wipe-card__detail ul {
+      padding-left: 1.25rem;
+    }
+    .wipe-card__detail li {
+      font-size: 0.9rem;
+      color: var(--sc-ink-soft);
+      line-height: 1.6;
+    }
+    .wipe-card__detail li + li {
+      margin-top: 0.5rem;
+    }
 
     /* ── Features ── */
     #features {
@@ -1249,7 +1260,7 @@
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one asks before an older backup replaces newer data, keeps a saved food's details when you update it, and fixes recipes with no cooked weight and barcode lookups that never finished. The update before made the help pages and a few button names match what the app does. The update before that added a layer of protection behind the scenes and made label scanning say when it cannot start. The update before that made Macrolog work properly on a computer with a mouse and keyboard, and fixed the tour on every device. The update before that made the app quicker for people with a long history and showed in Settings how much room your data takes. The update before that made text easier to read in both themes, followed your device's text size, added written versions of the charts, and respected the reduce-motion setting. The update before that made the whole app work with a keyboard and with screen readers such as VoiceOver, TalkBack and NVDA, and stops messages covering buttons. The update before helped keep your data safe on iPhone and iPad, let you install the app from Settings and gave it a proper home-screen icon. The update before that made the app fit phones properly: the tour can always be finished, iPhones stop zooming into fields, the top of the screen clears the notch and clock, Edit and Delete are easy to hit, long names no longer push screens sideways and the coffee card stays out of the way. The update before stopped the app reloading itself by surprise, opens it quickly on a weak signal and from any link when offline, and makes barcode scanning work on more phones and offline. The update before added Undo after a delete, made the Android Back button close what is open instead of leaving the app, and turned the camera off when you leave the scanner. The one before that made food search kinder to the free databases behind it, and the one before that made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
+              This release is about trust and comfort: your data is better protected, the app works properly on phones, computers, keyboards and screen readers, and it no longer reloads by surprise. Every change is listed in the changelog.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1258,66 +1269,32 @@
           </div>
 
           <div>
-            <article class="wipe-card" aria-label="Fixed: Small fixes that protect your data">
+            <article class="wipe-card" aria-label="Improved: Your data is safer">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
                   <path d="M9 12l2 2 4-4"/>
-                  <circle cx="12" cy="12" r="9"/>
                 </svg>
               </div>
 
-              <h3>Small fixes that protect your data</h3>
+              <h3>Your data is safer</h3>
 
               <p class="t-body">
-                "Restore pre-tour backup" now asks before an older backup replaces anything newer, and tapping it again (it asks first) brings back what it replaced. "Save to your foods" keeps a saved food's other details, and a recipe with no cooked weight asks for one instead of logging blank calories.
+                Your data lives only on your device, so Macrolog now does more to protect it and to tell you when something is wrong.
               </p>
 
               <div class="wipe-card__detail">
-                <p>
-                  Barcode lookups also give up after 10 seconds on a connection that never answers.
-                </p>
+                <ul>
+                  <li>Import JSON checks a backup first and shows what it holds before anything is replaced. A wrong or damaged file changes nothing.</li>
+                  <li>Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries.</li>
+                  <li>If your device runs out of room, the app says so and keeps what you typed instead of showing &ldquo;Added&rdquo;. Nothing is ever deleted to make room.</li>
+                  <li>Macrolog asks your browser to keep your data, and Settings &rsaquo; Data shows whether it agreed and when you last exported a backup. On iPhone and iPad in Safari, a note explains that Safari can delete a website&rsquo;s data after 7 days without a visit, and that adding Macrolog to your Home Screen avoids this.</li>
+                  <li>Food, water, weight and targets go on your own calendar day, and if the app is left open overnight it moves to the new day by itself.</li>
+                  <li>A layer of protection behind the scenes means that if something harmful ever slipped into a page, the browser would refuse to load code from other sites. Nothing should look or work any differently.</li>
+                </ul>
               </div>
             </article>
-            <article class="wipe-card" aria-label="Fixed: Help pages match the app">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M9 12l2 2 4-4"/>
-                  <circle cx="12" cy="12" r="9"/>
-                </svg>
-              </div>
-
-              <h3>Help pages match the app</h3>
-
-              <p class="t-body">
-                The guides now describe what the app really does, with the real button names. On the Manual tab the buttons are now "Log" and "Log &amp; save full details", and the place your foods are kept is called Saved Foods everywhere.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Nothing works differently: only the words changed.
-                </p>
-              </div>
-            </article>
-            <article class="wipe-card" aria-label="Improved: An extra layer of protection">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 3v6c0 5-3.5 9.5-8 11-4.5-1.5-8-6-8-11V5l8-3z"/>
-                </svg>
-              </div>
-
-              <h3>An extra layer of protection</h3>
-
-              <p class="t-body">
-                The app and these help pages now tell your browser exactly where they may load code and send data from, so if something harmful ever slipped into a page, the browser would refuse to fetch code from other sites, open hidden frames or post forms elsewhere. Nothing should look or work any differently.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Label scanning now says so, after a short wait, if the label reader cannot load or start, instead of staying on "Starting label reader…" for ever.
-                </p>
-              </div>
-            </article>
-            <article class="wipe-card" aria-label="Improved: Better on a computer">
+            <article class="wipe-card" aria-label="Improved: Works everywhere">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="2" y="4" width="20" height="13" rx="2"/>
@@ -1325,392 +1302,70 @@
                 </svg>
               </div>
 
-              <h3>Better on a computer</h3>
+              <h3>Works everywhere</h3>
 
               <p class="t-body">
-                A double-click on a bin icon now deletes one thing, not two, and Undo puts back everything you deleted while it shows. The mouse wheel scrolls instead of changing a number in a field. Choosing a page in the menu closes whatever is open and goes there. With a mouse, sheets open with the cursor ready in the main box, so you can pick a food, type the grams and press Enter.
+                Macrolog now fits phones properly and works with a mouse, a keyboard and screen readers. Text is easier to read and follows the text size you set on your device.
               </p>
 
               <div class="wipe-card__detail">
-                <p>
-                  Log Food says plainly when there is no camera and lets you type a barcode number. Printing gives the whole page in black on white. Enter saves your targets in Settings, and leaving with targets you have not saved tells you so, with a Save button. Dropping a backup file on the window imports it with the usual checks. Buttons respond to the pointer, the calorie numbers can be selected and copied, chart text stays readable in smaller windows, and keyboard users get a "Skip to menu" button. The tour now shows the right page at every step on every device, and says "click" or "tap" to suit it.
-                </p>
+                <ul>
+                  <li>On a phone, the tour can always be finished, iPhones no longer zoom into fields, the top of the screen clears the clock and notch, and Edit and Delete are bigger and further apart.</li>
+                  <li>Long food names wrap instead of pushing the screen sideways, and number fields bring up the number keyboard.</li>
+                  <li>On a laptop or desktop the navigation moves to a sidebar and Today splits into two columns. The mouse wheel no longer changes numbers in a field, and printing gives the whole page in black on white.</li>
+                  <li>Everything you can tap can be reached with Tab and used with Enter or Space, with a clear ring showing where you are and a &ldquo;Skip to menu&rdquo; button.</li>
+                  <li>Screen readers such as VoiceOver, TalkBack and NVDA read every field&rsquo;s name, say which food an Edit or Delete button is for, announce page changes and read out messages. Charts have a written summary and a Show as table button.</li>
+                  <li>Small grey text, buttons and the Light theme&rsquo;s calorie ring and macro figures are easier to read, the smallest figures are bigger, and sheets and bars no longer slide if your device is set to reduce motion.</li>
+                </ul>
               </div>
             </article>
-            <article class="wipe-card" aria-label="Improved: Quicker with a long history">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Quicker, however long you have logged</h3>
-
-              <p class="t-body">
-                The app no longer slows down the longer you use it. With four years of history, opening the app, Today, adding or deleting a food, the calendar, Macro History and Trends are now several times quicker; the calendar goes from about 3 seconds to a blink. Nothing about how your data is stored has changed, and changes from another window, Import or the tour still show at once.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Settings › Data now says how much of the roughly 5 MB a browser lets a website keep your data is using and, after a month or more, about how many years of room are left at the rate you log. It only suggests exporting a backup when room is getting short. Charts also stop holding on to a little more memory each time they are drawn.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Improved: Easier to see">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Easier to read and see</h3>
-
-              <p class="t-body">
-                Small grey text, buttons and, in the Light theme, the calorie ring and the protein, carbs and fat figures are now clear enough to read in daylight. Dark looks almost the same as before; in Light those colours are deeper shades (carbs an olive yellow, fat a brown-orange), and field outlines are easier to see in both. Text follows the text size you set on your device, and the smallest figures are bigger. At larger text sizes the screens re-flow instead of being cut off.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Trends, Macro History and the weight chart now have a written summary for screen readers and a Show as table button listing every day's numbers (it works with a keyboard too), and carbs and fat are striped and dotted as well as coloured. If your device is set to reduce motion, sheets and bars no longer slide, and this site stops its scroll animations.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Keyboard and screen readers">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Works with a keyboard and a screen reader</h3>
-
-              <p class="t-body">
-                Everything you can tap can now be reached with Tab and used with Enter or Space, with a clear ring showing where you are (it never shows when you tap or click). Sheets keep the keyboard inside until you close them and then put you back where you were. Screen readers now read every field's name, say which food an Edit or Delete button is for, announce page changes, and read out messages such as "Added to log" or "Enter a food name".
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  While a sheet is open, messages now show at the top of the screen, so the Undo after a delete can no longer sit over a sheet's Add to Log button. A message no longer hides the "new version is ready" button, two warnings no longer sit on top of each other, and longer messages stay a little longer so there is time to read them.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: iPhone storage and install">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Keep your data, and install the app</h3>
-
-              <p class="t-body">
-                Your data lives only on your device, so Macrolog now asks your browser to keep it, and Settings &rsaquo; Data shows whether the browser agreed and when you last exported a backup. If you use Safari on an iPhone or iPad, a note explains once that Safari can delete a website's data if you use Safari for 7 days without using that website, and that adding Macrolog to your Home Screen avoids this. The Home Screen app keeps its own separate storage, so export a backup first and import it there.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Settings &rsaquo; Data now has an Install app button when your browser offers one, or the steps for your browser when it does not, and the tour no longer tells Chrome or Firefox users their browser cannot install apps. The app has proper home-screen icons (iPhones used to show a picture of the page), turns sideways when installed on Android, and on Android the bar at the top of the screen follows the Light theme.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Phone layout">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Easier to use on a phone</h3>
-
-              <p class="t-body">
-                The tour's Next, Finish and Exit buttons, and the welcome screen's Start Tour and Skip buttons, are always in view, including on a phone held sideways, on small phones and with larger text. iPhones no longer zoom into the screen when you tap a field (you can still pinch to zoom), number fields bring up the number keyboard, and pressing Done or Enter on the keyboard in a sheet does the same as its main button. The installed iPhone app no longer draws under the clock and notch, Edit and Delete are bigger and further apart, and the "Buy me a coffee" card no longer floats over your food log on tablets and sideways phones; if you close it, it stays away for 30 days.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  A food name with no spaces (a long product code, for example) now wraps instead of making the screen scroll sideways, and on Today the amount you logged, such as 150g, has moved from the end of the name to the start of the line under it, before the macros, so a long name cannot hide it. Tapping the scanned label text shows "Copied" instead of an error. Older phones and browsers now get the app too, instead of a blank page.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Offline and scanner">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>No surprise reloads, and a scanner that works in more places</h3>
-
-              <p class="t-body">
-                The app no longer reloads itself while you are using it. When a new version is ready, a small notice near the bottom of the screen says "A new version is ready. Tap to update." and nothing changes until you tap it. On a weak signal the app opens from its saved copy after about two and a half seconds, and offline it opens from any link.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  The barcode and label readers are now part of Macrolog instead of being downloaded from other websites, and are loaded only when needed. On iPhone and Firefox the barcode reader is saved for offline use soon after the app opens; the label reader is saved the first time you use it. Phones whose built-in barcode reader does not work now switch to Macrolog's own, or say plainly that scanning is not available and suggest Search or Manual. Error pages from the site or a food database are no longer saved. Label scans show progress while the reader loads and later ones start straight away, the app downloads itself twice instead of four times on a first visit or update, and Sync to Server shows your server's reason when it refuses an upload.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Undo, Back button and camera">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Undo, Back and a camera that switches off</h3>
-
-              <p class="t-body">
-                Deleting a logged food, a weigh-in, an exercise or a saved food now shows "Deleted" with an Undo button for a few seconds. On Android the Back button (and Escape on a computer) closes the sheet or page that is open instead of leaving the app, and the camera now switches off when you leave the scanner or the app.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  With the app open in two windows, Edit and Delete only ever change the food you tapped, and lists update when the other window changes something. The ✎ Targets button no longer opens Macro History underneath. Sync to Server only says "Synced" when the server kept your data, a 0 you set for fibre, sugar or salt is no longer filled back in from the server, and someone new who comes back on another day is still offered the targets wizard.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Search and AI estimates">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Steadier food search</h3>
-
-              <p class="t-body">
-                Your saved and common foods now filter as you type, while the online food databases are asked only after you pause (or when you press Enter or Go), so their free limits last. If they are busy, offline or too slow you are told, instead of seeing "No results found", and an older, slower search can no longer replace a newer one.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Developer Mode: AI meal estimates now work with OpenAI and Gemini as well as Claude, show the provider's own message when a request fails, never log a card of zeros, and Add to Log files the meal under the right meal once, then clears the card. The default Claude model is now Claude Sonnet 5.5, as the old one has been retired.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Nutrition maths">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Numbers that add up</h3>
-
-              <p class="t-body">
-                Changing a logged food's weight now updates its calories and macros, Frequent foods log the right fibre, sugar and salt, and sodium typed in milligrams stays in milligrams. Products listed only in kJ now have calories, and a different product that shares a saved food's name keeps its own numbers.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Recipes can have a number of servings, are logged to the meal you choose, count fibre, sugar and salt, and can be deleted (anything already logged stays). The targets wizard keeps your water target and sugar limit, never sets a calorie target below 1200 kcal (or your maintenance, if lower) and says when it has adjusted one. Negative numbers are refused with a message, a blank target in Settings keeps its old value, and a body weight outside 20 to 300 kg tells you it was not saved.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Full storage, tour examples and Clear All Data">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>No pretend saves, and a real Clear All Data</h3>
-
-              <p class="t-body">
-                If your device runs out of room for Macrolog's data, the app now tells you and keeps what you typed, instead of showing "Added" for something that was never saved. Export a backup from Settings, then remove things you no longer need. Nothing is ever deleted to make room.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  The tour's example foods, weigh-ins and water are now always removed afterwards, even if the app was closed suddenly or opened in a second window, and anything you logged yourself during the tour is kept. Clear All Data now deletes everything personal the app keeps on this device, including weight, water, exercise and fasting history, targets, AI summaries, your saved AI key and your sync server address and key. It says exactly what will go, suggests exporting a backup first and asks twice. Your colour theme is kept.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Saved values shown as plain text">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Saved and synced values shown as plain text</h3>
-
-              <p class="t-body">
-                Numbers, dates and meal names that come from a backup file or a sync server are now always shown as plain text, so a doctored file can no longer run anything inside the app. Nothing looks different for normal data.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Barcode scanning now only looks up real product barcodes (EAN, UPC and ITF-14) and says so if you scan something else, such as a QR code. A saved AI reply in an unexpected shape no longer stops Today from loading. Developer Mode: the Gemini key is now sent in a request header instead of the web address, and the sync key field says an API key is required unless the server is local-only, with a gentle warning when a public server address is not https.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Safer backups">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Safer backups</h3>
-
-              <p class="t-body">
-                Import JSON now checks the file first. The wrong file, or a damaged one, gives a clear message and changes nothing, and a good one shows what it holds before anything is replaced.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  If an import cannot finish, everything is put back as it was, and Developer Mode no longer switches off. Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries (API keys and sync settings are still left out). If some saved data cannot be read, the app still opens, tells you and offers an export; the original is kept, never deleted. A sync server's targets now apply to today only.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Logging to the right day">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="4" width="18" height="18" rx="2"/>
-                  <path d="M16 2v4M8 2v4M3 10h18"/>
-                </svg>
-              </div>
-
-              <h3>Everything lands on the right day</h3>
-
-              <p class="t-body">
-                Food, water, weight and targets now go on your own calendar day, including just after midnight in summer and outside the UK. If the app is left open overnight it moves to the new day by itself.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Looking back at an earlier day now shows that day's water and exercise, and anything you add there goes on that day. A fast started in the evening can be ended the next morning and counts as completed. The 7-day average and Trends include today all year, and your streak no longer vanishes each morning before you log. Entries saved before this update stay where they are.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Smoother updates">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Updates no longer freeze the app</h3>
-
-              <p class="t-body">
-                If the app was open when an update arrived, it reloaded itself twice at once, and it could freeze on the screen it was showing until you closed it, or open slowly next time. That is fixed, and the app opens straight away afterwards. Your first visit no longer reloads at all. A later update went further: the app no longer reloads itself at all (see "No surprise reloads" above).
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Your saved food, weights and settings were never at risk: they stayed exactly as they were in every case we tried.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Removed: Wearable sync note">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="6" y="6" width="12" height="12" rx="3"/>
-                  <path d="M9 6V2h6v4M9 18v4h6v-4"/>
-                </svg>
-              </div>
-
-              <h3>No wearable sync</h3>
-
-              <p class="t-body">
-                The Exercise card no longer says syncing with Garmin and Apple Health is coming soon. Macrolog runs in your browser, and Apple Health and Health Connect only share data with apps installed from an app store, so it isn't planned.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  Logging exercise works as before: tap + Add on the Exercise card and enter the activity and the calories it burned.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="New: Desktop layout">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="2" y="3" width="20" height="14" rx="2"/>
-                  <path d="M8 21h8M12 17v4"/>
-                </svg>
-              </div>
-
-              <h3>A layout for bigger screens</h3>
-
-              <p class="t-body">
-                On a laptop or desktop the navigation moves to a sidebar and Today splits into two columns, so your rings, meals and food log sit next to water, exercise, notes and weight.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  The Trends and Macro History charts get more room, and sheets open as centred dialogs. Tablets get the phone layout, centred on the screen. Phones are unchanged.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Custom foods list">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>
-                  <path d="M12 6v6l4 2"/>
-                </svg>
-              </div>
-
-              <h3>Your custom foods stay your own</h3>
-
-              <p class="t-body">
-                New installs no longer start with a set of pre-filled custom foods, and any food you delete from your list now stays deleted.
-              </p>
-
-              <div class="wipe-card__detail">
-                <p>
-                  If your list already has these foods, they stay where they are. Delete any you don't use and they won't come back.
-                </p>
-              </div>
-            </article>
-
-            <article class="wipe-card" aria-label="Fix: Chart labels and tour">
+            <article class="wipe-card" aria-label="Improved: Faster and steadier">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                 </svg>
               </div>
 
-              <h3>Readable chart dates</h3>
+              <h3>Faster and steadier</h3>
 
               <p class="t-body">
-                The dates along the bottom of the Trends and Macro History charts were cut off. They now show in full, and the kg and kcal labels no longer overlap the axis numbers.
+                The app no longer reloads itself while you are using it, and it opens quickly even on a weak signal.
               </p>
 
               <div class="wipe-card__detail">
-                <p>
-                  New users now get the targets wizard once, after the tour, after skipping it or the next time the app opens, instead of starting on the default 2,500 kcal. Also: the History calendar's "Jump to Today" button is no longer hidden behind the bottom navigation, the Additional Nutrients section now collapses when tapped, the first-run tour no longer points at hidden parts of the screen, and on tablets the Ko-fi card no longer sits behind the navigation.
-                </p>
+                <ul>
+                  <li>When a new version is ready, a small notice near the bottom of the screen says &ldquo;A new version is ready. Tap to update.&rdquo; It updates only when you tap it.</li>
+                  <li>On a weak signal the app opens from its saved copy after about two and a half seconds, and offline it opens from any link.</li>
+                  <li>The barcode and label readers are now part of Macrolog, so scanning works on more phones and offline. If a phone&rsquo;s own barcode reader fails, Macrolog switches to its own, and the camera switches off when you leave the scanner.</li>
+                  <li>With four years of history, opening the app, Today, the calendar, Macro History and Trends are several times quicker, and the calendar goes from about 3 seconds to a blink.</li>
+                  <li>Your saved and common foods filter as you type, and the online food databases are asked only after you pause. If they are busy, offline or too slow, you are told instead of seeing &ldquo;No results found&rdquo;.</li>
+                  <li>Deleting a logged food, weigh-in, exercise or saved food shows Undo for a few seconds, and on Android the Back button closes the open sheet instead of leaving the app.</li>
+                </ul>
+              </div>
+            </article>
+            <article class="wipe-card" aria-label="Improved: Numbers that add up">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 12l2 2 4-4"/>
+                  <circle cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+
+              <h3>Numbers that add up</h3>
+
+              <p class="t-body">
+                Totals, recipes and targets now give the figures you would expect.
+              </p>
+
+              <div class="wipe-card__detail">
+                <ul>
+                  <li>Changing a logged food&rsquo;s weight updates its calories and macros, and Frequent foods log the right fibre, sugar and salt.</li>
+                  <li>Sodium typed in milligrams stays in milligrams, and products listed only in kJ now have calories.</li>
+                  <li>Recipes can have a number of servings, are logged to the meal you choose, count fibre, sugar and salt, and can be deleted. Anything already logged stays.</li>
+                  <li>The targets wizard keeps your water target and sugar limit, never sets a calorie target below 1200 kcal (or your maintenance, if lower), and says when it has adjusted one.</li>
+                  <li>Negative numbers are refused with a message, and a body weight outside 20 to 300 kg tells you it was not saved.</li>
+                  <li>The 7-day average and Trends include today all year, your streak no longer vanishes each morning before you log, and chart dates show in full.</li>
+                </ul>
               </div>
             </article>
           </div>
