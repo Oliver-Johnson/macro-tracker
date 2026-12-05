@@ -815,11 +815,28 @@ test.describe('returning user', () => {
       return out;
     }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
     expect(r).toEqual({
-      allPasses: { result: null, calls: 6 }, // 7 distinct passes for this picture, less the 45° 2400 px one
+      allPasses: { result: null, calls: 7 }, // all 7 distinct passes for this picture when there is time
       slowPasses: { result: null, calls: 3 },
       waiting: { result: '5000112637922', calls: 6 },
       canvasesReleased: true,
     });
+
+    // A large diagonal barcode in a 12 MP phone photo is only read by the last (45°, 2400 px) pass: a phone
+    // must still get to it when it has time (clock frozen here so a slow test machine can't hit the limit)
+    const diagonal = await page.evaluate(async b64 => {
+      const img = new Image();
+      img.src = 'data:image/jpeg;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 4000, 3000);
+      x.translate(2000, 1500); x.rotate(Math.PI / 4); x.drawImage(img, -700, -525, 1400, 1050);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      const realNow = Date.now, base = realNow();
+      Date.now = () => base;
+      try { return await decodeBarcodeFromImage(new File([blob], 'IMG_0001.jpg', { type: 'image/jpeg' })); }
+      finally { Date.now = realNow; }
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(diagonal, 'diagonal barcode in a 12 MP photo on a phone').toBe('5000112637922');
 
     // Once the food's sheet opens, the "Found …, looking it up…" line is cleared
     const code = '5000112637922';

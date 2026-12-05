@@ -3237,9 +3237,11 @@ async function decodeBarcodeFromImage(file) {
   const w = img.naturalWidth, h = img.naturalHeight, longSide = Math.max(w, h);
   const tried = new Set(), seen = {}, started = Date.now();
   let other = null; // first accepted read that is not a product barcode, used only if none turns up
-  // The work runs on the page itself, so keep it short: phones and tablets skip the two heaviest passes,
-  // and reading stops after about 4 s unless a read is waiting for its confirming pass (10 s at most)
-  const passes = matchMedia('(pointer: coarse)').matches ? IMAGE_SCAN_PASSES.filter(([, size, tryHarder]) => !(tryHarder && size >= 2400)) : IMAGE_SCAN_PASSES;
+  // The work runs on the page itself, so keep it short: reading stops after about 4 s unless a read is
+  // waiting for its confirming pass (10 s at most). Every pass stays in the list: on a slow phone the time
+  // limit stops before the heaviest ones anyway, and a fast phone needs the last (45° 2400 px) to read a
+  // large diagonal barcode
+  const passes = IMAGE_SCAN_PASSES;
   try {
     for (const [angle, size, tryHarder] of passes) {
       const elapsed = Date.now() - started;
