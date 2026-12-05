@@ -9,9 +9,10 @@ Flask-based sync server that keeps a copy of your Macrolog data on a machine you
 - Python 3.9+
 - The pinned versions of `flask` and `flask-cors` in `requirements.txt`
 
-Install dependencies:
+Install dependencies (from inside the `sync-server` folder):
 
 ```bash
+cd sync-server
 pip install -r requirements.txt
 ```
 
@@ -20,7 +21,6 @@ pip install -r requirements.txt
 1. Make a key (it is printed once and not stored anywhere; copy it):
 
    ```bash
-   cd sync-server
    python server.py --new-key
    ```
 
