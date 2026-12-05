@@ -81,6 +81,16 @@ DEFAULT_TARGETS = {
 }
 
 
+def make_private(path):
+    """Make a file readable only by the current user. tempfile already creates files
+    that way on Linux and macOS, so a file system that refuses the change (some
+    network or USB drives) must not stop the data being saved."""
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
 def write_private_json(path, data):
     """Write JSON to path atomically, readable only by the current user (mode 0600)."""
     directory = os.path.dirname(path)
@@ -91,7 +101,7 @@ def write_private_json(path, data):
             json.dump(data, f, indent=2)
             f.flush()
             os.fsync(f.fileno())
-        os.chmod(tmp, 0o600)
+        make_private(tmp)
         os.replace(tmp, path)
     except BaseException:
         try:
@@ -205,7 +215,7 @@ def backup_current():
             shutil.copyfileobj(src, out)
             out.flush()
             os.fsync(out.fileno())
-        os.chmod(tmp_path, 0o600)
+        make_private(tmp_path)
         os.replace(tmp_path, os.path.join(folder, f"{BACKUP_PREFIX}{stamp}.json"))
     except Exception:
         if os.path.exists(tmp_path):
