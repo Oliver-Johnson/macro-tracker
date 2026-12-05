@@ -25,8 +25,33 @@ jobs:
       - name: Install Playwright
         run: npm install --no-save playwright@1.56.1
 
+      # The system package install (apt, run as root) sometimes stalls silently,
+      # which used to hold the job until its 20 minute limit ("cancelled").
+      # A step time limit cannot stop a root process, so each try runs under a
+      # root "timeout" that kills the whole try, then cleans up and tries again
+      # (3 tries of at most 3 minutes). Browsers are downloaded separately,
+      # without root. Worst case fits well inside 20 minutes.
+      - name: Install system packages for the browsers
+        timeout-minutes: 12
+        run: |
+          node="$(command -v node)"
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt of 3"
+            if sudo timeout --kill-after=15s 3m "$node" node_modules/playwright/cli.js install-deps chromium webkit; then
+              exit 0
+            fi
+            echo "::warning::System package install attempt $attempt failed or stalled"
+            sudo pkill -9 -x apt-get || true
+            sudo pkill -9 -x dpkg || true
+            sudo pkill -9 -f '/usr/lib/apt/method[s]/' || true
+            sudo timeout 45s dpkg --configure -a || true
+          done
+          echo "::error::System packages for the browsers could not be installed after 3 tries"
+          exit 1
+
       - name: Install browsers
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 4
+        run: npx playwright install chromium webkit
 
       - name: Run smoke tests (Chromium + WebKit)
         env:
