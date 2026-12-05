@@ -662,6 +662,9 @@ test('damaged records on the server stop the sync before anything is written (SY
 
 test('a device without the server\'s key is told so and changes nothing on the server', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
+  await sync(phone);
+  noErrors(phone);
+  await phone.close(); // so only the device without the key talks to the server from here
   const before = fs.readFileSync(server.file, 'utf8');
   // No key saved on this device
   const desk = await device(browser, baseURL, server, { init: "localStorage.removeItem('syncApiKey');" });
@@ -681,8 +684,9 @@ test('a device without the server\'s key is told so and changes nothing on the s
   }, { url: server.url, key: SYNC_KEY });
   await settle(desk);
   expect(await desk.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
-  expect(await ids(desk)).toEqual(await ids(phone));
-  noErrors(phone, desk);
+  expect(await ids(desk)).toEqual(server.entries().map(e => e.id).sort());
+  expect(await ids(desk)).toHaveLength(244);
+  noErrors(desk);
 });
 
 test('automatic sync still runs with the cursor in a field (SYNC-11)', async ({ browser, baseURL, sync: server }) => {
