@@ -63,4 +63,17 @@ replace_once "$out/index.html" 'New features launch on <a href="https://beta\.ma
 replace_once "$out/sw.js" "const CACHE_NAME = '[^']*';" "const CACHE_NAME = 'macro-tracker-beta-${version}';"
 replace_once "$out/sw.js" "const APP_VERSION = '[^']*';" "const APP_VERSION = 'beta-${version}';"
 
+# The docs pages link to the live app ("Open App", "Open Macrolog", the logo). On the beta site those
+# links must open the beta app, which has the features the docs describe. Only a link whose target is
+# exactly the live app's front page is changed (to the site root, relative to docs/); links to the live
+# docs, the changelog, GitHub and the beta site stay as they are. Fails if nothing matched, so a change
+# to the docs markup cannot make this silently do nothing.
+live_links=$(cat "$out"/docs/*.html | PAT='href="https://macroslog\.co\.uk/?"' perl -ne '$c += () = /$ENV{PAT}/g; END { print $c + 0 }')
+if [ "$live_links" = "0" ]; then
+  echo "::error::found no link to the live app in the docs pages to point at the beta app"
+  exit 1
+fi
+perl -pi -e 's{href="https://macroslog\.co\.uk/?"}{href="../"}g' "$out"/docs/*.html
+echo "Pointed ${live_links} docs links at the beta app"
+
 echo "Built beta ${version}"

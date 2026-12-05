@@ -1209,6 +1209,159 @@ test.describe('visual styles', () => {
     }
   });
 
+  // ─── Style and theme from the first moment; Bold's menu and the status bar colour ───
+  // Any CSS colour as "r,g,b" so a hex value and a computed rgb() value can be compared
+  const rgbOf = (page, css) => page.evaluate(c => { const e = document.createElement('i'); e.style.color = c; document.body.appendChild(e); const v = getComputedStyle(e).color; e.remove(); return v; }, css);
+  const barOf = page => page.evaluate(() => document.querySelector('meta[name="theme-color"]').content);
+
+  test('a saved style and theme are on the page before it is drawn, even while the app script is still loading', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const [style, theme, bg] of [['editorial', 'light', '#f8f9fa'], ['zen', 'dark', '#111112']]) {
+      await test.step(`${style} ${theme}`, async () => {
+        const p = await page.context().newPage();
+        await seedStyle(p, style, theme);
+        // The barcode library is a blocking script just before the app script: hold it back, as a slow connection would
+        let release; const gate = new Promise(r => { release = r; });
+        await p.route(/unpkg\.com\/@zxing\/library/, async route => { await gate; await route.abort(); });
+        try {
+          await p.goto('/', { waitUntil: 'commit' });
+          await p.waitForFunction(() => document.querySelector('#app nav'));
+          const seen = await p.evaluate(() => ({
+            state: document.readyState,
+            cls: document.documentElement.className,
+            bg: getComputedStyle(document.body).backgroundColor,
+            bar: document.querySelector('meta[name="theme-color"]').content,
+            appScriptRan: typeof applyStyle === 'function' && typeof switchView === 'function',
+          }));
+          expect(seen.state).toBe('loading');
+          expect(seen.appScriptRan, 'the app script must still be waiting').toBe(false);
+          expect(seen.cls).toContain('theme-' + theme);
+          expect(seen.cls).toContain('style-' + style);
+          expect(seen.bg).toBe(await rgbOf(p, bg));
+          expect(await rgbOf(p, seen.bar)).toBe(await rgbOf(p, bg));
+        } finally { release(); }
+        await p.close();
+      });
+    }
+  });
+
+  test('a damaged saved style or theme falls back to the default without an error', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    await seedReturningUser(page);
+    await page.addInitScript(() => { localStorage.setItem('mt_style', '<b>"zzz'); localStorage.setItem('mt_theme', 'sepia'); });
+    await page.goto('/');
+    await expect(page.locator('nav')).toBeVisible();
+    const cls = await page.evaluate(() => document.documentElement.className);
+    expect(cls).toBe('theme-dark');
+    expect(await barOf(page)).toBe('#0f0f13');
+    // Nothing was rewritten or removed
+    expect(await page.evaluate(() => [localStorage.getItem('mt_style'), localStorage.getItem('mt_theme')])).toEqual(['<b>"zzz', 'sepia']);
+  });
+
+  test('the status bar colour is the page background in every style, in Dark, Light and Auto, and follows the device', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    // What the page really shows at its top edge: the body background, or the first stop of Gradient's backdrop
+    const shown = (p, style) => p.evaluate(style => {
+      if (style === 'gradient') return getComputedStyle(document.getElementById('app')).backgroundImage.match(/rgb\([^)]*\)/)[0];
+      return getComputedStyle(document.body).backgroundColor;
+    }, style);
+    for (const style of STYLES) {
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await seedStyle(p, style, 'dark');
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        const check = async (label, st = style) => expect(await rgbOf(p, await barOf(p)), `${st} ${label}`).toBe(await shown(p, st));
+        await check('dark');
+        await p.evaluate(() => setTheme('light'));
+        await check('light');
+        await p.evaluate(() => setTheme('auto'));
+        await check('auto, device dark');
+        await p.emulateMedia({ colorScheme: 'light' });
+        await expect.poll(async () => rgbOf(p, await barOf(p))).toBe(await shown(p, style));
+        await check('auto, device light');
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await expect.poll(async () => rgbOf(p, await barOf(p))).toBe(await shown(p, style));
+        // Changing the style while Light is chosen
+        await p.evaluate(() => setTheme('light'));
+        await p.evaluate(() => setStyle('editorial'));
+        await check('light after changing style', 'editorial');
+        await p.close();
+      });
+    }
+  });
+
+  test('Bold: the menu stays when a switch or other control takes focus, and hides only for a really open keyboard', async ({ page }, testInfo) => {
+    test.skip(!['android-galaxy-s8', 'iphone-se'].includes(testInfo.project.name), 'two phone sizes are enough');
+    // A stand-in for the browser's visual viewport that the test can shrink, as an on-screen keyboard does
+    await page.addInitScript(() => {
+      const vv = new EventTarget(); vv.scale = 1; vv.width = innerWidth; vv.height = innerHeight;
+      Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+      window.__setVisibleHeight = h => { vv.height = h; vv.dispatchEvent(new Event('resize')); };
+    });
+    await seedStyle(page, 'bold');
+    await page.goto('/');
+    await navButton(page, 'Settings').click();
+    await page.locator('#appearance-header').click();
+    const menu = () => page.evaluate(() => ({ top: document.querySelector('nav').getBoundingClientRect().top, screen: innerHeight, open: document.body.classList.contains('keyboard-open') }));
+    await page.waitForTimeout(300);
+    const base = await menu();
+    expect(base.top).toBeLessThan(base.screen);
+    // Switch (tap on a phone) and other controls: menu stays
+    await page.locator('#view-settings label.toggle-switch:has(#pref-tab-today)').click();
+    for (const sel of ['#pref-tab-today', '#view-settings select', '#view-settings button']) {
+      const el = page.locator(sel).first();
+      if (await el.count()) await el.focus();
+      await page.waitForTimeout(280);
+      const m = await menu();
+      expect(m.open, `${sel} focused`).toBe(false);
+      expect(m.top, `${sel} focused: menu on screen`).toBeLessThan(m.screen);
+    }
+    // A text field with no keyboard (the visible area is the whole page): menu stays
+    await navButton(page, 'Log Food').click();
+    await page.locator('#view-log .tab', { hasText: 'Search' }).click();
+    await page.locator('#search-input').focus();
+    await page.waitForTimeout(280);
+    expect((await menu()).open).toBe(false);
+    // The keyboard comes up: the visible area shrinks by about 300px
+    await page.evaluate(() => __setVisibleHeight(innerHeight - 300));
+    await expect.poll(async () => (await menu()).open).toBe(true);
+    await page.waitForTimeout(280);
+    expect((await menu()).top).toBeGreaterThan(base.screen - 1);
+    // Keyboard closed with the back button: the field keeps focus, but the menu returns
+    await page.evaluate(() => __setVisibleHeight(innerHeight));
+    await expect.poll(async () => (await menu()).open).toBe(false);
+    expect(await page.evaluate(() => document.activeElement.id)).toBe('search-input');
+    await page.waitForTimeout(280);
+    expect((await menu()).top).toBeLessThan(base.screen);
+    // A toolbar-sized change (56px) and a pinch zoom are not a keyboard
+    await page.evaluate(() => __setVisibleHeight(innerHeight - 56));
+    await page.evaluate(() => { visualViewport.scale = 2; __setVisibleHeight(innerHeight / 2); });
+    expect((await menu()).open).toBe(false);
+  });
+
+  test('the keyboard decision: text fields only, and only when the visible height really shrank', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    await seedReturningUser(page);
+    await page.goto('/');
+    const r = await page.evaluate(() => ({
+      noFocus: keyboardIsUp(false, 800, 800, { height: 400, scale: 1 }),
+      shrunk: keyboardIsUp(true, 800, 800, { height: 480, scale: 1 }),
+      barSized: keyboardIsUp(true, 800, 800, { height: 744, scale: 1 }),
+      layoutShrunk: keyboardIsUp(true, 800, 500, { height: 500, scale: 1 }),
+      zoomed: keyboardIsUp(true, 800, 800, { height: 400, scale: 2 }),
+      noViewportApi: keyboardIsUp(true, 800, 800, null),
+      noViewportApiNoField: keyboardIsUp(false, 800, 800, null),
+      kinds: ['checkbox', 'radio', 'range', 'button', 'file', 'submit', 'color', 'date', 'text', 'search', 'number', 'tel', 'email', 'password', 'url'].map(t => {
+        const i = document.createElement('input'); i.type = t; return [t, isTextEntry(i)];
+      }).concat([['select', isTextEntry(document.createElement('select'))], ['textarea', isTextEntry(document.createElement('textarea'))], ['button tag', isTextEntry(document.createElement('button'))]]),
+    }));
+    expect(r).toMatchObject({ noFocus: false, shrunk: true, barSized: false, layoutShrunk: true, zoomed: false, noViewportApi: true, noViewportApiNoField: false });
+    const yes = r.kinds.filter(([, v]) => v).map(([k]) => k);
+    expect(yes).toEqual(['text', 'search', 'number', 'tel', 'email', 'password', 'url', 'textarea']);
+  });
+
   test('Bold style tiles fit a 320px phone with three-digit gram values', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-narrow-320', 'only the narrowest phone');
     await seedStyle(page, 'bold');
