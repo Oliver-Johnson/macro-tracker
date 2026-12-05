@@ -497,7 +497,7 @@
             <li>Requires <strong>Python 3.9</strong> or later and <strong>pip</strong>.</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
+            <li>The server needs an API key: run <strong>python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
             <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you.</li>
           </ul>

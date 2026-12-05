@@ -26,16 +26,18 @@ account and no analytics. Export JSON writes that data to a file you choose.
   summary sends that day's foods with their calories and macros, the day's totals
   and your targets; a weekly summary sends each day's calorie and macro totals and
   your targets.
-- Sync sends your food log, recipes, custom foods and settings (which include your
-  calorie and macro targets) to the server address you entered, when you press a
-  Sync button. The sync server saves what it receives as a plain JSON file on the
-  computer it runs on.
-- Once a server address is saved, the app also contacts that server every time it
-  opens, sending your sync key if you set one, to fetch targets and fibre, sugar
-  and sodium values. The server's reply can replace today's targets and fill in
-  missing fibre, sugar and sodium values in your log. This keeps happening even if you later turn
-  Developer Mode off; to stop it, turn Developer Mode on, clear the server address
-  and save.
+- Sync is two-way. It sends your food log, recipes, custom foods, settings (which
+  include your calorie and macro targets), daily targets, weight, water, exercise and
+  fasting records to the server address you entered, with your sync key, and receives
+  the same kinds of data back. It runs when the app opens, a few seconds after each
+  change, every couple of minutes while the app is open, and when you press a Sync
+  button. The sync server saves what it receives as a plain JSON file on the computer
+  it runs on, readable only by the user running it, and keeps recent copies of it.
+- Every device that syncs with the same server shares one log: what one device sends
+  (including deletions) appears on the others, and the server's copy, including any
+  edit made to the file on the server, is merged into this device's data. This keeps
+  happening even if you later turn Developer Mode off; to stop it, turn Developer
+  Mode on, clear the server address and save.
 
 **Keys.** The AI key and the sync key are stored in your browser's localStorage in
 plain text. They are not included in Export JSON. Any script running on the page can
