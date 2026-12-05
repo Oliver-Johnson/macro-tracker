@@ -232,13 +232,40 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-04.4 (Help pages match the app) ── -->
+    <!-- ── v2026-12-05.1 (Small fixes that protect your data) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
+        <span class="release-version">v2026-12-05.1</span>
+        <span class="release-date">5 December 2026</span>
+        <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Recipes with no cooked weight</strong> — a recipe saved without a cooked weight (for example a draft from the beta site, brought over in a backup) showed "0g total", and logging it added an entry with no calories. Its card now says "needs a cooked weight", tapping it says to tap Edit and enter the cooked weight, and nothing is logged until it has one. Saving a recipe also keeps any details the beta site added to it</li>
+            <li><strong>"Restore pre-tour backup" asks first</strong> — if it finds a backup made by an older version, and that backup lacks something you have now, it asks before replacing your food log, weigh-ins or water, and says the newest day in the backup. Cancel changes nothing. If you go ahead, what was replaced is kept, and tapping the button again (it asks first) brings it back. Removing left-over tour examples works as before</li>
+            <li><strong>"Save to your foods" keeps your saved details</strong> — saving an edited entry to your foods no longer throws away the fibre, sugar, saturated fat, sodium, barcode and other details already saved for that food: only the figures the edit sheet shows are updated</li>
+            <li><strong>Barcode lookups give up after 10 seconds</strong> — on a connection that never answers, the scanner no longer waits for ever. Like search, it gives up after 10 seconds and then uses the copy of that product saved on your device if there is one, or says it was not found</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Tour</strong> — the Trends step now describes the one chart Trends has: daily calories split into protein, carbs and fat, with your weight</li>
+            <li><strong>Behind the scenes</strong> — automatic checks now make sure every version has an entry in this changelog, and run the optional sync server's own tests</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-04.4 (Help pages match the app) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
         <span class="release-version">v2026-12-04.4</span>
         <span class="release-date">4 December 2026</span>
-        <span class="release-badge">Latest</span>
       </div>
       <div class="release-body">
         <div class="change-group">
