@@ -4797,7 +4797,7 @@ function syncFoodLog() {
     headers: getSyncHeaders(),
     body: JSON.stringify(data)
   }).then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(res => { if (res) toast('Synced to server'); })
@@ -4830,7 +4830,7 @@ function fetchSyncFoodLog() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -4871,7 +4871,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(t => {
@@ -5388,10 +5388,14 @@ function setSyncBadge(state, detail) {
   btn.title = state === 'paused' ? 'Sync is paused: tap to review' : state === 'failed' ? detail : 'Sync with your server';
 }
 
+// The sync server needs a key unless it runs with --no-auth on the same computer
+function syncKeyMessage() {
+  return getSyncKey() ? 'Sync failed — wrong API key' : 'Sync failed — the server needs an API key: enter it in Settings under Sync Server';
+}
+
 // The text of a failed request: the server's own error where it gives one
 async function syncHttpError(res) {
-  // The sync server needs a key unless it runs with --no-auth on the same computer
-  if (res.status === 401) return new SyncError(getSyncKey() ? 'Sync failed — wrong API key' : 'Sync failed — the server needs an API key: enter it in Settings under Sync Server');
+  if (res.status === 401) return new SyncError(syncKeyMessage());
   if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
   if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
   let detail = '';

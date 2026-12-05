@@ -16,8 +16,8 @@ account and no analytics. Export JSON writes that data to a file you choose.
   from cdn.jsdelivr.net when you scan a label; the label photo itself is read on
   your device and is not uploaded. Those hosts can see your IP address when the
   files are fetched.
-- The docs pages and the beta site load fonts from Google Fonts, so Google can see
-  the visitor's IP address.
+- The docs pages load fonts from Google Fonts, so Google can see the visitor's IP
+  address. The app's own fonts are served from the site itself.
 
 **Optional, off by default (set up under Developer Mode).**
 
@@ -35,7 +35,9 @@ account and no analytics. Export JSON writes that data to a file you choose.
   it runs on, readable only by the user running it, and keeps recent copies of it.
 - Every device that syncs with the same server shares one log: what one device sends
   (including deletions) appears on the others, and the server's copy, including any
-  edit made to the file on the server, is merged into this device's data. This keeps
+  edit made to the file on the server, is merged into this device's data. Each time
+  the app opens it also asks the server for targets, with your sync key, and targets
+  the server gives for today replace this device's targets for today. This keeps
   happening even if you later turn Developer Mode off; to stop it, turn Developer
   Mode on, clear the server address and save.
 

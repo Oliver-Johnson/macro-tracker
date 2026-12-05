@@ -341,6 +341,25 @@ class TwoWayRouteAuthTest(unittest.TestCase):
         self.assertEqual(len(names), 1)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(server.backup_dir(), names[0])).st_mode), 0o600)
 
+    def test_saving_works_where_permissions_cannot_be_changed(self):
+        # Some file systems refuse chmod; the data must still be saved and backed up
+        from unittest import mock
+
+        def refuse(*args, **kwargs):
+            raise PermissionError("chmod not supported")
+        with mock.patch.object(server.os, "chmod", refuse):
+            rev = self.client.get("/sync/state", headers=self.auth(self.KEY)).get_json()["rev"]
+            for n in (1, 2):
+                res = self.client.put("/sync/state", json={"baseRev": rev, "data": {"logs": [], "n": n, "_sync": {}}},
+                                      headers=self.auth(self.KEY))
+                self.assertEqual(res.status_code, 200)
+                rev = res.get_json()["rev"]
+            res = self.client.post("/sync/targets", json={"kcal": 1}, headers=self.auth(self.KEY))
+            self.assertEqual(res.status_code, 200)
+        self.assertEqual(server.read_store()["n"], 2)
+        self.assertEqual(len(os.listdir(server.backup_dir())), 1)
+        self.assertEqual(sorted(os.listdir(server.GARMIN_DIR)), ["backups", "food_log_export.json", "macro_targets.json"])
+
 
 if __name__ == "__main__":
     unittest.main()
