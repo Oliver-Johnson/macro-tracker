@@ -33,3 +33,62 @@ test('docs: all What\'s New cards are revealed when there are at least 20 of the
     }), { message: `card ${i + 1} is visible` }).toBe(true);
   }
 });
+
+// What's New is four short cards for users; the detail lives in the changelog.
+const fs = require('fs');
+const path = require('path');
+const SIZES = [[320, 568], [360, 740], [390, 844], [1440, 900]];
+
+async function openDocs(page) {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto('/docs/index.html');
+}
+
+test('docs: What\'s New has exactly four cards, each with a title and a short list', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'does not depend on screen size');
+  await openDocs(page);
+  const cards = page.locator('#whats-new article.wipe-card');
+  await expect(cards).toHaveCount(4);
+  for (let i = 0; i < 4; i++) {
+    await expect(cards.nth(i).locator('h3')).not.toBeEmpty();
+    const bullets = await cards.nth(i).locator('li').count();
+    expect(bullets).toBeGreaterThan(0);
+    expect(bullets).toBeLessThanOrEqual(6);
+  }
+});
+
+for (const [w, h] of SIZES) {
+  test(`docs: all four What's New cards become visible after scrolling at ${w}x${h}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop-chrome', 'sets its own screen size');
+    await page.setViewportSize({ width: w, height: h });
+    await openDocs(page);
+    const cards = page.locator('#whats-new article.wipe-card');
+    await expect(cards).toHaveCount(4);
+    const end = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < end; y += h / 2) {
+      await page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), y);
+      await page.waitForTimeout(100);
+    }
+    for (let i = 0; i < 4; i++) {
+      await cards.nth(i).evaluate(c => c.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await expect.poll(() => cards.nth(i).evaluate(c => {
+        const r = c.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, Math.max(r.top, 0) + Math.min(r.height, innerHeight) / 2);
+        return !!hit && c.contains(hit);
+      }), { message: `card ${i + 1} is visible` }).toBe(true);
+    }
+  });
+}
+
+test('docs: the What\'s New version label matches the app and the changelog link works', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'does not depend on screen size');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const version = app.match(/Version (20\d\d-\d\d-\d\d\.\d+)/)[1];
+  await openDocs(page);
+  await expect(page.locator('#whats-new .version-badge')).toContainText(`v${version}`);
+  const link = page.locator('#whats-new a.whats-new__changelog-link');
+  await expect(link).toHaveAttribute('href', 'changelog.html');
+  const res = await page.request.get(new URL('changelog.html', page.url()).href);
+  expect(res.ok()).toBe(true);
+  expect(await res.text()).toContain(`v${version}`);
+});
