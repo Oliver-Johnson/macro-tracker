@@ -20,8 +20,17 @@ version="$(date -u +%Y-%m-%d).${build}"
 # the site. Only the contents of the output folder are removed, and its ".git"
 # folder is kept (the site's history lives there). CNAME and manifest.json are
 # written again below.
-if [ ! -d "$out" ] || [ "$(cd "$out" && pwd)" = "$(cd "$src" && pwd)" ]; then
-  echo "::error::output folder '$out' must be an existing folder other than the source folder"
+# Real paths (symlinks resolved), and the output may not be the source folder or
+# any folder that contains it.
+unset CDPATH
+if [ ! -d "$out" ] || [ ! -d "$src" ]; then
+  echo "::error::source '$src' and output '$out' must both be existing folders"
+  exit 1
+fi
+out_real=$(cd -P -- "$out" && pwd -P)
+src_real=$(cd -P -- "$src" && pwd -P)
+if [ "$out_real" = / ] || [[ "$src_real/" == "$out_real"/* ]]; then
+  echo "::error::output folder '$out' must not be the source folder or contain it"
   exit 1
 fi
 find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +

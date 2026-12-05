@@ -20,9 +20,10 @@ permissions:
 
 # One run at a time for the whole workflow, checks included, so a newer push
 # can never be published before an older one. A run waiting behind another is
-# replaced by the newest push, which contains the older ones.
+# replaced by the newest push, which contains the older ones. The group is per
+# branch, so a manual run on another branch (checks only) never replaces a beta run.
 concurrency:
-  group: publish-beta
+  group: publish-beta-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
