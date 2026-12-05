@@ -28,11 +28,30 @@ The server runs on `http://localhost:5001` by default.
 Everything the app syncs is kept in `~/.claude/garmin-tools/food_log_export.json`: food logs and notes, recipes, custom foods, settings, daily targets, weight, water, exercise and fasting.
 
 - `GET /sync/state` returns `{"rev": ..., "data": ...}`. `rev` is a hash of the file's contents, so it also changes when something edits the file directly. With `?rev=<rev>` it returns `{"unchanged": true}` instead of the data when nothing changed.
-- `PUT /sync/state` with `{"baseRev": ..., "data": ...}` replaces the data and returns the new `rev`. If the file changed since `baseRev` it returns 409 and the app merges again. Top-level keys the app doesn't use are kept. Writes are atomic.
+- `PUT /sync/state` with `{"baseRev": ..., "data": ...}` replaces the data and returns the new `rev`, `id` and `seq`. If the file changed since `baseRev` it returns 409 and the app merges again. Top-level keys the app doesn't send are kept (including `_deleted`). Writes are atomic.
+  - `_sync.id` is a random id created with the first two-way upload and kept after that; `_sync.seq` goes up by one with every upload. The server sets both; the app can't. Each device remembers the id and number it last synced with.
+  - `_deleted` holds deletion markers: `{"entries": {"<id>": {"at": <ms>, "fp": ...}}, ...}`. A record is only ever deleted because a device wrote a marker for it. Food entries, recipes and weights that an upload leaves out without a marker are put back, and the reply says how many (`restored`).
 - `GET /sync/food-log` returns the same file, for scripts that read it.
 - `POST /sync/food-log` is the one-way upload used by app versions before two-way sync. Non-zero fibre, sugar and sodium already on the server are kept. Once a device has used two-way sync it returns 409, so an outdated app can't overwrite other devices' changes.
 - `POST /sync/targets` and `GET /sync/targets` store and return the day's targets in `~/.claude/garmin-tools/macro_targets.json`. The app applies them when their `date` is today.
 - `GET /health` returns `{"status": "ok"}`.
+
+## Backups and restoring
+
+Before every change the server copies the current file to `~/.claude/garmin-tools/backups/food_log_export-<UTC time>.json`. It keeps the 10 most recent copies and the newest copy of each of the last 14 days, and deletes older ones. Copies are written to a temporary file and renamed, so a copy is never half written.
+
+To go back to one of them:
+
+1. Stop the server (or leave it running; the copy is picked up on the next request).
+2. Copy the backup over the data file:
+   ```bash
+   cp ~/.claude/garmin-tools/backups/food_log_export-20261201T081500123456Z.json ~/.claude/garmin-tools/food_log_export.json
+   ```
+3. Start the server and sync each device.
+
+You don't need to change anything in the app. Each device sees that the server's data went back to an older copy (its counter is lower than the one the device remembers), merges both ways and deletes nothing, so anything logged after the backup comes back from the devices that have it. Records deleted after the backup may come back too; delete them again in the app.
+
+The same happens if the file is lost or the server moves: devices see a different id (or none), merge their data back in and delete nothing. If you edit the file with a script, keep `_sync` as it is, and to delete a record add a marker for it to `_deleted` rather than only removing it, or a device will put it back.
 
 ## Authentication
 
@@ -46,7 +65,15 @@ In Macrolog, turn on Developer Mode at the bottom of Settings, then enter your s
 
 ## How the app merges
 
-Each device remembers a fingerprint of every record from its last sync. When it syncs, it fetches the server's copy and merges record by record: a side whose record still matches the fingerprint didn't change it, so the other side's version (or deletion) wins. If both sides changed the same record, the syncing device's edit wins and an edit beats a delete; water added on two devices on the same day is summed, and a day's targets that a device filled in from its settings when it opened (marked `auto`) give way to targets someone set. A sync that would delete more than a fifth of either side (and more than 10 records) waits for the user to confirm, and nothing syncs while the app's tour demo data is showing.
+Each device remembers a fingerprint of every record from its last sync, and the server data's `id` and `seq`. When it syncs, it fetches the server's copy and merges record by record: a side whose record still matches the fingerprint didn't change it, so the other side's version wins. If both sides changed the same record, the syncing device's edit wins and an edit beats a delete; water added on two devices on the same day is summed, and a day's targets that a device filled in from its settings when it opened (marked `auto`) give way to targets someone set.
+
+A record missing on one side is never deleted for that reason alone. Only the app's delete buttons delete: when a record deleted with one was on the device at its last sync, the device adds a marker to `_deleted`, and the other devices remove the record when they see it (unless they edited it since). A record that is gone from a device in any other way (damaged storage, a failed save, an import) comes back from the server, and one missing on the server goes back up. Markers are kept for 180 days; a device that hasn't synced for longer than that merges both ways, so an old deleted record may come back but nothing is lost.
+
+If the server's `id` differs from the one a device remembers, or its `seq` is lower, the device merges both ways once, deletes nothing and says so. Importing a backup in the app works the same way: the backup's records are added and nothing is deleted from the server or other devices.
+
+As a second line of defence, deletion markers that no delete button made (written by a script, for example) wait for the user before they remove more than 5 food entries or 10 other records of one kind, half or more of a kind, or every food entry on a device; markers from delete buttons wait when there are more than 50 of one kind in one sync, or when they would remove every food entry on a device with more than 10. The app then shows what would be deleted, by kind, and offers "Keep this device's data and upload it", "Delete them" (the other devices then follow without asking) or "Decide later". Nothing syncs while the app's tour demo data is showing.
+
+The app and the server can be updated in either order. With an older server the app still syncs and deletes only by marker, but without the id and counter checks or backups. An older copy of the two-way app still works with this server, but its deletions of food entries, recipes and weights come back, and anything else it drops is put back by the next updated device to sync. App versions from before two-way sync get a plain-text refusal (409) once any device has used two-way sync, which they report as a failed sync, not "Synced to server".
 
 ## Tests
 

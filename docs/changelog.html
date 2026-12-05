@@ -224,6 +224,61 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
+    <!-- ── Beta: two-way sync follow-ups ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Water after a dropped connection</strong> — if the connection drops just after a sync reached the server, the next sync no longer adds that water a second time</li>
+            <li><strong>Syncing with the cursor in a box</strong> — a computer left on Log Food (where the search box has the cursor) now syncs as usual; it only waits while you are actually typing</li>
+            <li><strong>Damaged data on the server</strong> — a broken record in the server's file (from a hand edit or a script) now stops the sync with a message naming it, instead of being copied to your device and stopping the app from opening</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>New sync address</strong> — giving the same server a new address (or adding a slash at the end) keeps syncing as before. Pointing the app at a server that holds another log asks before merging the two</li>
+            <li><strong>When sync fails</strong> — the Sync button on Today says Sync failed, Settings says since when and why (using the server's own message), and if it keeps failing you get one reminder each time you open the app</li>
+            <li><strong>Edits on two devices</strong> — when the same entry was changed on two devices, the sync message says which version was kept</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Beta: two-way sync never deletes by accident ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Two-way sync and an older server copy</strong> — if your sync server's data is restored from an older backup, or a script saves an old copy over it, your devices no longer delete what you logged since. They notice the older copy, put their newer records back on the server and tell you</li>
+            <li><strong>Two-way sync and a lost server file</strong> — if the server's data file is lost and a new or freshly cleared device syncs first, your other devices no longer delete their log. They upload it again</li>
+            <li><strong>Importing a backup on a synced device</strong> — the backup's meals and settings are added; nothing newer is deleted from the server or your other devices</li>
+            <li><strong>Duplicated meals</strong> — meals without an id (from a hand-made or older file) are no longer doubled on the first two-way sync with a server that holds a one-way copy of them</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Deleting with two-way sync</strong> — something is only removed from your other devices when you delete it with a delete button. Records that go missing on a device any other way (damaged storage, a failed save, an import) or on the server are put back from the other copy instead</li>
+            <li><strong>Sync paused</strong> — when deletion markers that no delete button made (for example written by a script), or a very large number of deletions at once, would remove records from a device, the sync now lists them by kind (food entries, weights and so on) and offers <em>Keep this device's data and upload it</em>, <em>Delete them</em> or <em>Decide later</em>. The Sync button on Today says Sync paused until you choose</li>
+            <li><strong>Sync server backups</strong> — the server keeps a copy of your data before every change (the last 10, plus one a day for two weeks), and its README explains how to restore one</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Beta: two-way sync ── -->
     <div class="release">
       <div class="release-dot"></div>
@@ -241,6 +296,19 @@
             <li><strong>Trends</strong> — 6-month and 1-year ranges with one bar per week, a 7-day average calorie line, and average macros and days logged in the summary</li>
             <li><strong>Two-way sync</strong> — every device pointed at your sync server shares one log. Changes merge entry by entry, sync a few seconds after each change, and a sync that would delete a large part of your log asks first</li>
             <li><strong>Sync server</strong> — new <code>/sync/state</code> endpoint with revision checks, atomic writes and tests</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Recipe drafts</strong> — a draft you reopen now saves itself as you edit it, and keeps its empty-pan and full-pan weights. Save Recipe is always on the sheet and says what is missing; Save as Draft is offered for new recipes and drafts only, so a finished recipe can no longer be turned back into a draft</li>
+            <li><strong>Deleting a draft</strong> — the bin asks first when the draft has ingredients, and with the app open in two tabs it can no longer delete a finished recipe by mistake</li>
+            <li><strong>Recipes without a cooked weight</strong> — can’t be logged until the weight is added, so they never add an entry with blank calories. Saving one recipe no longer throws away a new recipe you had started</li>
+            <li><strong>Enter on a manual ingredient</strong> — moves to the next empty box instead of adding the ingredient at 0 kcal; it adds once the name and calories are filled</li>
+            <li><strong>Barcode from a photo</strong> — when a photo shows a QR code or a shipping code as well, the product barcode is used. A photo with no readable barcode gives up after about 4 seconds instead of holding up the page</li>
+            <li><strong>Typed barcodes</strong> — a number typed with spaces, as printed on the pack, is looked up as a barcode, and one with a wrong digit says so</li>
+            <li><strong>Pasting text</strong> — pasting into Search or the nutrition text box works again when the text was copied from Excel, Word or a web page</li>
+            <li><strong>Trends</strong> — today is left out of the 7-day average and the last weekly bar until it is over, so the chart no longer dips every morning. Weeks with few days logged are drawn paler, and 1Y covers a full 365 days</li>
           </ul>
         </div>
       </div>
