@@ -322,7 +322,7 @@ test.describe('returning user', () => {
         await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
         await page.fill('#manual-name', 'Smoke sheet food');
         await page.fill('#manual-kcal', '150');
-        await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+        await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
       },
     },
     {
@@ -339,7 +339,7 @@ test.describe('returning user', () => {
       action: 'Set Targets',
       open: async page => {
         await openView(page, 'Settings');
-        await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+        await page.getByRole('button', { name: 'Recalculate targets' }).click();
         await page.fill('#ob-weight', '80');
         await page.fill('#ob-height', '178');
         await page.fill('#ob-age', '30');
@@ -1309,7 +1309,7 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     await page.fill('#manual-name', 'Full storage soup');
     await page.fill('#manual-kcal', '80');
-    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
     await page.fill('#weight-input', '250');
     await page.evaluate(() => {
       window.realSetItem = Storage.prototype.setItem;
@@ -1479,7 +1479,7 @@ test.describe('nutrition maths', () => {
     await expect(page.locator('#edit-kcal')).toHaveValue('1945');
     await expect(page.locator('#edit-protein')).toHaveValue('84.5');
     await page.fill('#edit-fat', '30'); // a figure typed after the weight is kept
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     const e = (await stored(page, 'mt_logs'))[0].entries[0];
     expect([e.weight, e.kcal, e.fat, e.fibre, e.sugar, e.sodium]).toEqual([500, 1945, 30, 53, 5, 0.05]);
   });
@@ -1507,7 +1507,7 @@ test.describe('nutrition maths', () => {
     await page.fill('#manual-name', 'Crisps');
     await page.fill('#manual-kcal', '520');
     await page.fill('#manual-sodium', '480');
-    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
     await expect(page.locator('#weight-modal-macros')).toContainText('Na 480mg');
     await page.fill('#weight-input', '30');
     await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
@@ -1579,7 +1579,7 @@ test.describe('nutrition maths', () => {
     // An entry that already holds a negative can still be moved to another meal
     await page.locator('#food-log-list .log-entry').filter({ hasText: 'Old negative' }).getByTitle('Edit').click();
     await page.locator('#edit-meal-pills').getByRole('button', { name: 'Lunch' }).click();
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     const neg = (await stored(page, 'mt_logs'))[0].entries.find(e => e.id === 'n1');
     expect([neg.meal, neg.kcal]).toEqual(['Lunch', -200]);
     // Label figures: a bare whole number is US milligrams, a bare decimal UK grams; never "2" out of "20%"
@@ -1633,7 +1633,7 @@ test.describe('nutrition maths', () => {
     });
     await page.goto('/');
     await openView(page, 'Settings');
-    await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+    await page.getByRole('button', { name: 'Recalculate targets' }).click();
     await page.locator('#ob-sex-female').click();
     await page.fill('#ob-weight', '45');
     await page.fill('#ob-height', '150');
@@ -1968,7 +1968,7 @@ test.describe('two tabs, undo and the back button', () => {
     await row(page, 'Bread').getByTitle('Edit').click();
     await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
     await page.fill('#edit-name', 'Bread X');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#toast')).toContainText('out of date');
     await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
     expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.kcal])).toEqual([['Toast', 50], ['Bread', 999]]);
@@ -3349,12 +3349,12 @@ test.describe('keyboard and screen readers', () => {
     await expect(search).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(add).toBeFocused();
-    // One sheet straight after another: Log Only opens the weight sheet, which goes back to Log Only
+    // One sheet straight after another: Log opens the weight sheet, which goes back to Log
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     await page.keyboard.press('Tab');
     for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
-    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log Only' });
+    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true });
     await logOnly.focus();
     await page.keyboard.press('Enter');
     expect((await focusAt(page)).inDialog).toBe(true);
@@ -3951,14 +3951,14 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
     await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
     // A sheet open while the nav is used to change view
     await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
-    // Log Only opens the weight sheet straight away
+    // Log opens the weight sheet straight away
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
-    await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+    await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
     await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
     await page.locator('#weight-modal [data-enter]').click();
-    await expectAlive(page, 'Log Only then the weight sheet');
+    await expectAlive(page, 'Log then the weight sheet');
     // Saving fails because storage is full: the sheet stays open, the notice's buttons work over it
     await sheet(page); await page.fill('#weight-input', '50');
     await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
@@ -4110,7 +4110,7 @@ test.describe('speed: what is shown is always what is stored', () => {
     await page.keyboard.press('Escape');
     await row(page, 'Apple').getByTitle('Edit').click();
     await page.fill('#edit-kcal', '555');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
     await page.evaluate(() => renderToday());
@@ -4131,7 +4131,7 @@ test.describe('speed: what is shown is always what is stored', () => {
     await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
     await row(page, 'Apple').getByTitle('Edit').click();
     await page.fill('#edit-kcal', '555');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#kcal-val')).toHaveText('755');
     expect(await inStep(page)).toBe(true);
   });

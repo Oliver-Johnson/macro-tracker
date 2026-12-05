@@ -990,7 +990,7 @@
       <div id="ocr-status"></div>
       <div id="ocr-progress-bar"><div id="ocr-progress-fill"></div></div>
       <div id="ocr-raw-output" style="display:none;margin-top:8px;">
-        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Raw OCR text (tap to copy):</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:4px;">Text read from the label (tap to copy):</div>
         <textarea id="ocr-raw-text" aria-label="Text read from the label" readonly onclick="this.select();document.execCommand('copy');toast('Copied')" style="width:100%;box-sizing:border-box;height:110px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:0.6875rem;font-family:monospace;resize:vertical;"></textarea>
       </div>
       <div style="margin-top:12px;">
@@ -1068,8 +1068,8 @@
         </div>
       </div>
       <div style="display:flex; gap:8px; margin-top:16px; margin-bottom: 12px;">
-        <button class="btn btn-secondary" style="flex:1;" data-enter onclick="logManualFood()">Log Only</button>
-        <button class="btn btn-primary" style="flex:1;" onclick="saveAndLogManual()">Save to DB &amp; Log</button>
+        <button class="btn btn-secondary" style="flex:1;" data-enter onclick="logManualFood()">Log</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="saveAndLogManual()">Log &amp; save full details</button>
       </div>
     </div>
 
@@ -1232,7 +1232,7 @@
         <input type="number" inputmode="numeric" enterkeyhint="done" id="set-water" placeholder="2000" min="500" max="5000" step="250">
       </div>
       <button class="btn btn-primary" data-enter onclick="saveSettings()">Save Targets</button>
-      <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
+      <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets</button>
     </div>
     <div class="card" id="settings-sync-card" style="margin-top:8px;">
       <div class="card-title" role="heading" aria-level="2">Sync Server</div>
@@ -1283,8 +1283,8 @@
       <a href="/docs/" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--text);">
         <span style="font-size:1.25rem;">&#128218;</span>
         <div>
-          <div style="font-size:0.875rem;font-weight:600;">Documentation &amp; FAQ</div>
-          <div style="font-size:0.75rem;color:var(--muted);">Feature guides, self-hosting, and how-to</div>
+          <div style="font-size:0.875rem;font-weight:600;">Documentation</div>
+          <div style="font-size:0.75rem;color:var(--muted);">Feature guides, installing and self-hosting</div>
         </div>
         <span style="margin-left:auto;color:var(--muted);font-size:0.875rem;">&#8594;</span>
       </a>
@@ -1437,7 +1437,7 @@
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.3</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.4</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
@@ -1471,7 +1471,7 @@
       <div class="toggle-row" style="border-bottom:none;">
         <div>
           <div class="toggle-label" id="pref-admin-mode-label">Developer Mode</div>
-          <div class="toggle-label-sub">Show sync controls and server settings</div>
+          <div class="toggle-label-sub">Show sync server and AI settings</div>
         </div>
         <label class="toggle-switch">
           <input type="checkbox" id="pref-admin-mode" aria-labelledby="pref-admin-mode-label" onchange="saveDisplayPrefs()">
@@ -1480,6 +1480,7 @@
       </div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
         <button class="btn btn-secondary" style="width:100%;font-size:0.8125rem;" onclick="restoreTourBackup()">🔄 Restore pre-tour backup</button>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind.</div>
         <div id="restore-result" style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;display:none;"></div>
       </div>
     </div>
@@ -1892,7 +1893,7 @@
       <div class="field" style="margin-bottom:0;"><label for="edit-fat">Fat (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-fat" min="0" step="0.1"></div>
     </div>
     <button class="btn btn-primary" data-enter onclick="confirmEditEntry()">Update</button>
-    <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Save to My Foods</button>
+    <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Update saved food</button>
   </div>
 </div>
 
@@ -3057,7 +3058,7 @@ function saveEditEntryToFoods() {
 
   // Also update the current log entry with edited values
   if (!confirmEditEntry()) return;
-  toast('Saved to My Foods');
+  toast('Saved to your foods');
 }
 
 // row is the row of the food list drawn for dateKey; the record shown there is looked up again
@@ -3789,7 +3790,7 @@ function saveAndLogManual() {
   if (existing >= 0) customs[existing] = { ...customs[existing], ...f };
   else customs.push({ id: uid(), ...f });
   if (!LS.set('mt_custom_foods', customs)) return;
-  toast(existing >= 0 ? 'Updated in My Foods' : 'Saved to My Foods');
+  toast(existing >= 0 ? 'Updated in your foods' : 'Saved to your foods');
   showWeightModal(f);
 }
 
@@ -8694,7 +8695,7 @@ const TOUR_STEPS = [
   },
   {
     view: 'today',
-    title: 'Calorie & Macro Rings',
+    title: 'Calorie Ring & Macro Bars',
     body: 'Tap this card to open a detailed macro breakdown. The ring shows calories consumed vs your target, and the bars show protein, carbs and fat.',
     getTarget: () => document.getElementById('dashboard-card')
   },
@@ -8708,7 +8709,7 @@ const TOUR_STEPS = [
     view: 'log',
     logTab: 'search',
     title: 'Log Food — Search',
-    body: 'Search thousands of foods by name here. Results come from Open Food Facts, a free community database with millions of products.',
+    body: 'Search thousands of foods by name here. Results come from Open Food Facts and USDA FoodData Central, two free food databases.',
     getTarget: () => document.getElementById('search-input')
   },
   {
@@ -8720,7 +8721,7 @@ const TOUR_STEPS = [
   {
     view: 'settings',
     title: 'Saved Foods',
-    body: 'Every food you scan or add manually is saved here for quick re-logging. No searching required next time — just tap and log.',
+    body: 'Every food you scan or log is kept here. Next time, find it in Log Food › Search, marked "saved", or under Frequent. Delete any you no longer want.',
     getTarget: () => { const h = document.getElementById('saved-foods-header'); return (h && h.closest('.card')) || null; }
   },
   {
