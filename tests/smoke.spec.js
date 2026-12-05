@@ -1484,6 +1484,28 @@ test.describe('nutrition maths', () => {
     expect([e.weight, e.kcal, e.fat, e.fibre, e.sugar, e.sodium]).toEqual([500, 1945, 30, 53, 5, 0.05]);
   });
 
+  test('the Manual buttons and the edit sheet\'s save button say what they do', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await expect(page.locator('#log-manual > div:last-child button')).toHaveText(['Log', 'Log & save full details']);
+    // "Log" keeps the basic figures in Saved Foods; the other button keeps the extras too
+    await page.fill('#manual-name', 'Plain'); await page.fill('#manual-kcal', '100'); await page.fill('#manual-fibre', '4');
+    await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    await page.fill('#manual-name', 'Full'); await page.fill('#manual-kcal', '200'); await page.fill('#manual-fibre', '6');
+    await page.locator('#log-manual').getByRole('button', { name: 'Log & save full details', exact: true }).click();
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => [f.name, f.fibre])).toEqual([['Plain', undefined], ['Full', 6]]);
+    // The edit sheet's button can add a food that is not saved yet, so it is not called "Update"
+    await page.evaluate(() => localStorage.setItem('mt_custom_foods', '[]'));
+    await openView(page, 'Today');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Plain' }).getByTitle('Edit').click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Save to your foods', exact: true }).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.name)).toEqual(['Plain']);
+  });
+
   test('re-logging from Frequent keeps fibre, sugar and sodium right', async ({ page }) => {
     await seedWith(page, { mt_logs: [{ date: '2026-11-19', notes: '', entries: [OATS] }] });
     await page.goto('/');

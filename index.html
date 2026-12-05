@@ -1480,7 +1480,7 @@
       </div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
         <button class="btn btn-secondary" style="width:100%;font-size:0.8125rem;" onclick="restoreTourBackup()">🔄 Restore pre-tour backup</button>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind.</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind. If it finds a backup made by an older version instead, it puts that back, which replaces your food log, weigh-ins and water with that earlier copy.</div>
         <div id="restore-result" style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;display:none;"></div>
       </div>
     </div>
@@ -1893,7 +1893,7 @@
       <div class="field" style="margin-bottom:0;"><label for="edit-fat">Fat (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-fat" min="0" step="0.1"></div>
     </div>
     <button class="btn btn-primary" data-enter onclick="confirmEditEntry()">Update</button>
-    <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Update saved food</button>
+    <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Save to your foods</button>
   </div>
 </div>
 
@@ -8696,7 +8696,7 @@ const TOUR_STEPS = [
   {
     view: 'today',
     title: 'Calorie Ring & Macro Bars',
-    body: 'Tap this card to open a detailed macro breakdown. The ring shows calories consumed vs your target, and the bars show protein, carbs and fat.',
+    body: 'The ring shows calories eaten against your target, and the bars show protein, carbs, fat and fibre. Tap the ring or a bar to see which foods it came from, or tap the card for your Macro History.',
     getTarget: () => document.getElementById('dashboard-card')
   },
   {
