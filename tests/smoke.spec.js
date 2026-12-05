@@ -4709,3 +4709,49 @@ test.describe('Content-Security-Policy', () => {
     await expect(page).toHaveURL(/\/$/);
   });
 });
+
+test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  test('a recipe with no cooked weight (a beta draft) cannot be logged, says why, and keeps its extra fields when completed', async ({ page }) => {
+    const draft = { id: 'rd', name: 'Beta stew', totalWeight: 0, draft: true, savedAt: '2026-11-30T18:00:00.000Z', panEmpty: '', panPlusFood: '',
+      totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6 },
+      ingredients: [{ name: 'Rice', weight: 200, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 }] };
+    const other = { id: 'ro', name: 'Old soup', totalWeight: 1000, servings: 4, note: 'kept', totalNutrition: { kcal: 500, protein: 20, carbs: 60, fat: 10 },
+      ingredients: [{ name: 'Leek', weight: 1000, kcal: 50, protein: 2, carbs: 6, fat: 1 }] };
+    await seedWith(page, { mt_recipes: [draft, other] });
+    await page.goto('/');
+    // Never a blank or endless figure, even if asked directly
+    expect(await page.evaluate(r => Object.values(recipeNutritionForWeight(r, 100)), draft)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    await openView(page, 'Recipes');
+    const card = page.locator('.recipe-card').filter({ hasText: 'Beta stew' });
+    await expect(card).toContainText('needs a cooked weight');
+    await expect(card).not.toContainText('0g total');
+    await card.locator('.recipe-name').click();
+    await expect(page.locator('#toast')).toContainText('Tap Edit and enter its cooked weight');
+    await expect(page.locator('#recipe-log-modal')).not.toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+    // Completed here: beta's fields are kept, so the record goes back to beta as it was plus the weight
+    await card.getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-total-weight', '500');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    const saved = (await stored(page, 'mt_recipes'))[0];
+    expect(saved).toEqual({ ...draft, totalWeight: 500, totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6, fibre: 0, sugar: 0, sodium: 0 } });
+    await expect(card).toContainText('500g total');
+    await card.locator('.recipe-name').click();
+    await page.fill('#recipe-weight-input', '100');
+    await page.locator('#recipe-log-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.name, e.kcal, e.protein, e.carbs, e.fat]).toEqual(['Beta stew', 52, 1.1, 11.2, 0.1]);
+    // Servings cleared in the editor are gone; other fields stay
+    await page.locator('.recipe-card').filter({ hasText: 'Old soup' }).getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-servings', '');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    const soup = (await stored(page, 'mt_recipes'))[1];
+    expect([soup.servings, soup.note, soup.totalWeight]).toEqual([undefined, 'kept', 1000]);
+  });
+});

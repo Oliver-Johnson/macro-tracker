@@ -3914,12 +3914,14 @@ function renderRecipes() {
     return;
   }
   el.innerHTML = recipes.map((r, i) => {
-    const n = r.totalNutrition;
+    const n = r.totalNutrition || {};
+    // A recipe without a cooked weight (a draft from the beta site, say) cannot be logged yet
+    const weight = num(r.totalWeight) > 0 ? Math.round(num(r.totalWeight)) + 'g total' : 'needs a cooked weight';
     return `<div class="recipe-card" onclick="showRecipeOptions(${i})">
       <div style="display:flex;justify-content:space-between;align-items:start;">
         <div role="button" tabindex="0">
           <div class="recipe-name">${esc(r.name)}</div>
-          <div class="recipe-meta">${Math.round(r.totalWeight)}g total · ${Math.round(n.kcal)} kcal · P ${r1(n.protein)}g · C ${r1(n.carbs)}g · F ${r1(n.fat)}g</div>
+          <div class="recipe-meta">${weight} · ${Math.round(num(n.kcal))} kcal · P ${r1(num(n.protein))}g · C ${r1(num(n.carbs))}g · F ${r1(num(n.fat))}g</div>
         </div>
         <button class="btn-icon" aria-label="Edit ${esc(r.name)}" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:0.75rem;padding:4px 8px;">Edit</button>
       </div>
@@ -3944,6 +3946,7 @@ function showRecipeOptions(i) {
   const found = shownRecipe(i);
   if (!found) return;
   const r = found.recipe;
+  if (!(num(r.totalWeight) > 0)) { toast('This recipe has no cooked weight yet. Tap Edit and enter its cooked weight to log it.'); return; }
   pendingRecipeForLog = r;
   const servings = recipeServings(r);
   document.getElementById('recipe-log-title').textContent = r.name;
@@ -3983,16 +3986,18 @@ function confirmLogRecipe() {
   toast(`Added ${r.name}`);
 }
 
+// Never blank or endless: a recipe with no cooked weight gives zeros (it cannot be logged anyway).
 function recipeNutritionForWeight(recipe, weightEaten) {
-  const factor = weightEaten / recipe.totalWeight;
-  const t = recipe.totalNutrition;
+  const total = num(recipe.totalWeight);
+  const factor = total > 0 ? num(weightEaten) / total : 0;
+  const t = recipe.totalNutrition || {};
   // Recipes saved before fibre, sugar and sodium were totalled get them from their ingredients
   const x = t.fibre === undefined ? recipeTotals(recipe.ingredients || []) : t;
   return {
-    kcal: r1(t.kcal * factor),
-    protein: r1(t.protein * factor),
-    carbs: r1(t.carbs * factor),
-    fat: r1(t.fat * factor),
+    kcal: r1(num(t.kcal) * factor),
+    protein: r1(num(t.protein) * factor),
+    carbs: r1(num(t.carbs) * factor),
+    fat: r1(num(t.fat) * factor),
     fibre: r1(num(x.fibre) * factor),
     sugar: r1(num(x.sugar) * factor),
     sodium: Math.round(num(x.sodium) * factor * 1000) / 1000
@@ -4406,12 +4411,13 @@ function saveRecipe() {
   const totalNutrition = recipeTotals(editingRecipeIngredients);
 
   const recipes = getRecipes();
-  const recipe = {
+  // Fields this version does not use (a beta draft's draft, savedAt, pan weights) are kept as they were
+  const recipe = { ...(editingRecipe || {}),
     id: editingRecipe ? editingRecipe.id : uid(),
     name, totalWeight, totalNutrition,
     ingredients: editingRecipeIngredients.slice()
   };
-  if (servings) recipe.servings = servings;
+  if (servings) recipe.servings = servings; else delete recipe.servings;
 
   if (editingRecipe) {
     // Replace only the recipe as it was opened; if another window changed or deleted it, the
