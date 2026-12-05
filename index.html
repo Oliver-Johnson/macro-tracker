@@ -5796,6 +5796,9 @@ function updateKeyboardState() {
   const textFocused = isTextEntry(document.activeElement);
   // Remember the full height while no field is being typed in, and again after a rotation
   if (!textFocused || kbBaseWidth !== window.innerWidth) { kbBaseHeight = window.innerHeight; kbBaseWidth = window.innerWidth; }
+  // Where the whole window shrinks for the keyboard (older Android, some WebViews), a rotation while it
+  // is up reads a short height; take the full height as soon as the keyboard closes, so it is seen next time
+  else if (window.innerHeight > kbBaseHeight) kbBaseHeight = window.innerHeight;
   document.body.classList.toggle('keyboard-open', keyboardIsUp(textFocused, kbBaseHeight, window.innerHeight, vv));
 }
 document.addEventListener('focusin', () => setTimeout(updateKeyboardState, 0));

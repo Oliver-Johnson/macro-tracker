@@ -1341,6 +1341,32 @@ test.describe('visual styles', () => {
     expect((await menu()).open).toBe(false);
   });
 
+  test('Bold: where the whole window shrinks for the keyboard, the menu hides and returns, also after turning the phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'one phone is enough');
+    await seedStyle(page, 'bold');
+    await page.goto('/');
+    await navButton(page, 'Log Food').click();
+    await page.locator('#view-log .tab', { hasText: 'Search' }).click();
+    const open = () => page.evaluate(() => document.body.classList.contains('keyboard-open'));
+    const size = async (width, height) => { await page.setViewportSize({ width, height }); await page.waitForTimeout(50); };
+    await page.locator('#search-input').focus();
+    await size(412, 839 - 320); // keyboard up: the window itself shrinks (older Android, some WebViews)
+    expect(await open()).toBe(true);
+    await size(412, 839); // keyboard closed with the back button, the field keeps focus
+    expect(await open()).toBe(false);
+    await size(412, 839 - 320);
+    expect(await open()).toBe(true);
+    await size(839, 412 - 180); // turned sideways with the keyboard up: the full height is not known yet
+    expect(await open()).toBe(false);
+    await size(839, 412); // keyboard closed: now the full landscape height is known
+    expect(await open()).toBe(false);
+    await size(839, 412 - 180); // keyboard up again in landscape: the menu hides
+    expect(await open()).toBe(true);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForTimeout(50);
+    expect(await open()).toBe(false);
+  });
+
   test('the keyboard decision: text fields only, and only when the visible height really shrank', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
     await seedReturningUser(page);
