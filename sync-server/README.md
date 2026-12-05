@@ -2,58 +2,104 @@
 
 Flask-based sync server that keeps your Macrolog data on a machine you control and syncs it between your devices.
 
+> **Breaking change:** the server now refuses to start without an API key. If you already run it without one, after updating:
+>
+> 1. Install the pinned packages: `cd sync-server` then `pip install -r requirements.txt`
+> 2. Make a key: `python server.py --new-key` (it prints the key once; copy it)
+> 3. Start the server with it: `SYNC_API_KEY=<the key> python server.py`
+> 4. Enter the same key in Macrolog under Settings → Sync Server **on every device that syncs**. A device without it shows "the server needs an API key" and stops syncing until you enter it; what it logged meanwhile stays on the device and is sent once the key is in.
+>
+> Or, only if you use the server from the computer it runs on: start it with `python server.py --no-auth`, which answers only the app on that same computer, at `http://localhost:5001` or `http://127.0.0.1:5001` (no phone, no tunnel).
+>
+> Your data and sync history are kept: devices carry on syncing as before once they have the key. From the next sync, the data file and new backups are readable only by the user running the server.
+
 ## Requirements
 
-- Python 3.8+
-- `flask`
-- `flask-cors`
+- Python 3.9+
+- The pinned versions of `flask` and `flask-cors` in `requirements.txt`
 
 Install dependencies:
 
 ```bash
-pip install flask flask-cors
+pip install -r requirements.txt
 ```
 
 ## Running
 
+1. Make a key (it is printed once and not stored anywhere; copy it):
+
+   ```bash
+   cd sync-server
+   python server.py --new-key
+   ```
+
+2. Start the server with that key:
+
+   ```bash
+   SYNC_API_KEY=<the key> python server.py
+   ```
+
+3. In Macrolog, turn on Developer Mode at the bottom of Settings, then enter your server URL and the same key in Settings → Sync Server.
+
+The server listens on port 5001 and on all network interfaces (`0.0.0.0`) by default, so other devices on your network can reach it. Change that with `--host` / `--port` or the `SYNC_HOST` / `SYNC_PORT` environment variables, for example `--host 127.0.0.1` if you only use a tunnel running on the same machine.
+
+If you only ever use the server from the computer it runs on, you can skip the key with `python server.py --no-auth`. This listens on `127.0.0.1` only (other devices cannot reach it, and `--host` cannot change that) and answers only requests addressed to `127.0.0.1`, `localhost` or `[::1]`, so it cannot be combined with a tunnel or phone access. A key made of only spaces counts as no key.
+
+The server never prints your key. Requests without the right `Authorization: Bearer <key>` header get a 401.
+
+## Which sites can call it
+
+Browsers only let a web page call the server if the server says that page's site is allowed. By default these are `https://macroslog.co.uk`, `https://beta.macroslog.co.uk`, and `localhost` / `127.0.0.1` on any port. To change the list, set `SYNC_ALLOWED_ORIGINS` to a comma-separated list of origins (this replaces the default list, it does not add to it). An entry ending in `:*` means any port. `*` on its own is not accepted and matches no site:
+
 ```bash
-cd sync-server
-python server.py
+SYNC_ALLOWED_ORIGINS="https://macroslog.co.uk,http://localhost:*" SYNC_API_KEY=<the key> python server.py
 ```
 
-The server runs on `http://localhost:5001` by default.
+Write requests must be sent as `Content-Type: application/json`; anything else gets a 415.
 
 ## What it stores
 
-Everything the app syncs is kept in `~/.claude/garmin-tools/food_log_export.json`: food logs and notes, recipes, custom foods, settings, daily targets, weight, water, exercise and fasting.
+Everything the app syncs is kept in `~/.claude/garmin-tools/food_log_export.json`: food logs and notes, recipes, custom foods, settings, daily targets, weight, water, exercise and fasting. Sync is two-way: each device sends its changes and gets back what the other devices (or a script editing the file) changed, so every device that syncs with the server shares one log. Files are written readable only by you (mode 0600), and the folder and its `backups/` folder are created with mode 0700 if they do not exist.
+
+Every route below needs the key (see Running above; with `--no-auth`, only requests to this computer are answered), and every write must be sent as JSON.
 
 - `GET /sync/state` returns `{"rev": ..., "data": ...}`. `rev` is a hash of the file's contents, so it also changes when something edits the file directly. With `?rev=<rev>` it returns `{"unchanged": true}` instead of the data when nothing changed.
-- `PUT /sync/state` with `{"baseRev": ..., "data": ...}` replaces the data and returns the new `rev`. If the file changed since `baseRev` it returns 409 and the app merges again. Top-level keys the app doesn't use are kept. Writes are atomic.
+- `PUT /sync/state` with `{"baseRev": ..., "data": ...}` replaces the data and returns the new `rev`, `id` and `seq`. If the file changed since `baseRev` it returns 409 and the app merges again. Top-level keys the app doesn't send are kept (including `_deleted`). Writes are atomic.
+  - `_sync.id` is a random id created with the first two-way upload and kept after that; `_sync.seq` goes up by one with every upload. The server sets both; the app can't. Each device remembers the id and number it last synced with.
+  - `_deleted` holds deletion markers: `{"entries": {"<id>": {"at": <ms>, "fp": ...}}, ...}`. A record is only ever deleted because a device wrote a marker for it. Food entries, recipes and weights that an upload leaves out without a marker are put back, and the reply says how many (`restored`).
 - `GET /sync/food-log` returns the same file, for scripts that read it.
 - `POST /sync/food-log` is the one-way upload used by app versions before two-way sync. Non-zero fibre, sugar and sodium already on the server are kept. Once a device has used two-way sync it returns 409, so an outdated app can't overwrite other devices' changes.
 - `POST /sync/targets` and `GET /sync/targets` store and return the day's targets in `~/.claude/garmin-tools/macro_targets.json`. The app applies them when their `date` is today.
 - `GET /health` returns `{"status": "ok"}`.
 
-## Authentication
+## Backups and restoring
 
-Set the `SYNC_API_KEY` environment variable to require Bearer-token auth:
+Before every change the server copies the current file to `~/.claude/garmin-tools/backups/food_log_export-<UTC time>.json`. It keeps the 10 most recent copies and the newest copy of each of the last 14 days, and deletes older ones. Copies are written to a temporary file and renamed, so a copy is never half written.
 
-```bash
-SYNC_API_KEY=your-secret-key python server.py
-```
+To go back to one of them:
 
-In Macrolog, turn on Developer Mode at the bottom of Settings, then enter your server URL and the same API key in Settings → Sync Server. Do the same on each device you want to keep in sync.
+1. Stop the server (or leave it running; the copy is picked up on the next request).
+2. Copy the backup over the data file:
+   ```bash
+   cp ~/.claude/garmin-tools/backups/food_log_export-20261201T081500123456Z.json ~/.claude/garmin-tools/food_log_export.json
+   ```
+3. Start the server and sync each device.
+
+You don't need to change anything in the app. Each device sees that the server's data went back to an older copy (its counter is lower than the one the device remembers), merges both ways and deletes nothing, so anything logged after the backup comes back from the devices that have it. Records deleted after the backup may come back too; delete them again in the app.
+
+The same happens if the file is lost or the server moves: devices see a different id (or none), merge their data back in and delete nothing. If you edit the file with a script, keep `_sync` as it is, and to delete a record add a marker for it to `_deleted` rather than only removing it, or a device will put it back.
 
 ## How the app merges
 
-Each device remembers a fingerprint of every record from its last sync. When it syncs, it fetches the server's copy and merges record by record: a side whose record still matches the fingerprint didn't change it, so the other side's version (or deletion) wins. If both sides changed the same record, the syncing device's edit wins and an edit beats a delete; water added on two devices on the same day is summed, and a day's targets that a device filled in from its settings when it opened (marked `auto`) give way to targets someone set. A sync that would delete more than a fifth of either side (and more than 10 records) waits for the user to confirm, and nothing syncs while the app's tour demo data is showing.
+Each device remembers a fingerprint of every record from its last sync, and the server data's `id` and `seq`. When it syncs, it fetches the server's copy and merges record by record: a side whose record still matches the fingerprint didn't change it, so the other side's version wins. If both sides changed the same record, the syncing device's edit wins and an edit beats a delete; water added on two devices on the same day is summed, and a day's targets that a device filled in from its settings when it opened (marked `auto`) give way to targets someone set.
 
-## Tests
+A record missing on one side is never deleted for that reason alone. Only the app's delete buttons delete: when a record deleted with one was on the device at its last sync, the device adds a marker to `_deleted`, and the other devices remove the record when they see it (unless they edited it since). A record that is gone from a device in any other way (damaged storage, a failed save, an import) comes back from the server, and one missing on the server goes back up. Markers are kept for 180 days; a device that hasn't synced for longer than that merges both ways, so an old deleted record may come back but nothing is lost.
 
-```bash
-pip install flask flask-cors
-python -m unittest sync-server/test_server.py
-```
+If the server's `id` differs from the one a device remembers, or its `seq` is lower, the device merges both ways once, deletes nothing and says so. Importing a backup in the app works the same way: the backup's records are added and nothing is deleted from the server or other devices.
+
+As a second line of defence, deletion markers that no delete button made (written by a script, for example) wait for the user before they remove more than 5 food entries or 10 other records of one kind, half or more of a kind, or every food entry on a device; markers from delete buttons wait when there are more than 50 of one kind in one sync, or when they would remove every food entry on a device with more than 10. The app then shows what would be deleted, by kind, and offers "Keep this device's data and upload it", "Delete them" (the other devices then follow without asking) or "Decide later". Nothing syncs while the app's tour demo data is showing.
+
+The app and the server can be updated in either order. With an older server the app still syncs and deletes only by marker, but without the id and counter checks or backups. An older copy of the two-way app still works with this server, but its deletions of food entries, recipes and weights come back, and anything else it drops is put back by the next updated device to sync. App versions from before two-way sync get a plain-text refusal (409) once any device has used two-way sync, which they report as a failed sync, not "Synced to server".
 
 ## Exposing via tunnel (optional)
 
@@ -62,3 +108,15 @@ Macrolog is served over HTTPS, so browsers block it from calling a plain `http:/
 ```bash
 cloudflared tunnel --url http://localhost:5001
 ```
+
+The tunnel address is public, so keep your API key secret and do not use `--no-auth` with a tunnel.
+
+## Tests
+
+```bash
+cd sync-server
+pip install -r requirements.txt
+python -m unittest test_auth test_server
+```
+
+`test_auth.py` checks the key, the allowed sites, the `--no-auth` rules and file permissions; `test_server.py` checks two-way sync, deletion markers and backups.
