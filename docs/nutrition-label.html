@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nutrition Label Parser — Macrolog</title>
   <meta name="description" content="Parse any nutrition label in Macrolog by camera scan, photo upload, or pasted text — and learn what gets extracted.">
@@ -18,7 +19,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink:      #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent:   #6c63ff;
+      --sc-accent:   #675eff;
       --sc-accent2:  #9c94ff;
       --sc-protein:  #4ade80;
       --sc-carbs:    #facc15;
@@ -51,6 +52,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -71,6 +73,9 @@
 
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -195,7 +200,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -360,7 +365,7 @@
       gap: var(--sc-2);
       font-size: 0.95rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 11px 24px;
       border-radius: 64px;
@@ -380,6 +385,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -388,6 +394,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -404,7 +411,7 @@
     </a>
 
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -417,7 +424,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
 
     <!-- ── Page hero ── -->
     <section class="page-hero">
@@ -425,7 +432,7 @@
         <p class="t-label">Feature Guide</p>
         <h1 class="t-display">Nutrition Label Parser</h1>
         <p class="t-lead">
-          Turn any nutrition label into a logged entry in seconds. Scan it, upload a photo, or paste the text — Macrolog reads off the values for you.
+          Scan a nutrition label, upload a photo of it or paste its text, and Macrolog fills in the Manual form for you. Add the food’s name, check the numbers and log it.
         </p>
       </div>
     </section>
@@ -440,12 +447,12 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Three ways in.</h2>
           <p class="t-body">
-            Whatever you have to hand — a physical label, a photo in your gallery, or copied text — there is a fast path to a logged entry.
+            Whatever you have to hand — a physical label, a photo in your gallery, or copied text — there is a fast way to fill in the form. The values land in the <strong>Manual</strong> tab. Type the food’s name, check the numbers, then tap <strong>Log</strong>.
           </p>
           <ul class="doc-list">
             <li><strong>&#128247; Scan with camera</strong> — point at the label and tap <strong>“Scan Label”</strong>.</li>
             <li><strong>&#128444;&#65039; Upload a photo</strong> — tap <strong>“Upload Label”</strong> and choose an image from your gallery.</li>
-            <li><strong>&#128203; Paste text</strong> — copy the nutrition text, paste it into the text box, and tap <strong>Parse</strong>.</li>
+            <li><strong>&#128203; Paste text</strong> — copy the nutrition text, paste it into the box, and tap <strong>Parse Text</strong>.</li>
           </ul>
         </div>
       </div>
@@ -461,11 +468,13 @@
         <div class="chapter-body">
           <h2 id="ch02" class="t-display-sm">What gets extracted.</h2>
           <p class="t-body">
-            The core macros come through every time. When the label lists more detail, Macrolog captures that too.
+            Macrolog reads the numbers it can find. Anything it cannot read is left empty for you to fill in.
           </p>
           <ul class="doc-list">
-            <li><strong>Calories, Protein, Carbs, Fat</strong> — always extracted.</li>
-            <li><strong>Fibre, Sugar, Saturated Fat, Sodium</strong> — captured when available on the label.</li>
+            <li><strong>Calories, protein, carbs and fat</strong> are read when the label shows them clearly.</li>
+            <li><strong>Fibre, sugar and salt or sodium</strong> are filled in when found. Salt in grams is converted to sodium in milligrams. Saturated fat is not read: type it in if you track it.</li>
+            <li>If anything could not be read, that field stays empty in the Manual form. Fill the gaps from the pack. (Back on the Scan tab, the line under the buttons says <strong>Review extracted values — some fields not detected</strong>.)</li>
+            <li>The label is read on your device. The photo is not sent anywhere. The first time you scan, Macrolog loads its label reader and shows its progress.</li>
             <li>Always <strong>review the extracted values</strong> before logging — confirm they look right first.</li>
           </ul>
         </div>
