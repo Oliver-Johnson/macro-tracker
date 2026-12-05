@@ -16,13 +16,24 @@ here=$(cd "$(dirname "$0")" && pwd)
 # in-app "Check for Updates" and the service worker both see each publish as new.
 version="$(date -u +%Y-%m-%d).${build}"
 
-for f in index.html sw.js icon-192.svg icon-512.svg .nojekyll; do
+# Start from an empty output so a file the build stops producing does not stay on
+# the site. Only the contents of the output folder are removed, and its ".git"
+# folder is kept (the site's history lives there). CNAME and manifest.json are
+# written again below.
+if [ ! -d "$out" ] || [ "$(cd "$out" && pwd)" = "$(cd "$src" && pwd)" ]; then
+  echo "::error::output folder '$out' must be an existing folder other than the source folder"
+  exit 1
+fi
+find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+
+for f in index.html sw.js 404.html icon-192.svg icon-512.svg .nojekyll; do
   cp "$src/$f" "$out/$f"
 done
 cp "$here/CNAME" "$here/manifest.json" "$out/"
 # Self-hosted fonts (woff2 files, licences and README) for the Bold, Gradient and Zen styles
-rm -rf "$out/fonts"
 cp -R "$src/fonts" "$out/fonts"
+# The docs pages, so Settings > Documentation works on the beta site
+cp -R "$src/docs" "$out/docs"
 
 # Replace a pattern that must occur exactly once, so a change to the app that
 # moves one of these lines fails the publish instead of shipping it unstamped.
