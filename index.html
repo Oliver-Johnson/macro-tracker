@@ -231,6 +231,7 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.toast-top { top: calc(8px + var(--safe-top)); bottom: auto; transform: translateX(-50%) translateY(-20px); }
   #toast.toast-top.show { transform: translateX(-50%) translateY(0); }
+  #toast.toast-over { z-index: 10000; transition-property: opacity, transform; }
   /* At the top it stays clear of the Close button at a sheet's top right, so Undo never covers it */
   #toast.toast-top { max-width: calc(100vw - 120px); }
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
@@ -4423,12 +4424,14 @@ function saveRecipe() {
   const totalNutrition = recipeTotals(editingRecipeIngredients);
 
   const recipes = getRecipes();
-  // Fields this version does not use (a beta draft's draft, savedAt, pan weights) are kept as they were
+  // Fields this version does not use are kept as they were, except a beta draft's own: saved with a
+  // cooked weight it is finished, as the beta site itself saves it, so it is no longer a draft there
   const recipe = { ...(editingRecipe || {}),
     id: editingRecipe ? editingRecipe.id : uid(),
     name, totalWeight, totalNutrition,
     ingredients: editingRecipeIngredients.slice()
   };
+  ['draft', 'savedAt', 'panEmpty', 'panPlusFood'].forEach(k => delete recipe[k]);
   if (servings) recipe.servings = servings; else delete recipe.servings;
 
   if (editingRecipe) {
@@ -5547,6 +5550,8 @@ function placeToast() {
   const topId = overlayStack[overlayStack.length - 1];
   const covered = !!topId && topId !== 'history'; // Macro History has no button at its bottom: the toast stays where it was
   el.classList.toggle('toast-top', covered);
+  // The breakdown and the targets wizard sit above ordinary sheets: the toast (and its Undo) shows over them
+  el.classList.toggle('toast-over', topId === 'breakdown' || topId === 'wizard');
   const n = document.getElementById('update-notice');
   el.style.bottom = !covered && n && n.getClientRects().length
     ? (window.innerHeight - n.getBoundingClientRect().top + 8) + 'px' : '';
@@ -6168,12 +6173,13 @@ function startupStep(name, fn) {
 
 // A tour that ended without this page being told (a crash, a force-quit, or another window)
 // leaves its demo records behind: remove exactly those. Otherwise only put back any backups
-// an older version left.
+// an older version left, and never one that lacks something stored now (with no tour running,
+// that is the user's own data): it stays, for Settings > Restore pre-tour backup, which asks.
 startupStep('end an unfinished tour', function endUnfinishedTour() {
   if (localStorage.getItem(TOUR_DEMO_KEY)) { clearTourDemoData(); return; }
   TOUR_DEMO_DATA_KEYS.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
+    if (backup && !hasRecordsNotIn(k, localStorage.getItem(k), backup)) {
       localStorage.setItem(k, backup);
       localStorage.removeItem('mt_tour_backup_' + k);
     }
@@ -8507,15 +8513,16 @@ function restoreTourBackup() {
     }
     kept = true;
   }
-  let restored = 0;
-  keys.forEach(k => {
-    const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
-      localStorage.setItem(k, backup);
-      localStorage.removeItem('mt_tour_backup_' + k);
-      restored++;
-    }
-  });
+  // All or nothing: a restore cut short by full storage must not leave a backup for the next tap
+  // to copy over the undo copy kept above
+  if (!writeBackupParts(found.map(k => ({ store: k, text: localStorage.getItem('mt_tour_backup_' + k) })))) {
+    if (kept) localStorage.removeItem(RESTORE_UNDO_KEY);
+    resultEl.style.color = 'var(--danger)';
+    resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+    return;
+  }
+  found.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+  const restored = found.length;
   localStorage.removeItem(TOUR_DEMO_KEY);
   if (restored > 0) {
     resultEl.style.color = 'var(--accent)';

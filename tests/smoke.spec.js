@@ -4717,7 +4717,7 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
 
-  test('a recipe with no cooked weight (a beta draft) cannot be logged, says why, and keeps its extra fields when completed', async ({ page }) => {
+  test('a recipe with no cooked weight (a beta draft) cannot be logged, says why, and is no longer a draft when completed', async ({ page }) => {
     const draft = { id: 'rd', name: 'Beta stew', totalWeight: 0, draft: true, savedAt: '2026-11-30T18:00:00.000Z', panEmpty: '', panPlusFood: '',
       totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6 },
       ingredients: [{ name: 'Rice', weight: 200, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 }] };
@@ -4735,12 +4735,17 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     await expect(page.locator('#toast')).toContainText('Tap Edit and enter its cooked weight');
     await expect(page.locator('#recipe-log-modal')).not.toHaveClass(/\bopen\b/);
     expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
-    // Completed here: beta's fields are kept, so the record goes back to beta as it was plus the weight
+    // Completed here: finished, as the beta site saves a completed draft (its draft-only fields go),
+    // so beta does not go on showing it as a draft that cannot be logged; any other field stays
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_recipes')); l[0].note = 'kept'; localStorage.setItem('mt_recipes', JSON.stringify(l)); });
+    await openView(page, 'Today');
+    await openView(page, 'Recipes');
     await card.getByRole('button', { name: 'Edit' }).click();
     await page.fill('#recipe-total-weight', '500');
     await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
     const saved = (await stored(page, 'mt_recipes'))[0];
-    expect(saved).toEqual({ ...draft, totalWeight: 500, totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6, fibre: 0, sugar: 0, sodium: 0 } });
+    const { draft: _d, savedAt: _s, panEmpty: _e, panPlusFood: _f, ...finished } = draft;
+    expect(saved).toEqual({ ...finished, note: 'kept', totalWeight: 500, totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6, fibre: 0, sugar: 0, sodium: 0 } });
     await expect(card).toContainText('500g total');
     await card.locator('.recipe-name').click();
     await page.fill('#recipe-weight-input', '100');
@@ -4865,5 +4870,67 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     expect(dialogs).toHaveLength(3);
     s = await allStorage(page);
     expect([JSON.parse(s.mt_logs).length, s.mt_restore_undo]).toEqual([3, undefined]);
+  });
+
+  test('a restore cut short by full storage changes nothing and keeps the backup', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    page.on('dialog', d => d.accept());
+    const older = [{ date: '2026-11-29', entries: [{ id: 'a', name: 'Food a', meal: 'Lunch', kcal: 100 }] }];
+    const now = older.concat([{ date: '2026-12-01', entries: [{ id: 'b', name: 'Food b', meal: 'Lunch', kcal: 100 }] }]);
+    await page.evaluate(({ older, now }) => {
+      localStorage.setItem('mt_logs', JSON.stringify(now));
+      localStorage.setItem('mt_weight_log', JSON.stringify([{ date: '2026-12-01', weight: 79 }]));
+      localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(older));
+      localStorage.setItem('mt_tour_backup_mt_weight_log', JSON.stringify([{ date: '2026-11-29', weight: 80 }]));
+      // The food log goes back, then the weigh-ins do not fit
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'mt_weight_log') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); };
+    }, { older, now });
+    const before = await allStorage(page);
+    await page.evaluate(() => restoreTourBackup());
+    await expect(page.locator('#restore-result')).toContainText('storage is full');
+    // Nothing replaced, both backups still there, and no undo copy that a later tap could overwrite
+    expect(await allStorage(page)).toEqual(before);
+  });
+
+  test('at start-up an older version\'s backup is put back only when it holds everything stored now', async ({ page }) => {
+    const real = [{ date: '2026-12-01', entries: [{ id: 'r', name: 'Real food', meal: 'Lunch', kcal: 100 }] }];
+    const ancient = [{ date: '2026-08-29', entries: [{ id: 'o', name: 'Old food', meal: 'Lunch', kcal: 50 }] }];
+    // No tour running: the log is the user's own and the backup lacks it; the water backup holds all there is now
+    await seedWith(page, { mt_logs: real, mt_tour_backup_mt_logs: ancient,
+      mt_water_log: { '2026-08-29': 500 }, mt_tour_backup_mt_water_log: { '2026-08-29': 500, '2026-08-28': 250 } });
+    await page.goto('/');
+    await expect(page.locator('#food-log-list')).toContainText('Real food');
+    expect(await stored(page, 'mt_logs')).toEqual(real);
+    expect(await stored(page, 'mt_tour_backup_mt_logs')).toEqual(ancient); // kept for the Settings button, which asks
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-08-29': 500, '2026-08-28': 250 });
+    expect(await stored(page, 'mt_tour_backup_mt_water_log')).toBeNull();
+  });
+
+  test('the Undo after a delete shows above the calorie breakdown and the targets wizard', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [
+      { id: 'a', name: 'Apple', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 },
+      { id: 'b', name: 'Bread', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 }] }] });
+    await page.goto('/');
+    const undo = page.locator('#toast .toast-action');
+    const onTop = () => page.evaluate(() => {
+      const b = document.querySelector('#toast .toast-action'), r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+    });
+    const row = name => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+    await row('Apple').getByTitle('Delete').click();
+    await page.evaluate(() => showMacroBreakdown('kcal', 'Calories', 'kcal'));
+    await page.clock.runFor(400); // the toast's move to the top
+    expect(await onTop()).toBe(true);
+    await undo.click();
+    await expect(row('Apple')).toHaveCount(1);
+    await page.evaluate(() => closeMacroBreakdown());
+    await row('Bread').getByTitle('Delete').click();
+    await page.evaluate(() => openTDEEWizard());
+    await page.clock.runFor(400);
+    expect(await onTop()).toBe(true);
+    await undo.click();
+    await expect(row('Bread')).toHaveCount(1);
   });
 });
