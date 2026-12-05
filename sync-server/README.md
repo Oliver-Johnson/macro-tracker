@@ -2,12 +2,16 @@
 
 Flask-based sync server that keeps your Macrolog data on a machine you control and syncs it between your devices.
 
-> **Breaking change:** the server now refuses to start without an API key. If you already run it without one, after updating either:
+> **Breaking change:** the server now refuses to start without an API key. If you already run it without one, after updating:
 >
-> - make a key (`python server.py --new-key`), start the server with `SYNC_API_KEY=<the key> python server.py`, and enter the same key in Macrolog under Settings → Sync Server **on every device that syncs** (a device without it shows "the server needs an API key" and stops syncing until you enter it), or
-> - start it with `python server.py --no-auth`, which works only for the app on the same computer, at `http://localhost:5001` or `http://127.0.0.1:5001` (no phone, no tunnel).
+> 1. Install the pinned packages: `cd sync-server` then `pip install -r requirements.txt`
+> 2. Make a key: `python server.py --new-key` (it prints the key once; copy it)
+> 3. Start the server with it: `SYNC_API_KEY=<the key> python server.py`
+> 4. Enter the same key in Macrolog under Settings → Sync Server **on every device that syncs**. A device without it shows "the server needs an API key" and stops syncing until you enter it; what it logged meanwhile stays on the device and is sent once the key is in.
 >
-> The server also needs the pinned packages in `requirements.txt` (`pip install -r requirements.txt`). Your data file, backups and sync history are not changed: devices carry on syncing as before once they have the key.
+> Or, only if you use the server from the computer it runs on: start it with `python server.py --no-auth`, which answers only the app on that same computer, at `http://localhost:5001` or `http://127.0.0.1:5001` (no phone, no tunnel).
+>
+> Your data and sync history are kept: devices carry on syncing as before once they have the key. From the next sync, the data file and new backups are readable only by the user running the server.
 
 ## Requirements
 

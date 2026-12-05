@@ -678,12 +678,19 @@ test('a device without the server\'s key is told so and changes nothing on the s
   const desk = await device(browser, baseURL, server, { init: "localStorage.removeItem('syncApiKey');" });
   expect(await sync(desk)).toMatch(/^Sync failing since .* — the server needs an API key: enter it in Settings under Sync Server$/);
   expect(await desk.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
+  // Every message says a key is needed, none says it is wrong (the targets check as the app opens too)
+  const told = await toasts(desk);
+  expect(told).toContainEqual(expect.stringMatching(/the server needs an API key/));
+  expect(told).not.toContainEqual(expect.stringMatching(/wrong API key/));
+  // What the device logs while it can't sync stays on it, to be sent later
+  await addEntry(desk, 'no-key-1', '2026-01-02');
+  await settle(desk);
   // A wrong key
   await desk.evaluate(() => localStorage.setItem('syncApiKey', 'not-the-key'));
   expect(await sync(desk)).toMatch(/^Sync failing since .* — wrong API key$/);
   expect(await toasts(desk)).toContainEqual(expect.stringMatching(/wrong API key/));
   expect(fs.readFileSync(server.file, 'utf8')).toBe(before);
-  expect(await entries(desk)).toHaveLength(0);
+  expect(await ids(desk)).toEqual(['no-key-1']);
   // Entering the key in Settings fixes it
   await desk.evaluate(({ url, key }) => {
     document.getElementById('set-sync-url').value = url;
@@ -693,7 +700,8 @@ test('a device without the server\'s key is told so and changes nothing on the s
   await settle(desk);
   expect(await desk.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
   expect(await ids(desk)).toEqual(server.entries().map(e => e.id).sort());
-  expect(await ids(desk)).toHaveLength(244);
+  expect(await ids(desk)).toHaveLength(245);
+  expect(server.entries().map(e => e.id)).toContain('no-key-1');
   noErrors(desk);
 });
 
