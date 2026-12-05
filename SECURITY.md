@@ -1,20 +1,66 @@
 # Security
 
-## What the attack surface actually is
+## Privacy: what stays on your device and what leaves it
 
-Worth stating plainly, because it is unusually small: Macrolog is a static
-page. There is no server, no database, no account, no session, no analytics and no
-third-party script. Nothing you enter is transmitted anywhere — your food log and
-macro data are stored entirely in your browser's localStorage.
+**Stays on your device.** Everything you log (food, recipes, custom foods, weight,
+water, targets and settings) is stored in your browser's localStorage. There is no
+account and no analytics. Export JSON writes that data to a file you choose.
 
-A share/export link may carry encoded food log data. That data is never sent to any
-server — it is decoded in your browser only.
+**Sent to other services.**
 
-That leaves a short list of things that would count as a vulnerability here:
+- Text you type into food search is sent to Open Food Facts and USDA FoodData
+  Central. A scanned barcode is sent to Open Food Facts.
+- The barcode scanner library (ZXing) is downloaded from unpkg.com when the app
+  loads, whether or not you scan anything; the service worker then keeps a copy
+  until the next app update. The nutrition-label reader (Tesseract) is downloaded
+  from cdn.jsdelivr.net when you scan a label; the label photo itself is read on
+  your device and is not uploaded. Those hosts can see your IP address when the
+  files are fetched.
+- The docs pages load fonts from Google Fonts, so Google can see the visitor's IP
+  address. The app's own fonts are served from the site itself.
 
-- a crafted import payload that executes script when parsed (the app parses JSON data)
+**Optional, off by default (set up under Developer Mode).**
+
+- AI features send data to the provider you chose (Anthropic, Google or OpenAI),
+  using your own API key: describing a meal sends the text you typed; a daily
+  summary sends that day's foods with their calories and macros, the day's totals
+  and your targets; a weekly summary sends each day's calorie and macro totals and
+  your targets.
+- Sync is two-way. It sends your food log, recipes, custom foods, settings (which
+  include your calorie and macro targets), daily targets, weight, water, exercise and
+  fasting records to the server address you entered, with your sync key, and receives
+  the same kinds of data back. It runs when the app opens, a few seconds after each
+  change, every couple of minutes while the app is open, and when you press a Sync
+  button. The sync server saves what it receives as a plain JSON file on the computer
+  it runs on, readable only by the user running it, and keeps recent copies of it.
+- Every device that syncs with the same server shares one log: what one device sends
+  (including deletions) appears on the others, and the server's copy, including any
+  edit made to the file on the server, is merged into this device's data. Each time
+  the app opens it also asks the server for targets, with your sync key, and targets
+  the server gives for today replace this device's targets for today. This keeps
+  happening even if you later turn Developer Mode off; to stop it, turn Developer
+  Mode on, clear the server address and save.
+
+**Keys.** The AI key and the sync key are stored in your browser's localStorage in
+plain text. They are not included in Export JSON. Any script running on the page can
+read them, so use keys you can revoke. Generated AI summaries are also saved in
+localStorage.
+
+**Service worker.** To work offline, the app keeps copies of food-search and barcode-lookup
+responses in the browser's cache until the next app update.
+
+## Scope
+
+- the live site, macroslog.co.uk
+- the beta site, beta.macroslog.co.uk (built from the `beta` branch)
+- the docs pages under macroslog.co.uk/docs/
+- the optional sync server in `sync-server/`
+
+Things that would count as a security problem include:
+
+- a crafted import file or server reply that executes script or breaks the page
 - a crafted payload that makes the page hang or exhaust memory
-- anything reaching the network unexpectedly, since the app is designed to work offline
+- data leaving the device in a way not described above
 
 ## Reporting
 
@@ -27,5 +73,5 @@ get an acknowledgement, and credit in the fix unless you would rather not.
 
 ## Supported versions
 
-The deployed site is the only supported version. It is built from `master` on every
-push, so a fix reaches users as soon as it merges.
+The live site is built from `master` on every push, so a fix reaches users as soon
+as it merges. The beta site is built from the `beta` branch and is for testing.

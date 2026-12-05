@@ -224,6 +224,74 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
+    <!-- ── Beta: two-way sync follow-ups ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Your style from the first moment</strong> — on a slow connection the app no longer opens in the default dark look and then switches to the style and theme you chose; they show from the first moment</li>
+            <li><strong>Bold menu and switches</strong> — in the Bold style on a phone, the bottom menu no longer slides away when you tap a switch in Settings. It hides only while the on-screen keyboard is up, and comes back as soon as you close the keyboard</li>
+            <li><strong>Status bar colour</strong> — on Android and in the installed app, the bar at the top now matches the page in every style and in Dark, Light and Auto (Auto follows your device), instead of a fixed colour per style</li>
+            <li><strong>Links in the beta docs</strong> — "Open App" in the docs on the beta site now opens the beta app instead of the live one</li>
+            <li><strong>Documentation on the beta</strong> — Settings → Documentation now opens the docs from the beta app instead of a not-found page, and What's New on the docs page now shows its cards on small phones</li>
+            <li><strong>Water after a dropped connection</strong> — if the connection drops just after a sync reached the server, the next sync no longer adds that water a second time</li>
+            <li><strong>Syncing with the cursor in a box</strong> — a computer left on Log Food (where the search box has the cursor) now syncs as usual; it only waits while you are actually typing</li>
+            <li><strong>Damaged data on the server</strong> — a broken record in the server's file (from a hand edit or a script) now stops the sync with a message naming it, instead of being copied to your device and stopping the app from opening</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>New sync address</strong> — giving the same server a new address (or adding a slash at the end) keeps syncing as before. Pointing the app at a server that holds another log asks before merging the two</li>
+            <li><strong>When sync fails</strong> — the Sync button on Today says Sync failed, Settings says since when and why (using the server's own message), and if it keeps failing you get one reminder each time you open the app</li>
+            <li><strong>Edits on two devices</strong> — when the same entry was changed on two devices, the sync message says which version was kept</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Sync server needs a key</strong> — the self-hosted sync server now refuses to start without an API key, so nobody else who can reach it can read or change your log. If you run one, make a key with <code>python server.py --new-key</code>, start the server with <code>SYNC_API_KEY</code> set to it, and enter the same key under Settings → Sync Server on every device. Running it with <code>--no-auth</code> still works, but only for the app on that same computer</li>
+            <li><strong>Sync server, other protections</strong> — only Macrolog's own sites and localhost can call the server from a browser, uploads must be sent as JSON, and the server's files and backups can only be read by you. The same protections the live site's server got</li>
+            <li><strong>Missing sync key</strong> — a device with no key saved now says the server needs one and where to enter it, instead of saying the key is wrong</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Beta: two-way sync never deletes by accident ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">2 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Two-way sync and an older server copy</strong> — if your sync server's data is restored from an older backup, or a script saves an old copy over it, your devices no longer delete what you logged since. They notice the older copy, put their newer records back on the server and tell you</li>
+            <li><strong>Two-way sync and a lost server file</strong> — if the server's data file is lost and a new or freshly cleared device syncs first, your other devices no longer delete their log. They upload it again</li>
+            <li><strong>Importing a backup on a synced device</strong> — the backup's meals and settings are added; nothing newer is deleted from the server or your other devices</li>
+            <li><strong>Duplicated meals</strong> — meals without an id (from a hand-made or older file) are no longer doubled on the first two-way sync with a server that holds a one-way copy of them</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Deleting with two-way sync</strong> — something is only removed from your other devices when you delete it with a delete button. Records that go missing on a device any other way (damaged storage, a failed save, an import) or on the server are put back from the other copy instead</li>
+            <li><strong>Sync paused</strong> — when deletion markers that no delete button made (for example written by a script), or a very large number of deletions at once, would remove records from a device, the sync now lists them by kind (food entries, weights and so on) and offers <em>Keep this device's data and upload it</em>, <em>Delete them</em> or <em>Decide later</em>. The Sync button on Today says Sync paused until you choose</li>
+            <li><strong>Sync server backups</strong> — the server keeps a copy of your data before every change (the last 10, plus one a day for two weeks), and its README explains how to restore one</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Beta: two-way sync ── -->
     <div class="release">
       <div class="release-dot"></div>
@@ -241,6 +309,24 @@
             <li><strong>Trends</strong> — 6-month and 1-year ranges with one bar per week, a 7-day average calorie line, and average macros and days logged in the summary</li>
             <li><strong>Two-way sync</strong> — every device pointed at your sync server shares one log. Changes merge entry by entry, sync a few seconds after each change, and a sync that would delete a large part of your log asks first</li>
             <li><strong>Sync server</strong> — new <code>/sync/state</code> endpoint with revision checks, atomic writes and tests</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Gradient style</strong> — the bottom nav no longer slips below the screen in a phone browser tab, and scrolling Today is lighter because the cards no longer blur what is behind them</li>
+            <li><strong>Retro style, Light theme</strong> — food names, meal names and “remaining” were dark text on black cards and could not be read; the cards are now cream like the rest of the page</li>
+            <li><strong>Easier to read in every style</strong> — button labels, grey captions and the active nav label now have enough contrast in Bold, Zen, Soft, Editorial, Retro and Gradient, in both themes. Colours moved only as far as needed to keep each style’s look</li>
+            <li><strong>Bold style on a 320px phone</strong> — the three macro tiles fit the screen instead of making Today scroll sideways</li>
+            <li><strong>No more Google Fonts</strong> — Bold, Zen and Gradient now ship their fonts with the app, so nothing is sent to Google, the first screen no longer waits for a font server, and a style you have used online keeps its font offline. The default style and Soft, Editorial and Retro use no web font</li>
+            <li><strong>Recipe drafts</strong> — a draft you reopen now saves itself as you edit it, and keeps its empty-pan and full-pan weights. Save Recipe is always on the sheet and says what is missing; Save as Draft is offered for new recipes and drafts only, so a finished recipe can no longer be turned back into a draft</li>
+            <li><strong>Deleting a draft</strong> — the bin asks first when the draft has ingredients, and with the app open in two tabs it can no longer delete a finished recipe by mistake</li>
+            <li><strong>Recipes without a cooked weight</strong> — can’t be logged until the weight is added, so they never add an entry with blank calories. Saving one recipe no longer throws away a new recipe you had started</li>
+            <li><strong>Enter on a manual ingredient</strong> — moves to the next empty box instead of adding the ingredient at 0 kcal; it adds once the name and calories are filled</li>
+            <li><strong>Barcode from a photo</strong> — when a photo shows a QR code or a shipping code as well, the product barcode is used. A photo with no readable barcode gives up after about 4 seconds instead of holding up the page</li>
+            <li><strong>Typed barcodes</strong> — a number typed with spaces, as printed on the pack, is looked up as a barcode, and one with a wrong digit says so</li>
+            <li><strong>Pasting text</strong> — pasting into Search or the nutrition text box works again when the text was copied from Excel, Word or a web page</li>
+            <li><strong>Trends</strong> — today is left out of the 7-day average and the last weekly bar until it is over, so the chart no longer dips every morning. Weeks with few days logged are drawn paler, and 1Y covers a full 365 days</li>
           </ul>
         </div>
       </div>

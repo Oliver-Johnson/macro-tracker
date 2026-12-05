@@ -1,8 +1,11 @@
 # Beta channel
 
 The beta app at beta.macroslog.co.uk is built from the `beta` branch of this repo.
-Every push to `beta` runs `.github/workflows/publish-beta.yml`, which builds the site
-with `build.sh` and pushes it to the `Oliver-Johnson/MacrosLog-beta` repo. That repo
+Every push to `beta` runs `.github/workflows/publish-beta.yml`, which first runs the checks
+(`ci.yml` and `test.yml`) on that commit and only if they all pass builds the site
+with `build.sh` and pushes it to the `Oliver-Johnson/MacrosLog-beta` repo. The build starts
+from an empty folder and includes the docs pages and `404.html`, so the site is exactly
+what the build produces. If the checks fail nothing is published; fix the branch and push again. That repo
 only exists because GitHub Pages serves one site per repo; don't edit it by hand, as
 the next publish overwrites it.
 
