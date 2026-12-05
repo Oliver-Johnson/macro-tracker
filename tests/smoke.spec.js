@@ -595,6 +595,100 @@ test.describe('returning user', () => {
       await expect(page.locator('#recipe-pan-empty')).toHaveValue('700');
       await expect(page.locator('#recipe-pan-empty')).toBeVisible();
     });
+
+    // ─── Drafts and two-way sync, against a stand-in sync server (page.route) ───
+    // It answers like sync-server/server.py: GET gives the data and its revision (or
+    // "unchanged"), PUT needs the revision it started from, and a recipe an upload
+    // leaves out without a deletion marker is put back.
+    async function stubSyncServer(page) {
+      const srv = { data: null, rev: 0, puts: [] };
+      await page.route('**/stub-sync/sync/state**', async route => {
+        const req = route.request();
+        const json = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+        if (req.method() === 'GET') {
+          const asked = new URL(req.url()).searchParams.get('rev');
+          if (srv.data && asked === String(srv.rev)) return json({ rev: String(srv.rev), unchanged: true });
+          return json({ rev: String(srv.rev), data: srv.data || {} });
+        }
+        const { baseRev, data } = JSON.parse(req.postData());
+        if (baseRev !== String(srv.rev)) return route.fulfill({ status: 409, contentType: 'application/json', body: '{}' });
+        srv.puts.push(data);
+        const marked = (data._deleted && data._deleted.recipes) || {};
+        let restored = 0;
+        for (const r of (srv.data && srv.data.recipes) || []) {
+          if (!data.recipes.some(x => x.id === r.id) && !marked[r.id]) { data.recipes.push(r); restored++; }
+        }
+        const seq = ((srv.data && srv.data._sync && srv.data._sync.seq) || 0) + 1;
+        data._sync = Object.assign({}, data._sync, { id: 'stub-server', seq });
+        srv.data = data;
+        srv.rev++;
+        return json({ rev: String(srv.rev), id: 'stub-server', seq, restored });
+      });
+      return srv;
+    }
+    const settleSync = page => page.waitForFunction(() => !syncInFlight && !syncTimer, null, { timeout: 15000 });
+    async function syncOnce(page) {
+      await settleSync(page);
+      await page.evaluate(() => syncNow());
+      await settleSync(page);
+    }
+    async function seedSynced(page, recipes) {
+      await page.evaluate(r => {
+        localStorage.setItem('mt_recipes', JSON.stringify(r));
+        localStorage.setItem('syncServerUrl', location.origin + '/stub-sync');
+      }, recipes);
+      await page.reload();
+      await settleSync(page); // the app syncs as it opens
+      await openView(page, 'Recipes');
+    }
+    const DRAFT_SYNC = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, savedAt: '2026-12-01T10:00:00.000Z',
+      ingredients: [{ name: 'Carrot', weight: 200, kcal: 41, protein: 1, carbs: 10, fat: 0 }],
+      totalNutrition: { kcal: 82, protein: 2, carbs: 20, fat: 0 } };
+
+    test('a draft deleted with the bin is deleted everywhere by two-way sync and does not come back', async ({ page }) => {
+      const srv = await stubSyncServer(page);
+      await seedSynced(page, [DRAFT_SYNC, FINISHED]);
+      await syncOnce(page);
+      expect(srv.data.recipes.map(r => r.id).sort()).toEqual(['dr1', 'fin1']);
+
+      page.once('dialog', d => d.accept());
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).locator('[title="Delete draft"]').click();
+      await expect(page.locator('#toast')).toHaveText('Draft deleted');
+      // Noted as a delete-button deletion, like every other recipe deletion
+      expect(await page.evaluate(() => Object.keys(LS.get(SYNC_BASE_KEY).ui.recipes))).toEqual(['dr1']);
+
+      await syncOnce(page);
+      expect(srv.data._deleted.recipes.dr1).toMatchObject({ ui: 1 });
+      expect(srv.data.recipes.map(r => r.id)).toEqual(['fin1']);
+      expect((await stored(page)).map(r => r.id)).toEqual(['fin1']);
+
+      // Later syncs (one after reopening the app) leave it deleted
+      await page.reload();
+      await settleSync(page);
+      await syncOnce(page);
+      expect((await stored(page)).map(r => r.id)).toEqual(['fin1']);
+      expect(srv.data.recipes.map(r => r.id)).toEqual(['fin1']);
+      await openView(page, 'Recipes');
+      await expect(page.locator('.recipe-card', { hasText: 'Half-built stew' })).toHaveCount(0);
+    });
+
+    test('typing in a reopened draft uploads once when typing stops, not on every key', async ({ page }) => {
+      const srv = await stubSyncServer(page);
+      await seedSynced(page, [DRAFT_SYNC, FINISHED]);
+      await syncOnce(page);
+      const before = srv.puts.length;
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).getByRole('button', { name: 'Edit' }).click();
+      await page.locator('#recipe-name-input').press('End');
+      await page.locator('#recipe-name-input').pressSequentially(' with leeks', { delay: 80 });
+      // Every key autosaved into the draft's own record...
+      expect((await stored(page)).find(r => r.id === 'dr1').name).toBe('Half-built stew with leeks');
+      // ...but nothing was uploaded while typing
+      expect(srv.puts.length).toBe(before);
+      await settleSync(page);
+      expect(srv.puts.length).toBe(before + 1);
+      // The upload carries the edit like any other recipe edit
+      expect(srv.data.recipes.find(r => r.id === 'dr1')).toMatchObject({ name: 'Half-built stew with leeks', draft: true });
+    });
   });
 
   test('quick add logs an entry that shows on Today and survives a reload', async ({ page }) => {
