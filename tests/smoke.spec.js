@@ -4802,6 +4802,15 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     await expect(page.locator('#toast')).toHaveText('Barcode not found — try search');
   });
 
+  test('the tour\'s Trends step describes the one chart Trends has', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const body = await page.evaluate(() => TOUR_STEPS.find(s => s.view === 'trends').body);
+    expect(body).toContain('One chart shows your daily calories, split into protein, carbs and fat, with your weight');
+    expect(body).not.toMatch(/charts/);
+    expect(await page.locator('#view-trends svg#trends-svg').count()).toBe(1);
+  });
+
   test('Restore pre-tour backup asks before an older backup replaces newer entries, and a second tap brings them back', async ({ page }) => {
     await seedWith(page, {});
     await page.goto('/');
