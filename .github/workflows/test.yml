@@ -25,31 +25,33 @@ jobs:
       - name: Install Playwright
         run: npm install --no-save playwright@1.56.1
 
-      # Why two install steps: on some runs the system package download behind
-      # "--with-deps" stalls and prints nothing, which used to hold the whole
-      # job until its 20 minute limit and show as "cancelled". Now apt gives up
-      # on a stalled download after 30 seconds and retries, the first install
-      # attempt is capped at 6 minutes, and if it still fails a second attempt
-      # (capped at 8 minutes) gets a fresh start. A second failure fails the job
-      # with a clear step name.
-      - name: Make apt give up on stalled downloads
+      # The system package install (apt, run as root) sometimes stalls silently,
+      # which used to hold the job until its 20 minute limit ("cancelled").
+      # A step time limit cannot stop a root process, so each try runs under a
+      # root "timeout" that kills the whole try, then cleans up and tries again
+      # (3 tries of at most 3 minutes). Browsers are downloaded separately,
+      # without root. Worst case fits well inside 20 minutes.
+      - name: Install system packages for the browsers
+        timeout-minutes: 12
         run: |
-          printf '%s\n' \
-            'Acquire::http::Timeout "30";' \
-            'Acquire::https::Timeout "30";' \
-            'Acquire::Retries "3";' \
-            | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+          node="$(command -v node)"
+          for attempt in 1 2 3; do
+            echo "Attempt $attempt of 3"
+            if sudo timeout --kill-after=15s 3m "$node" node_modules/playwright/cli.js install-deps chromium webkit; then
+              exit 0
+            fi
+            echo "::warning::System package install attempt $attempt failed or stalled"
+            sudo pkill -9 -x apt-get || true
+            sudo pkill -9 -x dpkg || true
+            sudo pkill -9 -f '/usr/lib/apt/method[s]/' || true
+            sudo timeout 45s dpkg --configure -a || true
+          done
+          echo "::error::System packages for the browsers could not be installed after 3 tries"
+          exit 1
 
       - name: Install browsers
-        id: install_browsers
-        timeout-minutes: 6
-        continue-on-error: true
-        run: npx playwright install --with-deps chromium webkit
-
-      - name: Install browsers (second try)
-        if: steps.install_browsers.outcome != 'success'
-        timeout-minutes: 8
-        run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 4
+        run: npx playwright install chromium webkit
 
       - name: Run smoke tests (Chromium + WebKit)
         env:
