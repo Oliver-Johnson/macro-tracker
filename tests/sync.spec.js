@@ -13,9 +13,9 @@ const SYNC_PORT = Number(process.env.MT_SYNC_PORT || 4391);
 // MT_SYNC_SERVER runs another server.py (for example an older one) instead
 const SERVER_PY = process.env.MT_SYNC_SERVER || path.join(__dirname, '..', 'sync-server', 'server.py');
 const HAS_FLASK = spawnSync(PYTHON, ['-c', 'import flask, flask_cors']).status === 0;
-// The server runs with a key, as real users' servers must, and every device sends it
-const SYNC_KEY = 'test-key-' + Math.random().toString(36).slice(2);
-const AUTH = { Authorization: 'Bearer ' + SYNC_KEY };
+// The server runs with a key, as real users' servers must, and every device sends it.
+// Each test's server gets its own key.
+const newKey = () => 'test-key-' + Math.random().toString(36).slice(2);
 
 // Runs server.py bound to loopback on SYNC_PORT without editing it
 const RUN_SERVER = [
@@ -29,27 +29,34 @@ const test = base.extend({
   sync: async ({}, use, testInfo) => {
     const home = testInfo.outputPath('home');
     fs.mkdirSync(home, { recursive: true });
+    const key = newKey();
+    const auth = { Authorization: 'Bearer ' + key };
     const proc = spawn(PYTHON, ['-c', RUN_SERVER, SERVER_PY, String(SYNC_PORT)], {
-      env: { ...process.env, HOME: home, SYNC_API_KEY: SYNC_KEY, PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore',
+      env: { ...process.env, HOME: home, SYNC_API_KEY: key, PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore',
     });
     const url = `http://127.0.0.1:${SYNC_PORT}`;
     const file = path.join(home, '.claude', 'garmin-tools', 'food_log_export.json');
     for (let i = 0; ; i++) {
-      try { if ((await fetch(url + '/health', { headers: AUTH })).ok) break; } catch {}
+      try { if ((await fetch(url + '/health', { headers: auth })).ok) break; } catch {}
       if (i > 100) throw new Error('the sync server did not start');
       await new Promise(r => setTimeout(r, 100));
     }
     const server = {
-      url, file,
+      url, file, key, auth,
+      contexts: [], // the test's devices, closed when it ends so they can't sync with the next test's server
       // The server's revision, asked with the key
-      rev: async () => (await (await fetch(url + '/sync/state', { headers: AUTH })).json()).rev,
+      rev: async () => (await (await fetch(url + '/sync/state', { headers: auth })).json()).rev,
       read: () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
       write: data => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); },
       remove: () => fs.rmSync(file, { force: true }),
       entries: () => { const d = server.read(); return d && Array.isArray(d.logs) ? d.logs.flatMap(x => x.entries || []) : []; },
     };
     await use(server);
+    for (const ctx of server.contexts) await ctx.close().catch(() => {});
+    // Wait until it has stopped, so the next test can't reach this server on the same port
+    const exited = proc.exitCode !== null || proc.signalCode !== null ? null : new Promise(r => proc.once('exit', r));
     proc.kill();
+    await exited;
   },
 });
 
@@ -94,6 +101,7 @@ function seedUser() {
 // A device: its own browser context, pointed at the sync server. It syncs as the app opens.
 async function device(browser, baseURL, server, { seeded = false, init = null, width = 390, height = 844 } = {}) {
   const ctx = await browser.newContext({ baseURL, viewport: { width, height }, serviceWorkers: 'block' });
+  if (server.contexts) server.contexts.push(ctx);
   await ctx.route(u => u.protocol.startsWith('http') && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', r => r.abort());
   const page = await ctx.newPage();
   page.errors = []; page.dialogs = [];
@@ -107,7 +115,7 @@ async function device(browser, baseURL, server, { seeded = false, init = null, w
     localStorage.setItem('syncServerUrl', url);
     if (key) localStorage.setItem('syncApiKey', key);
     if (init) new Function(init)();
-  }, { url: server.url, key: SYNC_KEY, init });
+  }, { url: server.url, key: server.key, init });
   if (seeded) await page.addInitScript(seedUser);
   await page.addInitScript(() => {
     window.__toasts = [];
@@ -656,7 +664,7 @@ test('damaged records on the server stop the sync before anything is written (SY
   noErrors(phone);
   // The server refuses uploads of the wrong shape
   const rev = await server.rev();
-  const put = await fetch(server.url + '/sync/state', { method: 'PUT', headers: { ...AUTH, 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: rev, data: { logs: 'not a list' } }) });
+  const put = await fetch(server.url + '/sync/state', { method: 'PUT', headers: { ...server.auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: rev, data: { logs: 'not a list' } }) });
   expect(put.status).toBe(400);
 });
 
@@ -681,7 +689,7 @@ test('a device without the server\'s key is told so and changes nothing on the s
     document.getElementById('set-sync-url').value = url;
     document.getElementById('set-sync-key').value = ' ' + key + ' '; // pasted with spaces
     saveSyncSettings();
-  }, { url: server.url, key: SYNC_KEY });
+  }, { url: server.url, key: server.key });
   await settle(desk);
   expect(await desk.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
   expect(await ids(desk)).toEqual(server.entries().map(e => e.id).sort());
