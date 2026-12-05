@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Developer &amp; AI Features — Macrolog</title>
-  <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and nutrition-label parsing.">
+  <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and summaries.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,7 +19,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink:      #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent:   #6c63ff;
+      --sc-accent:   #675eff;
       --sc-accent2:  #9c94ff;
       --sc-protein:  #4ade80;
       --sc-carbs:    #facc15;
@@ -51,6 +52,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -71,6 +73,9 @@
 
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -195,7 +200,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -360,7 +365,7 @@
       gap: var(--sc-2);
       font-size: 0.95rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 11px 24px;
       border-radius: 64px;
@@ -429,6 +434,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -437,6 +443,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -453,7 +460,7 @@
     </a>
 
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -466,7 +473,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
 
     <!-- ── Page hero ── -->
     <section class="page-hero">
@@ -474,7 +481,7 @@
         <p class="t-label">Feature Guide</p>
         <h1 class="t-display">Developer &amp; AI Features</h1>
         <p class="t-lead">
-          Run your own lightweight sync server to keep your macros on infrastructure you control, and plug in your own AI provider for meal descriptions and label parsing. Both are optional and off by default.
+          Run your own lightweight sync server to keep your macros on infrastructure you control, and plug in your own AI provider for meal descriptions and summaries. Both are optional and off by default.
         </p>
       </div>
     </section>
@@ -571,23 +578,24 @@ SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Supported providers</h3>
           <ul class="doc-list">
-            <li><strong>OpenAI</strong> — GPT-4o</li>
-            <li><strong>Anthropic</strong> — Claude</li>
-            <li><strong>Google</strong> — Gemini</li>
+            <li><strong>OpenAI</strong> — GPT-4o mini by default</li>
+            <li><strong>Anthropic</strong> — Claude Sonnet 5.5 by default</li>
+            <li><strong>Google</strong> — Gemini 2.5 Flash by default</li>
           </ul>
+          <p class="t-body">Type another model name in <strong>Model override</strong> if you prefer.</p>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Setting up</h3>
           <ul class="step-list">
-            <li>Go to <strong>Settings → AI Features</strong>.</li>
-            <li>Enter your <strong>API key</strong> and select your <strong>provider</strong>.</li>
-            <li>Tap <strong>Save</strong>.</li>
+            <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>.</li>
+            <li>In the <strong>AI Features</strong> card, switch on <strong>Enable AI</strong>, choose your <strong>provider</strong> and paste your <strong>API key</strong>.</li>
+            <li>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food.</li>
           </ul>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">What AI can do</h3>
           <ul class="doc-list">
-            <li><strong>Describe a meal</strong> — tap “Describe” in Log Food and type something like “bowl of oats with blueberries and honey, about 350g”. The AI estimates the macros and logs it directly.</li>
-            <li><strong>Parse a nutrition label</strong> — point your camera at a label or paste text. AI extracts the exact macro values and pre-fills the log form.</li>
-            <li><strong>Interpret OCR output</strong> — when a barcode lookup fails or a label scan is unclear, AI cleans up garbled OCR text and pulls out the correct numbers.</li>
+            <li><strong>Describe a meal</strong> — tap “✨ Describe” in Log Food and type something like “bowl of oats with blueberries and honey, about 350g”. The AI estimates the calories and macros. Check the figures, change any that look wrong, then tap <strong>Add to Log</strong>.</li>
+            <li><strong>Daily summary and weekly review</strong> — tap <strong>Generate</strong> on the AI Daily Summary card on Today or the AI Weekly Review card on Trends.</li>
+            <li><strong>Label scanning does not use AI.</strong> It runs on your device with no API key.</li>
           </ul>
 
           <div class="callout" style="margin-top: var(--sc-9);">
@@ -596,7 +604,7 @@ SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
             <ul class="doc-list">
               <li>Be specific with descriptions — include approximate <strong>weights or portions</strong> for better estimates.</li>
               <li>Review AI-estimated macros before saving — treat them as a <strong>starting point</strong>, not ground truth.</li>
-              <li>API calls use a small amount of tokens; typical daily use costs <strong>less than $0.01</strong>.</li>
+              <li>Each request uses a small number of tokens, charged by your provider at its own rates.</li>
             </ul>
           </div>
         </div>

@@ -11,7 +11,7 @@ Macrolog (macroslog.co.uk) is a publicly used PWA for tracking daily calories an
 **Rule: whenever you commit changes to index.html or sw.js, update the What's New section and changelog before pushing.**
 
 ## Versioning
-- Format: `Version YYYY-MM-DD.N` in index.html (~line 380) and matching `CACHE_NAME`/`APP_VERSION` in sw.js
+- Format: `Version YYYY-MM-DD.N` in index.html (search for `Version 20`) and matching `CACHE_NAME`/`APP_VERSION` in sw.js
 - Bump the patch number (N) with every commit
 - CI checks version consistency between index.html and sw.js — they must match
 
