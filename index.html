@@ -3035,7 +3035,18 @@ function saveEditEntryToFoods() {
   const customs = getCustomFoods();
   // Replace existing entry with same barcode/name, or add new
   const existing = barcode ? customs.findIndex(f => f.barcode === barcode) : customs.findIndex(f => f.name === name);
-  const entry = {
+  // A food already saved keeps every detail this sheet does not show (fibre, sugar, saturated fat,
+  // sodium, barcode...); any of fibre, sugar and sodium it lacks come from this entry, per 100 g.
+  const old = existing >= 0 ? customs[existing] : null;
+  const kept = {};
+  if (old) {
+    const ew = num(e.weight);
+    ['fibre', 'sugar', 'sodium'].forEach(k => {
+      if (old[k] === undefined && ew > 0 && readNumber(e[k]) !== null) kept[k] = Math.round(e[k] * 100 / ew * 1000) / 1000;
+    });
+    Object.assign(kept, old);
+  }
+  const entry = { ...kept,
     id: existing >= 0 ? customs[existing].id : uid(),
     name,
     kcal: r1(kcal * factor),
@@ -3043,7 +3054,7 @@ function saveEditEntryToFoods() {
     carbs: r1(carbs * factor),
     fat: r1(fat * factor),
     defaultWeight: w,
-    barcode
+    barcode: barcode || (old && old.barcode) || null
   };
   if (existing >= 0) customs[existing] = entry;
   else customs.push(entry);

@@ -4755,6 +4755,27 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     expect([soup.servings, soup.note, soup.totalWeight]).toEqual([undefined, 'kept', 1000]);
   });
 
+  test('"Save to your foods" in the edit sheet updates the figures it shows and keeps every other saved detail', async ({ page }) => {
+    const granola = { id: 'cf1', name: 'Granola', kcal: 450, protein: 10, carbs: 60, fat: 18, fibre: 7, sugar: 20, satFat: 3, sodium: 0.2,
+      potassium: 300, cholesterol: 0, barcode: '5012345678900', defaultWeight: 50, brand: 'Kept as it is' };
+    const nuts = { id: 'cf2', name: 'Nuts', kcal: 600, protein: 20, carbs: 10, fat: 50 };
+    await seedWith(page, { mt_custom_foods: [granola, nuts], mt_logs: [{ date: '2026-12-01', entries: [
+      { id: 'e1', name: 'Granola', meal: 'Breakfast', weight: 50, kcal: 225, protein: 5, carbs: 30, fat: 9, fibre: 3.5, sugar: 10, sodium: 0.1, barcode: '5012345678900' },
+      { id: 'e2', name: 'Nuts', meal: 'Snacks', weight: 30, kcal: 180, protein: 6, carbs: 3, fat: 15, fibre: 2.4, sugar: 1.2, sodium: 0.003 }] }] });
+    await page.goto('/');
+    const save = async (name, kcal) => {
+      await page.locator('#food-log-list .log-entry').filter({ hasText: name }).getByTitle('Edit').click();
+      await page.fill('#edit-kcal', kcal);
+      await page.locator('#edit-entry-modal').getByRole('button', { name: 'Save to your foods', exact: true }).click();
+    };
+    await save('Granola', '250');
+    await save('Nuts', '195');
+    const [g, n] = await stored(page, 'mt_custom_foods');
+    expect(g).toEqual({ ...granola, kcal: 500 });
+    // A saved food without fibre, sugar or sodium takes them from the logged entry, per 100 g
+    expect(n).toEqual({ ...nuts, kcal: 650, defaultWeight: 30, barcode: null, fibre: 8, sugar: 4, sodium: 0.01 });
+  });
+
   test('Restore pre-tour backup asks before an older backup replaces newer entries, and a second tap brings them back', async ({ page }) => {
     await seedWith(page, {});
     await page.goto('/');
