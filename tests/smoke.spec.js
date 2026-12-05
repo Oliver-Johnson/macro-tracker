@@ -4776,6 +4776,32 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     expect(n).toEqual({ ...nuts, kcal: 650, defaultWeight: 30, barcode: null, fibre: 8, sugar: 4, sodium: 0.01 });
   });
 
+  test('a barcode lookup that never gets an answer gives up after 10 seconds, like search, and falls back as offline', async ({ page }) => {
+    const remembered = { name: 'Remembered bar', kcal: 400, protein: 8, carbs: 50, fat: 18, defaultWeight: 40, barcode: '5000112637922' };
+    await seedWith(page, { mt_barcode_cache: { '5000112637922': remembered } });
+    let asked = 0;
+    await page.route('https://world.openfoodfacts.org/api/v0/product/**', () => { asked++; }); // never answers
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    const lookUp = code => page.evaluate(c => { document.getElementById('barcode-input').value = c; lookupTypedBarcode(); }, code);
+    // A remembered copy is used
+    await lookUp('5000112637922');
+    await expect(page.locator('#scan-status')).toHaveText('Looking up barcode…');
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.runFor(9000);
+    await expect(page.locator('#weight-modal')).not.toHaveClass(/\bopen\b/);
+    await page.clock.runFor(1500);
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#weight-modal')).toContainText('Remembered bar');
+    await page.locator('#weight-modal .modal-close').click();
+    // With none, the usual "not found" message
+    await lookUp('5000112637939');
+    await expect.poll(() => asked).toBe(2);
+    await page.clock.runFor(10500);
+    await expect(page.locator('#scan-status')).toHaveText('Product not found — try search tab.');
+    await expect(page.locator('#toast')).toHaveText('Barcode not found — try search');
+  });
+
   test('Restore pre-tour backup asks before an older backup replaces newer entries, and a second tap brings them back', async ({ page }) => {
     await seedWith(page, {});
     await page.goto('/');
