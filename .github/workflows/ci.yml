@@ -1,10 +1,13 @@
 name: CI
 
+# A push to beta runs these checks as part of "Publish beta" (workflow_call below),
+# so the publish can wait for them; they are not started a second time by the push.
 on:
   push:
-    branches: [master, beta]
+    branches: [master]
   pull_request:
     branches: [master, beta]
+  workflow_call:
 
 permissions:
   contents: read

@@ -399,6 +399,8 @@
         grid-template-columns: 1fr;
         gap: var(--sc-8);
       }
+      /* In one column the cards scroll under this text: kept sticky it would cover them */
+      #whats-new .whats-new__meta { position: static; }
     }
 
     .whats-new__meta {
@@ -1165,6 +1167,8 @@
       stroke-width: 18;
     }
   </style>
+  <!-- With JavaScript off, show what the scroll animations would otherwise keep hidden -->
+  <noscript><style>.wipe-card, .feature-card, .ai-card, .step { opacity: 1 !important; transform: none !important; clip-path: none !important; }</style></noscript>
 </head>
 <body>
 
@@ -1237,7 +1241,7 @@
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. These make two-way sync on the beta safe when the server's data is lost or restored, or a backup is imported, and make it say plainly when it isn't working. The one before dropped the wearable sync promise from the Exercise card, reads barcodes from photos and screenshots for computers without a camera, gives laptops and desktops a layout of their own across Today, Log Food, Settings and Fasting, lets you add recipe ingredients with the Enter key, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
+              Every release is driven by real use. The beta now has two-way sync that is safe when the server's data is lost or restored, barcodes read from photos and screenshots, a layout for laptops and desktops and a choice of visual styles. It also fixes recipes, Trends, custom foods, chart dates and the first-run tour, helps new users set their own targets, and no longer promises wearable sync. Each card below says what changed.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1813,6 +1817,15 @@
   </footer>
 
   <script>
+    // Browsers without IntersectionObserver: everything counts as on screen at once, so nothing
+    // below stays hidden
+    if (!('IntersectionObserver' in window)) {
+      window.IntersectionObserver = function (callback) {
+        this.observe = function (el) { callback([{ isIntersecting: true, target: el }]); };
+        this.unobserve = function () {};
+      };
+    }
+
     // ── Intersection Observer: wipe-reveal for What's New cards ──
     (function () {
       var cards = document.querySelectorAll('.wipe-card');
@@ -1820,6 +1833,8 @@
 
       // Watch the cards' column rather than the cards: Chromium treats an element
       // clipped to nothing (the cards' starting clip-path) as never intersecting.
+      // The column grows with every release, so the reveal starts when its top edge is a little
+      // way up the screen, never when a share of it is on screen (a tall column never would be).
       var column = cards[0].parentElement;
       var obs = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
@@ -1830,7 +1845,7 @@
             obs.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.15 });
+      }, { threshold: 0, rootMargin: '0px 0px -15% 0px' });
 
       obs.observe(column);
     })();

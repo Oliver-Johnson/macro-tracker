@@ -1,20 +1,41 @@
 name: Publish beta
 
-# Publishes the beta branch to beta.macroslog.co.uk. GitHub Pages serves one
-# site per repo, so the built site is pushed to Oliver-Johnson/MacrosLog-beta,
-# which serves it. Setup: .github/beta/README.md
+# Publishes the beta branch to beta.macroslog.co.uk, but only after the checks
+# have passed for the very same commit. GitHub Pages serves one site per repo, so
+# the built site is pushed to Oliver-Johnson/MacrosLog-beta, which serves it.
+# Setup: .github/beta/README.md
+#
+# The checks (ci.yml and test.yml) are run from here as called workflows, so they
+# test exactly this commit, and "publish" starts only if both succeeded. A red
+# check means nothing is published and the site keeps its last good build.
+# They hold no secrets: the deploy key is passed to the publish job only.
 
 on:
   push:
     branches: [beta]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# One run at a time for the whole workflow, checks included, so a newer push
+# can never be published before an older one. A run waiting behind another is
+# replaced by the newest push, which contains the older ones. The group is per
+# branch, so a manual run on another branch (checks only) never replaces a beta run.
 concurrency:
-  group: publish-beta
+  group: publish-beta-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  smoke:
+    uses: ./.github/workflows/test.yml
+
   publish:
+    needs: [ci, smoke]
+    if: github.ref == 'refs/heads/beta'
     runs-on: ubuntu-latest
     steps:
       - name: Check deploy key is set
@@ -26,11 +47,14 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      # Defaults to the commit that triggered this run, the one the checks tested
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: src
+          persist-credentials: false
 
-      - uses: actions/checkout@v4
+      # The deploy key is kept in this checkout's git config so the push below can use it
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Oliver-Johnson/MacrosLog-beta
           ssh-key: ${{ secrets.BETA_DEPLOY_KEY }}
