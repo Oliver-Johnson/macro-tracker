@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-01.9';
-const APP_VERSION = '2026-12-01.9';
+const CACHE_NAME = 'macro-tracker-2026-12-03.1';
+const APP_VERSION = '2026-12-03.1';
 // Web fonts live in their own cache so an app update (new CACHE_NAME) does not throw them away
 const FONT_CACHE = 'macro-tracker-fonts-1';
 // Paths are relative to this file, so the app also works from a sub-folder (BASE is "/" on
@@ -9,10 +9,10 @@ const APP_KEY = self.location.origin + BASE;
 // "./" and "./index.html" are the same page: it is downloaded and stored once, under "./"
 const STATIC_ASSETS = [
   './',
-  './manifest.json',
-  './icon-192.svg',
-  './icon-512.svg'
+  './manifest.json'
 ];
+// Home-screen icons are stored too, but one that fails to download never stops the install
+const ICONS = ['./icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 // The libraries in vendor/ (barcode and label readers) are not downloaded at install. Each is
 // kept, once fetched, in its own cache named after its folder (which carries its version), so an
@@ -47,7 +47,8 @@ self.addEventListener('install', e => {
   e.waitUntil(
     // "reload": never store a stale copy from the browser's own cache as the new version
     caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS.map(u => new Request(u, { cache: 'reload' })))
-      .then(() => cache.put(MARKER, new Response(APP_VERSION))))
+      .then(() => cache.put(MARKER, new Response(APP_VERSION)))
+      .then(() => Promise.all(ICONS.map(u => cache.add(new Request(u, { cache: 'reload' })).catch(() => {})))))
       // activate immediately; open pages offer "Tap to update" instead of reloading
       .then(() => safeToTakeOverNow().catch(() => true))
       .then(now => { if (now) return self.skipWaiting(); })

@@ -35,7 +35,7 @@ if [ "$out_real" = / ] || [[ "$src_real/" == "$out_real"/* ]]; then
 fi
 find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 
-for f in index.html sw.js 404.html icon-192.svg icon-512.svg .nojekyll; do
+for f in index.html sw.js 404.html icon-192.svg icon-512.svg icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png .nojekyll; do
   cp "$src/$f" "$out/$f"
 done
 cp "$here/CNAME" "$here/manifest.json" "$out/"

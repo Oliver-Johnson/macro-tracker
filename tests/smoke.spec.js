@@ -1892,6 +1892,8 @@ test.describe('backups and damaged data', () => {
     });
     await page.goto('/');
     await quickAdd(page, SNACK); // one entry made by the live code path
+    // That save asks the browser once to keep the data; wait for its answer to be stored
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).not.toBeNull();
     await page.evaluate(() => {
       localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
       localStorage.setItem('syncApiKey', 'secret-sync-key');
@@ -1916,6 +1918,10 @@ test.describe('backups and damaged data', () => {
     expect(Object.keys(backup.barcodeCache)).toEqual(['5011']);
     expect(backup.aiDailySummary).toHaveProperty('2026-11-30');
     for (const secret of ['sk-secret-ai-key', 'secret-sync-key', '127.0.0.1:9']) expect(text).not.toContain(secret);
+    // Device preferences written meanwhile (export time, the browser's answer about keeping data)
+    // are not in the backup, and importing leaves them as they are.
+    const prefs = await page.evaluate(() => [localStorage.getItem('mt_last_export'), localStorage.getItem('mt_persist_asked')]);
+    expect(prefs[0]).not.toBeNull();
 
     // Change things, then restore the file over them.
     await page.evaluate(() => {
@@ -1933,8 +1939,11 @@ test.describe('backups and damaged data', () => {
     expect(confirmText).toContain('1 recipe');
     expect(confirmText).toContain('1 saved food');
     expect(confirmText).not.toContain('left out');
+    const after = await allStorage(page);
+    expect([after.mt_last_export || null, after.mt_persist_asked || null]).toEqual(prefs);
+    for (const k of ['mt_last_export', 'mt_persist_asked']) { delete after[k]; delete before[k]; }
     // Beta: on a synced device the import also tells the next two-way sync to merge, not delete
-    expect(await allStorage(page)).toEqual({ ...before, mt_sync_base: JSON.stringify({ importKeep: true }) });
+    expect(after).toEqual({ ...before, mt_sync_base: JSON.stringify({ importKeep: true }) });
     await expect(page.locator('#data-problem-notice')).toBeHidden();
   });
 
@@ -3437,6 +3446,16 @@ test.describe('offline and updates', () => {
   });
   const version = p => p.locator('#app-version').textContent();
 
+  test('a home-screen icon that fails to download never stops the app being stored for offline use', async () => {
+    await context.route('**/icon-512.png', route => route.fulfill({ status: 500, body: 'no' }));
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    const keys = await page.evaluate(async () => (await caches.open((await caches.keys()).find(k => /^macro-tracker-\d/.test(k)))).keys().then(r => r.map(x => new URL(x.url).pathname)));
+    expect(keys).toEqual(expect.arrayContaining(['/', '/manifest.json', '/icon-192.png', '/icon-maskable-512.png', '/apple-touch-icon.png']));
+    expect(keys).not.toContain('/icon-512.png');
+  });
+
   test('the first visit never reloads itself, and the app then opens offline from any app address', async () => {
     const page = await context.newPage();
     let loads = 0;
@@ -3864,4 +3883,304 @@ test('the page avoids newer syntax that stops old iPhones and Android browsers (
     if (/[\w)\]]\?\.[\w[(]/.test(l) || /\?\? /.test(l) || /(^|[\s;"'{])inset:\s*[\d-]/.test(l)) hits.push(`line ${i + 1}: ${l.trim().slice(0, 80)}`);
   });
   expect(hits).toEqual([]);
+});
+
+// ─── Keeping data on iPhone, and installing ─────────────────────────────────
+// Not about screen size: these run on one phone project and set the browser they pretend to be.
+
+const IPHONE_SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+const DESKTOP_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const REAL_DATA = () => ({ mt_logs: [dayWith(new Date().toLocaleDateString('en-CA'), 300)] });
+
+// navigator.storage as a browser that answers persisted() with `persisted` and persist() with `grant`
+async function mockKeepData(page, persisted, grant) {
+  await page.addInitScript(({ persisted, grant }) => {
+    window.__persistCalls = 0;
+    window.__persisted = persisted;
+    Object.defineProperty(navigator.storage, 'persisted', { configurable: true, value: () => Promise.resolve(window.__persisted) });
+    Object.defineProperty(navigator.storage, 'persist', { configurable: true, value: () => { window.__persistCalls++; if (grant) window.__persisted = true; return Promise.resolve(window.__persisted); } });
+  }, { persisted, grant });
+}
+// The installed app: navigator.standalone (iOS) and display-mode: standalone
+async function mockStandalone(page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'standalone', { configurable: true, value: true });
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = q => q.includes('display-mode: standalone') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q);
+  });
+}
+const noticeShown = page => page.locator('#ios-storage-notice').isVisible();
+
+test.describe('keeping data and installing', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  test.describe('in Safari on an iPhone', () => {
+    test.use({ userAgent: IPHONE_SAFARI });
+
+    test('the storage notice shows once for someone with data, and a dismissal is remembered', async ({ page }, testInfo) => {
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      const notice = page.locator('#ios-storage-notice');
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('Safari can delete a website\'s saved data if you use Safari for 7 days without using that website.');
+      await expect(notice).toContainText('may open empty');
+      // Shown once: not on the next launch, even without a tap on Dismiss
+      await page.reload();
+      await page.waitForTimeout(200);
+      expect(await noticeShown(page)).toBe(false);
+      // 91 days later it comes back; 89 days later it does not
+      for (const [days, again] of [[89, false], [91, true]]) {
+        await page.evaluate(d => localStorage.setItem('mt_ios_storage_notice', String(Date.now() - d * 86400000)), days);
+        await page.reload();
+        await page.waitForTimeout(200);
+        expect(await noticeShown(page), `${days} days later`).toBe(again);
+      }
+      // Its Export button makes a backup and the notice goes, remembered across reloads
+      const [download] = await Promise.all([page.waitForEvent('download'), notice.getByRole('button', { name: 'Export backup' }).click()]);
+      await download.saveAs(testInfo.outputPath('notice-backup.json'));
+      await expect(notice).toBeHidden();
+      expect(Number(await page.evaluate(() => localStorage.getItem('mt_last_export')))).toBeGreaterThan(Date.now() - 60_000);
+      await page.reload();
+      await page.waitForTimeout(200);
+      expect(await noticeShown(page)).toBe(false);
+      // Dismiss also hides it and is remembered
+      await page.evaluate(() => localStorage.setItem('mt_ios_storage_notice', String(Date.now() - 100 * 86400000)));
+      await page.reload();
+      await notice.getByRole('button', { name: 'Dismiss' }).click();
+      await expect(notice).toBeHidden();
+      await page.reload();
+      await page.waitForTimeout(200);
+      expect(await noticeShown(page)).toBe(false);
+    });
+
+    test('no notice for a new user, in the installed app, or during the tour', async ({ page }) => {
+      // New user: the welcome screen, no notice, nothing stored for it
+      await page.goto('/');
+      await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+      await page.waitForTimeout(200);
+      expect(await noticeShown(page)).toBe(false);
+      // Mid-tour: the demo records are data, but this is not the person's own
+      await page.getByRole('button', { name: 'Start Tour' }).click();
+      await expect(page.locator('#tour-overlay')).toHaveClass(/\bactive\b/);
+      await page.evaluate(() => maybeShowIOSStorageNotice());
+      expect(await noticeShown(page)).toBe(false);
+      expect(await page.evaluate(() => localStorage.getItem('mt_ios_storage_notice'))).toBeNull();
+      // A returning user who starts the tour again: the notice goes away
+      await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      await seedWith(page, REAL_DATA());
+      await page.reload();
+      await expect(page.locator('#ios-storage-notice')).toBeVisible();
+      await openView(page, 'Settings');
+      await page.getByRole('button', { name: /Take the tour again/ }).click();
+      expect(await noticeShown(page)).toBe(false);
+    });
+
+    test('the installed iPhone app never shows the notice', async ({ page }) => {
+      await mockStandalone(page);
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await page.waitForTimeout(300);
+      expect(await noticeShown(page)).toBe(false);
+    });
+
+    test('Settings gives the real iPhone install steps with the export-first advice', async ({ page }) => {
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await openDataSection(page);
+      const row = page.locator('#install-row');
+      await expect(row).toContainText('tap the Share button, then choose “Add to Home Screen”.');
+      await expect(row).toContainText('so it may open empty. If you have logged anything here, export a backup first');
+      await expect(row.getByRole('button')).toHaveCount(0);
+    });
+
+    test('Settings says whether the browser keeps the data and when the last backup was exported', async ({ page }, testInfo) => {
+      await mockKeepData(page, false, true);
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await openDataSection(page);
+      await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space. Safari can also delete it if you use Safari for 7 days without using Macrolog.');
+      await expect(page.locator('#storage-backup-line')).toHaveText('No backup recorded yet on this device.');
+      // Asking from Settings is the person's own choice; here the browser agrees
+      expect((await page.getByRole('button', { name: 'Ask browser to keep data' }).boundingBox()).height, 'a full-size tap target').toBeGreaterThanOrEqual(44);
+    await page.getByRole('button', { name: 'Ask browser to keep data' }).click();
+      await expect(page.locator('#storage-keep-line')).toHaveText('Your browser has agreed to keep Macrolog\'s data on this device. Even so, Safari can also delete it if you use Safari for 7 days without using Macrolog.');
+      await expect(page.getByRole('button', { name: 'Ask browser to keep data' })).toBeHidden();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+      await download.saveAs(testInfo.outputPath('settings-backup.json'));
+      await expect(page.locator('#storage-backup-line')).toHaveText(/^Last backup exported on this device: .*\d{2}:\d{2}.*\.$/);
+      await page.reload();
+      await openDataSection(page);
+      await expect(page.locator('#storage-backup-line')).toHaveText(/^Last backup exported on this device: /);
+    });
+  });
+
+  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.goto('/');
+    await openDataSection(page);
+    const row = page.locator('#install-row');
+    // Before the browser offers to install: the menu, never "your browser can't"
+    await expect(row).toHaveText('To install, open your browser\'s menu and look for “Install app” or “Add to Home screen”. Not every browser offers this.');
+    const prevented = await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt', { cancelable: true });
+      e.prompt = () => { window.__prompted = (window.__prompted || 0) + 1; return Promise.resolve(); };
+      e.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    });
+    expect(prevented, 'the browser\'s own install offer is left alone').toBe(false);
+    await row.getByRole('button', { name: 'Install app' }).click();
+    expect(await page.evaluate(() => window.__prompted)).toBe(1);
+    // An offer can be used once; afterwards the menu steps show again
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row).toContainText('open your browser\'s menu');
+  });
+
+  test('the tour\'s last step never says the browser cannot install', async ({ page }) => {
+    await page.goto('/');
+    await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = TOUR_STEPS.length - 1; tourShowStep(); });
+    const widget = page.locator('.tour-install-widget');
+    await expect(widget).toContainText('open your browser\'s menu and look for “Install app”');
+    await expect(widget).not.toContainText('support');
+    // The offer arrives while the step is showing: the button appears
+    await page.evaluate(() => {
+      const e = new Event('beforeinstallprompt');
+      e.prompt = () => Promise.resolve();
+      e.userChoice = Promise.resolve({ outcome: 'accepted' });
+      window.dispatchEvent(e);
+    });
+    await expect(widget.getByRole('button', { name: /Install App/ })).toBeVisible();
+    await page.evaluate(() => tourFinish());
+  });
+
+  test('the installed app shows no install entry', async ({ page }) => {
+    await mockStandalone(page);
+    await seedReturningUser(page);
+    await page.goto('/');
+    await openDataSection(page);
+    await expect(page.locator('#install-row')).toBeEmpty();
+  });
+
+  test('the manifest is valid, has real PNG icons of the right sizes, and does not lock rotation', async ({ page, request }) => {
+    const res = await request.get('/manifest.json');
+    expect(res.status()).toBe(200);
+    const manifest = JSON.parse(await res.text());
+    expect(manifest.orientation).toBeUndefined();
+    expect(manifest.id).toBe('/');
+    const pngSize = async path => {
+      const r = await request.get('/' + path);
+      expect(r.status(), path).toBe(200);
+      const b = await r.body();
+      expect(b.subarray(1, 4).toString(), path + ' is a PNG').toBe('PNG');
+      expect(b.length, path + ' is small').toBeLessThan(40_000);
+      return b.readUInt32BE(16) + 'x' + b.readUInt32BE(20);
+    };
+    expect(manifest.icons.map(i => [i.src, i.type, i.purpose])).toEqual([
+      ['icon-192.png', 'image/png', 'any'], ['icon-512.png', 'image/png', 'any'], ['icon-maskable-512.png', 'image/png', 'maskable']]);
+    for (const icon of manifest.icons) expect(await pngSize(icon.src)).toBe(icon.sizes);
+    await page.goto('/');
+    const apple = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
+    expect(await pngSize(apple)).toBe('180x180');
+  });
+
+  test('the status-bar colour follows the chosen theme', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto('/');
+    const color = () => page.locator('meta[name="theme-color"]').getAttribute('content');
+    expect(await color()).toBe('#0f0f13'); // dark is the default
+    for (const [theme, want] of [['light', '#f5f5f7'], ['auto', '#f5f5f7'], ['dark', '#0f0f13']]) {
+      await page.evaluate(t => setTheme(t), theme);
+      expect(await color(), theme).toBe(want);
+    }
+    await page.evaluate(() => setTheme('auto'));
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(color).toBe('#0f0f13');
+    await page.reload();
+    expect(await color()).toBe('#0f0f13');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await expect.poll(color).toBe('#f5f5f7');
+  });
+
+  test('no notice on Android or a desktop browser', async ({ browser }) => {
+    for (const ua of [undefined, DESKTOP_CHROME]) {
+      const context = await browser.newContext(ua ? { userAgent: ua } : {});
+      const page = await context.newPage();
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await page.waitForTimeout(300);
+      expect(await noticeShown(page), ua || 'Android').toBe(false);
+      expect(await page.evaluate(() => localStorage.getItem('mt_ios_storage_notice'))).toBeNull();
+      await context.close();
+    }
+  });
+
+  test('the browser is asked to keep the data once, after a real save, and a no is respected', async ({ page }) => {
+    await mockKeepData(page, false, false);
+    await seedReturningUser(page);
+    await page.goto('/');
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'not on load').toBe(0);
+    await quickAdd(page, SNACK);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied');
+    expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
+    await page.reload();
+    await quickAdd(page, { ...SNACK, name: 'Second snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'a no is not asked again').toBe(0);
+    await openDataSection(page);
+    await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.');
+  });
+
+  test('a no given in the browser tab does not stop the installed app asking once', async ({ page }) => {
+    await mockKeepData(page, false, false);
+    await mockStandalone(page);
+    await seedReturningUser(page);
+    await page.addInitScript(() => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', 'denied'); } });
+    await page.goto('/');
+    await quickAdd(page, SNACK);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
+    expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
+    await page.reload();
+    await quickAdd(page, { ...SNACK, name: 'Second snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
+  });
+
+  test.describe('in Safari on a Mac', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15' });
+    test('Settings names Add to Dock and shows no Safari notice', async ({ page }) => {
+      await seedWith(page, REAL_DATA());
+      await page.goto('/');
+      await openDataSection(page);
+      await expect(page.locator('#install-row')).toHaveText('To install in Safari on a Mac (macOS Sonoma or later), choose File › Add to Dock.');
+      expect(await noticeShown(page)).toBe(false);
+    });
+  });
+
+  test('the new flags are device preferences: a new user is still new, export leaves them out, Clear All Data removes them', async ({ page }, testInfo) => {
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('mt_test_seeded')) return;
+      sessionStorage.setItem('mt_test_seeded', '1');
+      localStorage.setItem('mt_last_export', String(Date.now()));
+      localStorage.setItem('mt_persist_asked', 'denied');
+      localStorage.setItem('mt_ios_storage_notice', String(Date.now()));
+    });
+    await page.goto('/');
+    await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => hasExistingUserData())).toBe(false);
+    await page.getByRole('button', { name: 'Skip Tutorial' }).click();
+    await page.evaluate(() => { if (typeof closeTDEEWizard === 'function') closeTDEEWizard(); });
+    await openDataSection(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('flags-backup.json');
+    await download.saveAs(file);
+    const text = fs.readFileSync(file, 'utf8');
+    for (const k of ['last_export', 'persist_asked', 'ios_storage_notice', 'lastExport']) expect(text).not.toContain(k);
+    page.on('dialog', d => d.accept());
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Clear All Data' }).click()]);
+    expect(await page.evaluate(() => ['mt_last_export', 'mt_persist_asked', 'mt_ios_storage_notice'].map(k => localStorage.getItem(k)))).toEqual([null, null, null]);
+  });
 });
