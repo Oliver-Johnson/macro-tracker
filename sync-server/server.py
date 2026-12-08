@@ -33,6 +33,9 @@ STATE_LOCK = threading.Lock()
 APP_KEYS = {"logs", "recipes", "customFoods", "settings", "dailyTargets", "weightLog",
             "waterLog", "exerciseLog", "ifSettings", "ifLog", "_sync"}
 
+LIST_KEYS = ("logs", "recipes", "customFoods", "weightLog", "exerciseLog", "ifLog")
+OBJECT_KEYS = ("settings", "dailyTargets", "waterLog", "ifSettings", "_sync", "_deleted")
+
 # Copies of the data file kept before each change: the most recent ones, plus the
 # newest copy of each day for the last two weeks
 BACKUP_KEEP_RECENT = 10
@@ -255,6 +258,12 @@ def sync_state():
         body = request.get_json(force=True, silent=True)
         if not isinstance(body, dict) or not isinstance(body.get("data"), dict):
             return jsonify({"error": "Expected a JSON body with baseRev and data"}), 400
+        for k in LIST_KEYS:
+            if k in body["data"] and not isinstance(body["data"][k], list):
+                return jsonify({"error": f"{k} must be a list"}), 400
+        for k in OBJECT_KEYS:
+            if k in body["data"] and not isinstance(body["data"][k], dict):
+                return jsonify({"error": f"{k} must be an object"}), 400
         if body.get("baseRev") != rev:
             return jsonify({"error": "The data changed since you fetched it; sync again", "rev": rev}), 409
         new = dict(body["data"])
