@@ -4184,3 +4184,399 @@ test.describe('keeping data and installing', () => {
     expect(await page.evaluate(() => ['mt_last_export', 'mt_persist_asked', 'mt_ios_storage_notice'].map(k => localStorage.getItem(k)))).toEqual([null, null, null]);
   });
 });
+
+// ─── Keyboard and screen readers ─────────────────────────────────────────────
+
+// Today's log has two entries, and there is a saved food and a recipe.
+async function seedA11y(page) {
+  await page.addInitScript(targets => {
+    if (sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('mt_settings', JSON.stringify(targets));
+    localStorage.setItem('mt_logs', JSON.stringify([{ date: today, notes: '', entries: [
+      { id: 'a1', name: 'Porridge oats', meal: 'Breakfast', kcal: 300, protein: 10, carbs: 50, fat: 6, weight: 80 },
+      { id: 'a2', name: 'Banana', meal: 'Snacks', kcal: 90, protein: 1, carbs: 23, fat: 0, weight: 100 }] }]));
+    localStorage.setItem('mt_custom_foods', JSON.stringify([{ id: 'c1', name: 'My oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }]));
+    localStorage.setItem('mt_recipes', JSON.stringify([{ id: 'r1', name: 'Chilli', totalWeight: 1200, ingredients: [],
+      totalNutrition: { kcal: 1500, protein: 120, carbs: 100, fat: 50 } }]));
+  }, TARGETS);
+}
+
+// Where keyboard focus is, and the dialog (if any) it is in
+function focusAt(page) {
+  return page.evaluate(() => {
+    const a = document.activeElement;
+    const d = a && a.closest('[role="dialog"]');
+    const ids = d && (d.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean);
+    return {
+      inDialog: !!d,
+      dialog: d ? (d.getAttribute('aria-label') || ids.map(i => document.getElementById(i).textContent).join(' ')).trim() : null,
+      modal: d ? d.getAttribute('aria-modal') : null,
+      label: a === document.body ? 'BODY' : (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50),
+    };
+  });
+}
+
+// Opened with Enter on `opener`: focus moves into a named modal dialog, Tab and Shift+Tab never
+// leave it, the page behind is hidden from screen readers, Escape closes it and focus is back.
+async function expectKeyboardDialog(page, opener, name, what) {
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  let f = await focusAt(page);
+  expect(f.inDialog, `${what}: focus moved into the dialog`).toBe(true);
+  expect(f.modal, what).toBe('true');
+  expect(f.dialog, what).toContain(name);
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), `${what}: page behind hidden`).toBe('true');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press(key);
+      f = await focusAt(page);
+      expect(f.inDialog, `${what}: ${key} stayed in the dialog (at "${f.label}")`).toBe(true);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  await expect(opener, `${what}: focus is back on the opener`).toBeFocused();
+  expect(await page.locator('#view-today').getAttribute('aria-hidden'), what).toBeNull();
+}
+
+// Presses Tab until focus is on something matching `sel`
+async function tabUntil(page, sel, max = 150) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    if (await page.evaluate(q => document.activeElement.matches(q), sel)) return true;
+  }
+  return false;
+}
+
+test.describe('keyboard and screen readers', () => {
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    await page.keyboard.press('Tab'); // keyboard user from here on
+  });
+
+  test('sheets are dialogs: focus goes in, Tab stays inside, Escape closes and focus comes back', async ({ page }) => {
+    await expectKeyboardDialog(page, page.locator('button[onclick="showDatePicker()"]'), 'History', 'date sheet');
+    await expectKeyboardDialog(page, page.locator('#food-log-list .log-entry').first().locator('button[title="Edit"]'), 'Edit Entry', 'edit entry');
+    await expectKeyboardDialog(page, page.locator('#view-today').getByRole('button', { name: /Targets/ }), 'Edit Targets', 'targets');
+    // Nested: a recipe's ingredient sheet goes back to its button in the recipe sheet, then to "+ New"
+    await openView(page, 'Recipes');
+    const add = page.locator('button[onclick="openCreateRecipe()"]');
+    await add.focus();
+    await page.keyboard.press('Enter');
+    const search = page.locator('#recipe-edit-modal button[onclick="addRecipeIngredient(\'manual\')"]');
+    await search.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).dialog).toContain('Add Ingredient');
+    await page.keyboard.press('Escape');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    // One sheet straight after another: Log Only opens the weight sheet, which goes back to Log Only
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.keyboard.press('Tab');
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log Only' });
+    await logOnly.focus();
+    await page.keyboard.press('Enter');
+    expect((await focusAt(page)).inDialog).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(logOnly).toBeFocused();
+  });
+
+  test('Tab reaches rows, days, recipes, wizard choices and Settings sections, and Enter or Space works', async ({ page }) => {
+    // Today: the macro rows and the card's own way to Macro History
+    expect(await tabUntil(page, '#macro-bars .bar-row, .bar-row'), 'a macro row').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable'), 'Macro history').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A calendar day, chosen with Space
+    await page.locator('button[onclick="showDatePicker()"]').focus();
+    await page.keyboard.press('Enter');
+    expect(await tabUntil(page, '#date-modal .cal-day:not(.today)[role="button"]'), 'a calendar day').toBe(true);
+    const day = await page.evaluate(() => document.activeElement.getAttribute('onclick').match(/'(.+)'/)[1]);
+    await page.keyboard.press(' ');
+    await expect.poll(() => page.evaluate(() => viewingDate)).toBe(day);
+    // A search result opens the weight sheet
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await expect(page.locator('#search-results .result-item').first()).toBeVisible();
+    await page.locator('#search-input').focus();
+    expect(await tabUntil(page, '#search-results .result-item'), 'a search result').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // A recipe
+    await openView(page, 'Recipes');
+    expect(await tabUntil(page, '.recipe-card [role="button"]'), 'a recipe').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    // Settings: the three folded sections
+    await openView(page, 'Settings');
+    for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
+      const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
+      expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#' + body)).toBeVisible();
+      await expect(header).toHaveAttribute('aria-expanded', 'true');
+    }
+    expect(await tabUntil(page, '#theme-btn-light'), 'theme button').toBe(true);
+    expect(await tabUntil(page, 'button[onclick*="exportData"]'), 'Export JSON').toBe(true);
+    // Wizard choices
+    await page.evaluate(() => {
+      openTDEEWizard();
+      document.querySelectorAll('.onboarding-step').forEach(s => s.classList.remove('active'));
+      document.getElementById('ob-step-2').classList.add('active');
+    });
+    expect(await tabUntil(page, '.activity-option[data-mult="1.55"]'), 'an activity').toBe(true);
+    await page.keyboard.press(' ');
+    await expect(page.locator('.activity-option[data-mult="1.55"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.activity-option[data-mult="1.2"]')).toHaveAttribute('aria-pressed', 'false');
+    expect(await page.evaluate(() => obActivityMult)).toBe(1.55);
+  });
+
+  test('every field on every view and sheet has a name of its own, not just a placeholder', async ({ page }) => {
+    const unnamed = new Set(), seen = new Set();
+    const steps = [
+      () => openView(page, 'Log Food'),
+      () => page.evaluate(() => ['scan', 'search', 'manual', 'quickadd', 'ai'].forEach((t, i) => switchLogTab(t, document.querySelectorAll('#view-log .tab')[i]))),
+      () => page.evaluate(() => { switchView('settings'); toggleSavedFoods(); toggleAppearance(); toggleData(); }),
+      () => page.evaluate(() => { switchView('fasting'); openTDEEWizard(); }),
+      () => page.evaluate(() => { closeTDEEWizard(); openEditEntry(todayKey(), 0); }),
+      () => page.evaluate(() => { closeModal('edit-entry-modal'); openEditTargets(); }),
+      () => page.evaluate(() => { closeModal('edit-targets-modal'); openExerciseModal(); }),
+      () => page.evaluate(() => { closeModal('exercise-modal'); showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }); }),
+      () => page.evaluate(() => { closeModal('weight-modal'); showRecipeOptions(0); }),
+      () => page.evaluate(() => { closeModal('recipe-log-modal'); openCreateRecipe(); addRecipeIngredient('manual'); }),
+    ];
+    for (const step of [async () => {}, ...steps]) {
+      await step();
+      const fields = await page.evaluate(() => Array.from(document.querySelectorAll('input:not([type=hidden]):not([type=file]), select, textarea')).map(el => {
+        const by = (el.getAttribute('aria-labelledby') || '').split(' ').filter(Boolean).map(i => (document.getElementById(i) || {}).textContent || '').join(' ');
+        const name = (el.getAttribute('aria-label') || by || Array.from(el.labels || []).map(l => l.textContent).join(' ')).trim();
+        return [el.id || el.outerHTML.slice(0, 60), name];
+      }));
+      for (const [id, name] of fields) { seen.add(id); if (name) unnamed.delete(id); else unnamed.add(id); }
+    }
+    expect(seen.size, 'fields checked').toBeGreaterThan(90);
+    expect([...unnamed], 'fields with no name').toEqual([]);
+    // A visible label now goes with its field: tapping it puts the cursor there
+    await page.evaluate(() => { closeModal('ingredient-modal'); closeModal('recipe-edit-modal'); });
+    await openView(page, 'Log Food');
+    await page.evaluate(() => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]));
+    await page.locator('label[for="manual-kcal"]').click();
+    await expect(page.locator('#manual-kcal')).toBeFocused();
+    await expect(page.locator('#manual-kcal')).toHaveAttribute('aria-required', 'true');
+  });
+
+  test('Edit and Delete say which food, and symbol buttons have names', async ({ page }) => {
+    const log = page.locator('#food-log-list');
+    for (const name of ['Porridge oats', 'Banana']) {
+      await expect(log.getByRole('button', { name: `Edit ${name}`, exact: true })).toHaveCount(1);
+      await expect(log.getByRole('button', { name: `Delete ${name}`, exact: true })).toHaveCount(1);
+    }
+    await page.evaluate(() => showDatePicker());
+    for (const name of ['Close', 'Previous month', 'Next month']) await expect(page.locator('#date-modal').getByRole('button', { name, exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    // Nothing on screen is a button with no name
+    const unnamed = await page.evaluate(() => Array.from(document.querySelectorAll('button, [role="button"]'))
+      .filter(b => b.getClientRects().length && !(b.getAttribute('aria-label') || b.textContent).trim()).map(b => b.outerHTML.slice(0, 80)));
+    expect(unnamed).toEqual([]);
+    // Today is the current page in the nav, headings and landmarks are there
+    await expect(page.locator('nav[aria-label="Main"] button[aria-current="page"]')).toHaveText('Today');
+    await expect(page.getByRole('main')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
+    await openView(page, 'Recipes');
+    await expect(page.locator('nav button[aria-current="page"]')).toHaveText('Recipes');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recipes');
+  });
+
+  test('choosing a page from the keyboard moves focus to its heading; with a tap it is read out', async ({ page }) => {
+    await navButton(page, 'Trends').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-trends [aria-level="1"]')).toBeFocused();
+    await navButton(page, 'Settings').click();
+    await expect(page.locator('#a11y-status')).toHaveText('Settings');
+  });
+
+  test('the live region reads out a confirmation politely and an error at once', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-alert')).toHaveText(/./);
+    expect(await page.locator('#a11y-alert').getAttribute('aria-live')).toBe('assertive');
+    await page.fill('#qa-name', 'Apple');
+    await page.fill('#qa-kcal', '52');
+    await page.locator('#log-quickadd').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#a11y-status')).toHaveText('Added Apple');
+    expect(await page.locator('#a11y-status').getAttribute('aria-live')).toBe('polite');
+    // Loading states: a search says how it is going
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'My oats');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#a11y-status')).toHaveText(/\d+ results?$/);
+  });
+
+  test('a keyboard user sees a focus ring on fields and switches; a mouse user does not', async ({ page }) => {
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+    const ring = loc => loc.evaluate(el => getComputedStyle(el).outlineStyle + ' ' + getComputedStyle(el).outlineWidth);
+    await page.locator('#qa-name').click();
+    expect(await ring(page.locator('#qa-name')), 'mouse').toMatch(/^none/);
+    await page.keyboard.press('Tab');
+    expect(await ring(page.locator('#qa-kcal')), 'keyboard').toBe('solid 2px');
+    await openView(page, 'Settings');
+    const sw = page.locator('#view-settings .toggle-switch:visible input').first();
+    await sw.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    expect(await sw.evaluate(el => getComputedStyle(el.nextElementSibling).outlineStyle)).toBe('solid');
+  });
+});
+
+// Things that used to sit on top of each other: each now has its own place (measured by boxes)
+test.describe('nothing sits on top of anything else', () => {
+  const overlap = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'android-narrow-320', 'iphone-se', 'desktop-chrome'].includes(testInfo.project.name), 'small phones, one phone, one desktop');
+    await seedA11y(page);
+    await page.goto('/');
+  });
+
+  test('a message and the "new version is ready" button', async ({ page }) => {
+    await page.evaluate(() => { showUpdateNotice(); toast('Added Porridge oats with a fairly long name to see it wrap'); });
+    await page.waitForTimeout(400);
+    const t = await page.locator('#toast').boundingBox(), n = await page.locator('#update-notice').boundingBox();
+    expect(overlap(t, n), JSON.stringify({ t, n })).toBe(false);
+    expect(t.y, 'toast still on screen').toBeGreaterThan(0);
+  });
+
+  test('the storage-full and damaged-data notices together', async ({ page }) => {
+    await page.evaluate(() => ['data-problem-notice', 'storage-full-notice'].forEach(id => { document.getElementById(id).style.display = 'block'; }));
+    const a = await page.locator('#data-problem-notice').boundingBox(), b = await page.locator('#storage-full-notice').boundingBox();
+    expect(overlap(a, b), JSON.stringify({ a, b })).toBe(false);
+    await expect(page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' })).toBeInViewport();
+    // One alone is where it always was
+    await page.evaluate(() => { document.getElementById('data-problem-notice').style.display = 'none'; });
+    expect(Math.round((await page.locator('#storage-full-notice').boundingBox()).y)).toBe(Math.round(a.y));
+  });
+
+  test('an Undo toast never covers a sheet\'s main button, and Undo still works', async ({ page }) => {
+    await page.locator('#food-log-list').getByRole('button', { name: 'Delete Banana' }).click();
+    await expect(page.locator('#toast .toast-action')).toBeVisible();
+    const before = await page.locator('#toast .toast-action').boundingBox();
+    for (const [open, sheet] of [
+      [() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }), '#weight-modal'],
+      [() => openEditEntry(todayKey(), 0), '#edit-entry-modal'],
+      [() => openExerciseModal(), '#exercise-modal'],
+    ]) {
+      await page.evaluate(open);
+      await page.waitForTimeout(350);
+      const main = page.locator(`${sheet} [data-enter]`);
+      await main.evaluate(b => b.scrollIntoView({ block: 'nearest' }));
+      const u = await page.locator('#toast .toast-action').boundingBox(), m = await main.boundingBox();
+      expect(overlap(u, m), `${sheet}: ${JSON.stringify({ u, m })}`).toBe(false);
+      await expectNotCovered(main, `${sheet} main button`);
+      await page.evaluate(() => closeTopOverlay());
+    }
+    expect(before.y, 'with no sheet open the toast stays at the bottom').toBeGreaterThan(page.viewportSize().height / 2);
+    await page.evaluate(() => openExerciseModal());
+    await page.locator('#toast .toast-action').click();
+    await expect(page.locator('#toast')).toContainText('Restored');
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => e.name)).toEqual(['Porridge oats', 'Banana']);
+  });
+});
+
+// ─── A sheet never leaves the app dead ───────────────────────────────────────
+// The page behind an open sheet is inert; if that were ever left behind, no tap would work.
+test.describe('closing a sheet, page or overlay leaves the app working', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+  // Nothing left inert, hidden or marked, nothing on the stack, and a tap on the nav and on Today still work
+  async function expectAlive(page, what) {
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+    const left = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
+      .filter(e => e.inert || e.hasAttribute('data-behind-dialog') || (e.getAttribute('aria-hidden') === 'true' && !e.closest('svg') && !/chevron/.test(e.id)))
+      .map(e => e.id || e.tagName));
+    expect(left, `${what}: left inert or hidden`).toEqual([]);
+    await openView(page, 'Recipes');
+    await openView(page, 'Today');
+    await page.locator('button[onclick="showDatePicker()"]').click();
+    await expect(page.locator('#date-modal'), what).toHaveClass(/\bopen\b/);
+    await page.locator('#date-modal .modal-close').click();
+    await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
+  }
+  const sheet = page => page.evaluate(() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }));
+
+  test('every way of closing, and one sheet straight after another', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await sheet(page); await page.locator('#weight-modal .modal-close').click(); await expectAlive(page, 'Close');
+    await sheet(page); await page.keyboard.press('Escape'); await expectAlive(page, 'Escape');
+    await sheet(page); await page.evaluate(() => history.back()); await expectAlive(page, 'Back');
+    await sheet(page); await page.mouse.click(5, 5); await expectAlive(page, 'backdrop');
+    await sheet(page); await page.fill('#weight-input', '50'); await page.locator('#weight-modal [data-enter]').click(); await expectAlive(page, 'saved');
+    await page.evaluate(() => showMacroBreakdown('kcal', 'Calories', 'kcal')); await page.mouse.click(5, 5); await expectAlive(page, 'breakdown');
+    await page.evaluate(() => openHistoryScreen()); await page.locator('.history-back').click(); await expectAlive(page, 'Macro History');
+    await page.evaluate(() => openTDEEWizard()); await page.locator('.ob-close-btn').click(); await expectAlive(page, 'wizard');
+    await page.evaluate(() => { switchView('recipes'); openCreateRecipe(); addRecipeIngredient('manual'); });
+    await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
+    // A sheet open while the nav is used to change view
+    await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
+    // Log Only opens the weight sheet straight away
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
+    await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.locator('#weight-modal [data-enter]').click();
+    await expectAlive(page, 'Log Only then the weight sheet');
+    // Saving fails because storage is full: the sheet stays open, the notice's buttons work over it
+    await sheet(page); await page.fill('#weight-input', '50');
+    await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
+    await page.locator('#weight-modal [data-enter]').click();
+    await page.locator('#storage-full-notice').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('#storage-full-notice')).toBeHidden();
+    await page.locator('#weight-modal .modal-close').click();
+    await expectAlive(page, 'storage full');
+  });
+
+  test('a new user through the welcome screen, the tour and the wizard', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Start Tour' }).click();
+    // The spotlight still lets a tap through to what it shows, as before: nothing behind the tour is inert
+    expect(await page.evaluate(() => Array.from(document.querySelectorAll('#app > *')).some(e => e.inert))).toBe(false);
+    for (let i = 0; i < 30 && await page.evaluate(() => overlayStack.includes('tour')); i++) await page.locator('#tour-next-btn').click();
+    await expect(page.locator('#onboarding-backdrop')).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await expectAlive(page, 'tour then wizard');
+  });
+
+  test('over Macro History the "new version" button can still be tapped; the IF label text is not a switch', async ({ page }) => {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => { showUpdateNotice(); openHistoryScreen(); });
+    const hit = await page.locator('#update-notice').evaluate(n => { const b = n.getBoundingClientRect(); return document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) === n; });
+    expect(hit, 'update button is on top and not inert').toBe(true);
+    await page.locator('.history-back').click();
+    // A tap on the words beside the fasting switch does nothing, as before (the switch itself still works)
+    await openView(page, 'Fasting');
+    await page.locator('#if-enabled-toggle-label').click();
+    await expect(page.locator('#if-enabled-toggle')).not.toBeChecked();
+    await expect(page.locator('#if-enabled-toggle')).toHaveAccessibleName('Enable IF Tracker');
+  });
+});
