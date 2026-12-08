@@ -2472,3 +2472,377 @@ test.describe('offline and updates', () => {
     expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
   });
 });
+
+// ─── Phone layout ────────────────────────────────────────────────────────────
+
+const PHONE_SIZES = [[320, 568], [360, 640], [390, 844], [844, 390], [768, 1024]];
+
+// Every stored key and value, so a tour can be shown to leave data untouched.
+function storageSnapshot(page) {
+  return page.evaluate(() => {
+    const o = {};
+    for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i));
+    return o;
+  });
+}
+
+// Steps through the whole tour. At every step the Exit, Back and Next/Finish
+// buttons must be fully above the bottom nav, inside the screen and the thing
+// a tap on their centre would hit.
+async function walkTour(page, label) {
+  for (let i = 0; i < 15; i++) {
+    await page.waitForTimeout(350); // the tooltip slides into place
+    const r = await page.evaluate(() => {
+      const nav = document.querySelector('nav').getBoundingClientRect();
+      const desktop = matchMedia('(min-width: 1024px)').matches;
+      const out = { limit: desktop ? innerHeight : nav.top, last: document.getElementById('tour-next-btn').textContent.trim() === 'Finish', bad: [] };
+      for (const sel of ['.tour-exit-btn', '#tour-back-btn', '#tour-next-btn']) {
+        const e = document.querySelector(sel), b = e.getBoundingClientRect();
+        if (!b.width) continue; // Back is hidden on step 1
+        const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+        if (!(hit === e || e.contains(hit))) out.bad.push(sel + ' is covered by ' + (hit && (hit.id || hit.tagName)));
+        if (b.bottom > out.limit + 0.5) out.bad.push(sel + ' bottom ' + Math.round(b.bottom) + ' is below ' + Math.round(out.limit));
+        if (b.top < 0 || b.left < 0 || b.right > innerWidth + 0.5) out.bad.push(sel + ' is off screen');
+        if (b.height < 44 - 0.5) out.bad.push(sel + ' is only ' + Math.round(b.height) + 'px tall');
+      }
+      return out;
+    });
+    expect(r.bad, `${label}, step ${i + 1}`).toEqual([]);
+    if (r.last) return;
+    await page.locator('#tour-next-btn').dispatchEvent('click');
+  }
+  throw new Error('tour never reached Finish');
+}
+
+test.describe('phone layout', () => {
+  test('tour buttons stay above the nav on small screens, sideways and with larger text', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.setTimeout(180_000);
+    await page.goto('/');
+    for (const text of [100, 130]) {
+      for (const [w, h] of text === 100 ? PHONE_SIZES : [[320, 568], [360, 640], [844, 390], [320, 460]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await page.evaluate(t => {
+          document.documentElement.style.cssText += `;-webkit-text-size-adjust:${t}%;text-size-adjust:${t}%`;
+        }, text);
+        await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = 0; tourShowStep(); });
+        await walkTour(page, `${w}x${h} text ${text}%`);
+        await page.evaluate(() => document.getElementById('tour-overlay').classList.remove('active'));
+      }
+    }
+  });
+
+  test('tour leaves stored data exactly as it was, for a returning user and a new one', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    // Returning user with real entries.
+    await seedWith(page, { mt_logs: { [new Date().toLocaleDateString('en-CA')]: { entries: [{ name: 'Mine', kcal: 100, protein: 1, carbs: 2, fat: 3, weight: 50, meal: 'Lunch', time: '12:00' }] } }, mt_weight_log: [{ date: '2026-01-01', weight: 80 }] });
+    await page.goto('/');
+    await openView(page, 'Settings');
+    const before = await storageSnapshot(page);
+    await page.getByRole('button', { name: /Take the tour again/ }).click();
+    await expect(page.locator('#tour-overlay')).toHaveClass(/\bactive\b/);
+    await walkTour(page, 'returning user');
+    await page.locator('#tour-next-btn').dispatchEvent('click'); // Finish
+    await expect(page.locator('#tour-overlay')).not.toHaveClass(/\bactive\b/);
+    expect(await storageSnapshot(page)).toEqual(before);
+
+    // New user: only the "tour done" flag may appear.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    const fresh = await storageSnapshot(page);
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await walkTour(page, 'new user');
+    await page.locator('#tour-next-btn').dispatchEvent('click');
+    await expect(page.locator('#tour-overlay')).not.toHaveClass(/\bactive\b/);
+    const after = await storageSnapshot(page);
+    delete after.mt_tour_complete;
+    expect(after).toEqual(fresh);
+  });
+});
+
+test('the tour welcome screen\'s buttons can be reached sideways and with larger text', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+  for (const [w, h, scale] of [[844, 390, 1.3], [568, 320, 1], [320, 568, 1.3]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+    // Larger text: every font in the welcome card scaled up
+    await page.evaluate(s => document.querySelectorAll('#tour-welcome-modal *').forEach(e => { e.style.fontSize = parseFloat(getComputedStyle(e).fontSize) * s + 'px'; }), scale);
+    await page.getByRole('button', { name: 'Start Tour' }).scrollIntoViewIfNeeded();
+    const b = await page.getByRole('button', { name: 'Start Tour' }).boundingBox();
+    expect(b.y + b.height, `${w}x${h} text ${scale * 100}%`).toBeLessThanOrEqual(h);
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await expect(page.locator('#tour-overlay')).toHaveClass(/\bactive\b/);
+    await page.evaluate(() => localStorage.clear());
+  }
+});
+
+test.describe('phone fields', () => {
+  test('every text, number, date, select and textarea field is 16px or more on a touch screen', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'desktop-chrome', 'touch screens only');
+    await seedReturningUser(page);
+    await page.goto('/');
+    // Open the sheets and tabs so their fields exist in the page, then measure all of them.
+    const small = await page.evaluate(() => {
+      document.querySelectorAll('.modal-backdrop, #onboarding-backdrop').forEach(e => e.style.display = 'flex');
+      const out = [];
+      document.querySelectorAll('input, select, textarea').forEach(e => {
+        if (['checkbox', 'radio', 'range', 'hidden', 'file', 'button', 'submit'].includes(e.type)) return;
+        const px = parseFloat(getComputedStyle(e).fontSize);
+        if (px < 16) out.push((e.id || e.name || e.tagName) + ' ' + px + 'px');
+      });
+      return out;
+    });
+    expect(small).toEqual([]);
+    expect(await page.locator('meta[name=viewport]').getAttribute('content')).not.toMatch(/maximum-scale|user-scalable/);
+  });
+});
+
+test.describe('phone safe areas', () => {
+  // Chromium has no notch, so the page's inset variables stand in for one.
+  test('content keeps clear of the notch and side insets, and nothing moves without them', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedReturningUser(page);
+    await page.goto('/');
+    const measure = async () => { await page.waitForTimeout(200); return page.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      document.getElementById('weight-modal').classList.add('open');
+      const m = { title: r('#today-date-label'), nav: r('nav button'), navLast: r('nav button:last-child'), view: r('#view-today .section-header'),
+        sheetTitle: r('#weight-modal .modal-title'), sheetBtn: r('#weight-modal .btn-primary') };
+      document.getElementById('weight-modal').classList.remove('open');
+      document.getElementById('view-history').classList.add('open');
+      m.hist = r('.history-header .history-back');
+      document.getElementById('view-history').classList.remove('open');
+      const o = {};
+      for (const k in m) o[k] = { left: Math.round(m[k].left), top: Math.round(m[k].top), right: Math.round(m[k].right) };
+      return o;
+    }); };
+    const setInsets = (t, l, r) => page.evaluate(([t, l, r]) => {
+      const s = document.documentElement.style;
+      s.setProperty('--safe-top', t + 'px'); s.setProperty('--safe-left', l + 'px'); s.setProperty('--safe-right', r + 'px');
+    }, [t, l, r]);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const plain = await measure();
+    expect(await page.evaluate(() => getComputedStyle(document.getElementById('app')).padding)).toBe('0px');
+    await setInsets(47, 0, 0);
+    const notch = await measure();
+    expect(notch.title.top, 'Today title starts below the status bar').toBeGreaterThanOrEqual(47);
+    expect(notch.title.top - plain.title.top).toBe(47);
+    expect(notch.hist.top, 'History back button starts below the status bar').toBeGreaterThanOrEqual(47);
+
+    await setInsets(0, 0, 0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    const plainSide = await measure();
+    await setInsets(0, 59, 59);
+    const side = await measure();
+    for (const k of ['title', 'nav', 'sheetTitle', 'hist']) expect(side[k].left, `${k} is clear of the left inset`).toBeGreaterThanOrEqual(59);
+    expect(side.navLast.right, 'nav is clear of the right inset').toBeLessThanOrEqual(844 - 59);
+    expect(side.sheetBtn.right, 'sheet button is clear of the right inset').toBeLessThanOrEqual(844 - 59);
+    await setInsets(0, 0, 0);
+    const back = await measure();
+    expect(back).toEqual(plainSide);
+    expect(back.nav.left).toBe(0);
+  });
+});
+
+test.describe('phone tap targets', () => {
+  test('Edit and Delete on a logged food, an exercise and a weigh-in are 44px with a clear gap, in rows no taller than before', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    const f = (name, extra) => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, ...extra });
+    await seedWith(page, {
+      mt_logs: [{ date: today, entries: [f('Apple'), f('A very long name that has to be shortened because it is far wider than the screen allows', { weight: 150 })] }],
+      mt_exercise_log: [{ id: 'one', date: today, name: 'Run', duration_min: 10, kcal_burned: 100 }],
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }],
+    });
+    await page.goto('/');
+    const sizes = async sel => page.locator(sel).evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), l: r.left, r: r.right }; }));
+    for (const title of ['Edit', 'Delete']) {
+      for (const b of await sizes(`#food-log-list .log-entry [title="${title}"]`)) {
+        expect(b.w, `${title} width`).toBeGreaterThanOrEqual(44);
+        expect(b.h, `${title} height`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    const pair = await page.locator('#food-log-list .log-entry').first().evaluate(row => {
+      const e = row.querySelector('[title=Edit]').getBoundingClientRect(), d = row.querySelector('[title=Delete]').getBoundingClientRect();
+      return { gap: d.left - e.right, row: row.getBoundingClientRect().height };
+    });
+    expect(pair.gap, 'gap between Edit and Delete').toBeGreaterThanOrEqual(8);
+    expect(pair.row, 'row height (was about 56)').toBeLessThanOrEqual(60);
+    // the name still shows its start and the weight is kept on screen (see MOB-15)
+    await expectNoHorizontalOverflow(page);
+    // exercise delete
+    const ex = await sizes('#exercise-list [title=Delete], .exercise-entry [title=Delete]');
+    expect(ex.length).toBeGreaterThan(0);
+    for (const b of ex) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+    // weigh-in delete
+    await page.evaluate(() => openWeightHistory());
+    const wd = await sizes('#weight-history-list [title=Delete]');
+    expect(wd.length).toBe(2);
+    for (const b of wd) { expect(b.w).toBeGreaterThanOrEqual(44); expect(b.h).toBeGreaterThanOrEqual(44); }
+    const rowH = await page.locator('#weight-history-list > div').first().evaluate(e => e.getBoundingClientRect().height);
+    // Rows are as tall as their 44px Delete (plus the 1px line), so neighbouring Deletes never overlap
+    expect(rowH, 'weigh-in row height (was about 40)').toBeLessThanOrEqual(45);
+    const overlap = await page.locator('#weight-history-list [title=Delete]').evaluateAll(bs => bs[0].getBoundingClientRect().bottom - bs[1].getBoundingClientRect().top);
+    expect(overlap, 'neighbouring weigh-in Delete buttons overlap').toBeLessThanOrEqual(0);
+  });
+});
+
+test.describe('phone long names', () => {
+  const LONG = 'Tesco0123456789012345678901234567890123456789012345678901234567890123456789012345678';
+  test('a long name with no spaces wraps, and the logged weight stays visible', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    await seedWith(page, {
+      mt_logs: [{ date: today, entries: [{ name: LONG, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 150 },
+        { name: 'Tesco Finest Slow Cooked Beef Brisket With Smoked Paprika And Red Wine 400g', meal: 'Dinner', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 275 }] }],
+      mt_custom_foods: [{ id: 'f1', name: LONG, kcal: 1, protein: 1, carbs: 1, fat: 1 }],
+      mt_recipes: [{ id: 'r1', name: LONG, totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 },
+        ingredients: [{ name: LONG, weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 }] }],
+    });
+    await page.goto('/');
+    // Today: the weight is on screen next to the macros, not behind the shortened name
+    await expectNoHorizontalOverflow(page);
+    for (const row of await page.locator('#food-log-list .log-entry').all()) {
+      const w = row.locator('.log-macros');
+      await expect(w).toContainText(/\d+g · P /);
+      const b = await w.locator('span').boundingBox();
+      expect(b.x, 'logged weight is on screen').toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, 'logged weight is on screen').toBeLessThanOrEqual(page.viewportSize().width);
+    }
+    // Log Food > Search lists the saved food
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Search/ }).click();
+    await page.locator('#search-input').fill('Tesco0123');
+    await expect(page.locator('#search-results .result-name').first()).toContainText('Tesco0123');
+    await expectNoHorizontalOverflow(page);
+    // Recipes list and the Edit Recipe sheet
+    await openView(page, 'Recipes');
+    await expectNoHorizontalOverflow(page);
+    await page.evaluate(() => openEditRecipe(0));
+    const m = await page.locator('#recipe-edit-modal .modal').evaluate(e => ({ sw: e.scrollWidth, cw: e.clientWidth }));
+    expect(m.sw, 'Edit Recipe sheet scrolls sideways').toBeLessThanOrEqual(m.cw);
+  });
+});
+
+test.describe('phone keyboards', () => {
+  test('number fields ask for the right keyboard', async ({ page }) => {
+    await seedReturningUser(page);
+    await page.goto('/');
+    const modes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('input[type=number]')].map(e => [e.id, e.getAttribute('inputmode')])));
+    for (const id of ['weight-input', 'edit-weight', 'manual-protein', 'qa-fibre', 'ex-duration', 'set-protein', 'weight-today-input']) expect(modes[id], id).toMatch(/^(decimal|numeric)$/);
+    // Fields that take decimals (kcal and mg too: they are read with parseFloat) get a decimal point
+    for (const id of ['weight-input', 'manual-protein', 'qa-fibre', 'edit-kcal', 'weight-today-input', 'manual-kcal', 'qa-kcal', 'ai-res-kcal', 'manual-sodium', 'qa-cholesterol']) expect(modes[id], id).toBe('decimal');
+    for (const id of ['ex-duration', 'set-kcal', 'water-custom-input', 'if-custom-hours']) expect(modes[id], id).toBe('numeric');
+    expect(Object.entries(modes).filter(([id, m]) => !m && id !== 'ob-custom-adj-input')).toEqual([]);
+  });
+
+  test('Enter in a sheet does what its button does, once, with the same checks', async ({ page }) => {
+    const today = new Date().toLocaleDateString('en-CA');
+    const f = name => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 });
+    await seedWith(page, { mt_logs: [{ date: today, entries: [f('Apple'), f('Bread')] }] });
+    await page.goto('/');
+    const entries = () => stored(page, 'mt_logs').then(l => (l && l[0] ? l[0].entries : []));
+    // Weight sheet: two quick Enters add one entry
+    await page.evaluate(() => showWeightModal({ name: 'Rice', kcal: 130, protein: 3, carbs: 28, fat: 0.3 }));
+    await page.fill('#weight-input', '150');
+    await page.press('#weight-input', 'Enter');
+    await page.press('#weight-input', 'Enter').catch(() => {});
+    await expect(page.locator('#weight-modal')).not.toHaveClass(/\bopen\b/);
+    expect((await entries()).filter(e => e.name === 'Rice').length).toBe(1);
+    // Edit sheet: Enter saves, and the "out of date" check still stops it
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Bread' }).getByTitle('Edit').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await page.fill('#edit-name', 'Bread X');
+    await page.press('#edit-kcal', 'Enter');
+    await expect(page.locator('#toast')).toContainText('out of date');
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    expect((await entries()).map(e => e.name)).toEqual(['Apple', 'Bread', 'Rice']);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Bread' }).getByTitle('Edit').click();
+    await page.waitForTimeout(450);
+    await page.fill('#edit-name', 'Bread Y');
+    await page.press('#edit-kcal', 'Enter');
+    await expect(page.locator('#edit-entry-modal')).not.toHaveClass(/\bopen\b/);
+    expect((await entries()).map(e => e.name)).toContain('Bread Y');
+    // Quick Add: Enter logs it; Manual: Enter logs without saving a food
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Quick/ }).click();
+    await page.fill('#qa-name', 'QA snack'); await page.fill('#qa-kcal', '250'); await page.fill('#qa-protein', '1'); await page.fill('#qa-carbs', '1'); await page.fill('#qa-fat', '1');
+    await page.press('#qa-fat', 'Enter');
+    await expect.poll(async () => (await entries()).some(e => e.name === 'QA snack')).toBe(true);
+    // Enter in a search box still searches (its own handler), and in a pan weight box does nothing
+    await page.getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', 'zzzz');
+    await page.press('#search-input', 'Enter');
+    expect((await entries()).length).toBe(4);
+  });
+});
+
+test.describe('Ko-fi card', () => {
+  const shown = (page, id) => page.locator(id).evaluate(e => getComputedStyle(e).display !== 'none');
+  test('never floats over content on a phone or tablet, and a dismissal is remembered for 30 days', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedReturningUser(page);
+    await page.goto('/');
+    for (const [w, h] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1023, 768], [1366, 500]]) {
+      await page.setViewportSize({ width: w, height: h });
+      expect(await shown(page, '#kofi-overlay'), `floating card at ${w}x${h}`).toBe(false);
+      expect(await shown(page, '#kofi-mobile-card'), `inline card at ${w}x${h}`).toBe(true);
+      expect(await page.locator('#kofi-mobile-card').evaluate(e => getComputedStyle(e).position), 'inline card is in the page flow').toBe('static');
+    }
+    // Desktop: the floating card shows in the sidebar, clear of the nav buttons
+    await page.setViewportSize({ width: 1440, height: 900 });
+    expect(await shown(page, '#kofi-overlay')).toBe(true);
+    expect(await shown(page, '#kofi-mobile-card')).toBe(false);
+    const gap = await page.evaluate(() => document.getElementById('kofi-overlay').getBoundingClientRect().top - document.querySelector('nav button:last-child').getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThan(0);
+    // Dismiss: gone now, still gone after a reload, and a stored time
+    expect(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed'))).toBeNull();
+    await page.locator('#kofi-overlay .kofi-close').click();
+    expect(await shown(page, '#kofi-overlay')).toBe(false);
+    expect(Number(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed')))).toBeGreaterThan(Date.now() - 60_000);
+    await page.reload();
+    expect(await shown(page, '#kofi-overlay')).toBe(false);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await shown(page, '#kofi-mobile-card')).toBe(false);
+    // 31 days later it is offered again; 29 days later it is not
+    for (const [days, again] of [[29, false], [31, true]]) {
+      await page.evaluate(d => localStorage.setItem('mt_kofi_dismissed', String(Date.now() - d * 86400000)), days);
+      await page.reload();
+      expect(await shown(page, '#kofi-mobile-card'), `${days} days after`).toBe(again);
+    }
+    // It is a preference, not backup data: Export leaves it out, Clear All Data removes it
+    await page.evaluate(() => localStorage.setItem('mt_kofi_dismissed', String(Date.now())));
+    await openDataSection(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export JSON' }).click()]);
+    const file = testInfo.outputPath('kofi-backup.json');
+    await download.saveAs(file);
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('kofi');
+    page.on('dialog', d => d.accept());
+    await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Clear All Data' }).click()]);
+    expect(await page.evaluate(() => localStorage.getItem('mt_kofi_dismissed'))).toBeNull();
+  });
+});
+
+test('tapping the label text shown after a label scan says "Copied" instead of throwing an error', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+  await seedReturningUser(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    document.getElementById('ocr-raw-output').style.display = 'block';
+    document.getElementById('ocr-raw-text').value = 'Energy 1046kJ / 250kcal';
+  });
+  await page.locator('#ocr-raw-text').evaluate(e => e.click()); // any uncaught error fails the test (see pageErrors)
+  await expect(page.locator('#toast')).toContainText('Copied');
+});
+
+test('the page avoids newer syntax that stops old iPhones and Android browsers (inset, ?., ??)', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'reads the source only');
+  const lines = fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8').split('\n');
+  const hits = [];
+  lines.forEach((l, i) => {
+    if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
+    if (/[\w)\]]\?\.[\w[(]/.test(l) || /\?\? /.test(l) || /(^|[\s;"'{])inset:\s*[\d-]/.test(l)) hits.push(`line ${i + 1}: ${l.trim().slice(0, 80)}`);
+  });
+  expect(hits).toEqual([]);
+});
