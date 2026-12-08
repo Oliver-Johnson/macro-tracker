@@ -149,7 +149,7 @@
   .ingredient-row:last-child { border-bottom: none; }
 
   /* ─── Toast ─── */
-  #data-problem-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -1270,7 +1270,7 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.3</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.4</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -1872,6 +1872,14 @@
     <button class="btn btn-secondary" style="flex:1;" onclick="dismissDataProblemNotice()">Dismiss</button>
   </div>
 </div>
+<div id="storage-full-notice" role="alert" style="display:none;">
+  <div style="font-weight:700; margin-bottom:4px;">Not saved: storage is full</div>
+  <div>This device has run out of space for Macrolog's data, so your last change was not saved. Nothing has been deleted. Export a backup from Settings, then remove things you no longer need (old log entries, saved foods or recipes) and try again.</div>
+  <div style="display:flex; gap:8px; margin-top:10px;">
+    <button class="btn btn-primary" style="flex:1;" onclick="exportData()">Export backup</button>
+    <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('storage-full-notice').style.display = 'none'">Dismiss</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
@@ -2026,11 +2034,27 @@ const LS = {
     if (STORE_SHAPES[k]) return readStored(k, def);
     try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; }
   },
-  set: (k, v) => {
+  // Returns false when the value was not stored. Unless quiet (caches and background
+  // writes), the user is told storage is full; callers must then not report success.
+  set: (k, v, quiet) => {
     if (!storeWritable(k)) { toast('Not saved: some saved data could not be read. Export a backup first.'); return false; }
-    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e) { toast('Storage full!'); return false; }
+    return LS.setText(k, JSON.stringify(v), quiet);
+  },
+  // For values kept as plain text (theme, flags, sync settings).
+  setText: (k, text, quiet) => {
+    try { localStorage.setItem(k, text); return true; }
+    catch (e) {
+      console.warn('[storage] ' + k + ' not saved', e);
+      if (!quiet) showStorageFullNotice();
+      return false;
+    }
   }
 };
+
+function showStorageFullNotice() {
+  const el = document.getElementById('storage-full-notice');
+  if (el) el.style.display = '';
+}
 
 // ─── Damaged storage ───
 // A stored value of the wrong shape (from an old bad import, a half-finished write or a bug)
@@ -2236,7 +2260,7 @@ function saveDisplayPrefs() {
     if (el) prefs.sections[s] = el.checked;
   });
 
-  LS.set(DISPLAY_PREFS_KEY, prefs);
+  if (!LS.set(DISPLAY_PREFS_KEY, prefs)) return;
   applyDisplayPrefs();
   toast('Appearance saved');
 }
@@ -2297,7 +2321,7 @@ function saveEditTargets() {
   const kcal    = parseInt(document.getElementById('tgt-kcal').value)    || 0;
   const daily = getDailyTargets();
   daily[viewingDate] = { protein, carbs, fat, kcal, fibre: getTargetsForDate(viewingDate).fibre || 30 };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   closeModal('edit-targets-modal');
   renderToday();
 }
@@ -2308,7 +2332,7 @@ function recordTodayTargets() {
   if (!daily[today]) {
     const s = getSettings();
     daily[today] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30 };
-    LS.set('mt_daily_targets', daily);
+    LS.set('mt_daily_targets', daily, true); // runs on every launch; failing here costs nothing
   }
 }
 
@@ -2328,12 +2352,17 @@ function getDayLog(dateKey) {
   return logs.find(d => d.date === dateKey) || { date: dateKey, entries: [] };
 }
 
-function saveDayLog(dateKey, day) {
+// Saves one or more [dateKey, day] pairs in a single write, so a move between days is never
+// half done. Returns false when nothing could be stored.
+function saveDayLogs(pairs) {
   const logs = getLogs();
-  const idx = logs.findIndex(d => d.date === dateKey);
-  if (idx >= 0) logs[idx] = day; else logs.push(day);
-  LS.set('mt_logs', logs);
+  for (const [dateKey, day] of pairs) {
+    const idx = logs.findIndex(d => d.date === dateKey);
+    if (idx >= 0) logs[idx] = day; else logs.push(day);
+  }
+  return LS.set('mt_logs', logs);
 }
+function saveDayLog(dateKey, day) { return saveDayLogs([[dateKey, day]]); }
 
 function deduplicateLogs() {
   const logs = getLogs();
@@ -2353,7 +2382,7 @@ function deduplicateLogs() {
     }
   }
   if (deduped.length < logs.length) {
-    LS.set('mt_logs', deduped);
+    LS.set('mt_logs', deduped, true);
     console.log(`[dedup] Merged ${logs.length - deduped.length} duplicate date(s)`);
   }
 }
@@ -2636,18 +2665,20 @@ function confirmEditEntry() {
   e.protein = parseFloat(document.getElementById('edit-protein').value) || 0;
   e.carbs = parseFloat(document.getElementById('edit-carbs').value) || 0;
   e.fat = parseFloat(document.getElementById('edit-fat').value) || 0;
+  let saved;
   if (newDateKey !== dateKey) {
     day.entries.splice(idx, 1);
-    saveDayLog(dateKey, day);
     const newDay = getDayLog(newDateKey);
     newDay.entries.push(e);
-    saveDayLog(newDateKey, newDay);
+    saved = saveDayLogs([[dateKey, day], [newDateKey, newDay]]);
   } else {
-    saveDayLog(dateKey, day);
+    saved = saveDayLog(dateKey, day);
   }
+  if (!saved) return false; // the edit stays on screen
   closeModal('edit-entry-modal');
   renderToday();
   toast('Entry updated');
+  return true;
 }
 
 function saveEditEntryToFoods() {
@@ -2679,17 +2710,17 @@ function saveEditEntryToFoods() {
   };
   if (existing >= 0) customs[existing] = entry;
   else customs.push(entry);
-  LS.set('mt_custom_foods', customs);
+  if (!LS.set('mt_custom_foods', customs)) return;
 
   // Also update the barcode cache so next scan uses corrected values
   if (barcode) {
     const cache = getBarcodeCache();
     cache[barcode] = { name: entry.name, kcal: entry.kcal, protein: entry.protein, carbs: entry.carbs, fat: entry.fat, defaultWeight: entry.defaultWeight, barcode };
-    LS.set('mt_barcode_cache', cache);
+    LS.set('mt_barcode_cache', cache, true);
   }
 
   // Also update the current log entry with edited values
-  confirmEditEntry();
+  if (!confirmEditEntry()) return;
   toast('Saved to My Foods');
 }
 
@@ -3016,7 +3047,7 @@ async function lookupBarcode(barcode) {
     enrichFromSeed(result);
     // Persist enrichment back to custom food
     Object.assign(byBarcode, { fibre: result.fibre, sugar: result.sugar, sodium: result.sodium });
-    LS.set('mt_custom_foods', customs);
+    LS.set('mt_custom_foods', customs, true);
     return result;
   }
 
@@ -3034,11 +3065,11 @@ async function lookupBarcode(barcode) {
     if (byName) {
       byName.barcode = barcode;
       mergeOFFInto(byName, food);
-      LS.set('mt_custom_foods', customs);
+      LS.set('mt_custom_foods', customs, true);
       return { ...byName, defaultWeight: byName.defaultWeight || food.defaultWeight };
     }
     cache[barcode] = food;
-    LS.set('mt_barcode_cache', cache);
+    LS.set('mt_barcode_cache', cache, true);
     return food;
   }
 
@@ -3208,7 +3239,7 @@ function saveAndLogManual() {
   const existing = customs.findIndex(c => c.name.toLowerCase() === f.name.toLowerCase());
   if (existing >= 0) customs[existing] = { ...customs[existing], ...f };
   else customs.push({ id: uid(), ...f });
-  LS.set('mt_custom_foods', customs);
+  if (!LS.set('mt_custom_foods', customs)) return;
   toast(existing >= 0 ? 'Updated in My Foods' : 'Saved to My Foods');
   showWeightModal(f);
 }
@@ -3270,7 +3301,7 @@ function confirmLogFood() {
   const f = pendingFood;
   const keepScanning = f._keepScanning;
   const factor = w / 100;
-  addEntryToLog({
+  const added = addEntryToLog({
     id: uid(), name: f.name, weight: w, meal: selectedMeal,
     kcal: r1(f.kcal * factor),
     protein: r1(f.protein * factor),
@@ -3285,12 +3316,13 @@ function confirmLogFood() {
     per100fat: f.fat,
     barcode: f.barcode || null
   });
-  // Auto-save to custom foods (upsert)
+  if (!added) return; // not stored: the form stays open with what was typed
+  // Auto-save to custom foods (upsert); a convenience, so it may fail quietly
   const customs = getCustomFoods();
   const ci = f.barcode ? customs.findIndex(c => c.barcode === f.barcode) : customs.findIndex(c => c.name.toLowerCase() === f.name.toLowerCase());
   if (ci >= 0) customs[ci] = { ...customs[ci], ...{ name: f.name, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, defaultWeight: f.defaultWeight || 100, barcode: f.barcode || customs[ci].barcode } };
   else customs.push({ id: uid(), name: f.name, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat, defaultWeight: f.defaultWeight || 100, barcode: f.barcode || null });
-  LS.set('mt_custom_foods', customs);
+  LS.set('mt_custom_foods', customs, true);
 
   if (pendingFood) pendingFood._keepScanning = false; // prevent closeModal from double-starting
   closeModal('weight-modal');
@@ -3302,7 +3334,7 @@ function addEntryToLog(entry) {
   checkDayRollover();
   const day = getDayLog(viewingDate);
   day.entries.push(entry);
-  saveDayLog(viewingDate, day);
+  return saveDayLog(viewingDate, day);
 }
 
 // ═══════════════════════════════════════════════════
@@ -3359,7 +3391,7 @@ function confirmLogRecipe() {
   if (!w || w <= 0) { toast('Enter a valid weight'); return; }
   const r = pendingRecipeForLog;
   const n = recipeNutritionForWeight(r, w);
-  addEntryToLog({ id: uid(), name: r.name, weight: w, ...n });
+  if (!addEntryToLog({ id: uid(), name: r.name, weight: w, ...n })) return;
   closeModal('recipe-log-modal');
   toast(`Added ${r.name}`);
 }
@@ -3694,7 +3726,7 @@ function saveRecipe() {
   } else {
     recipes.push(recipe);
   }
-  LS.set('mt_recipes', recipes);
+  if (!LS.set('mt_recipes', recipes)) return;
   localStorage.removeItem('mt_recipe_draft');
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
@@ -3761,10 +3793,10 @@ function saveSettings() {
     sugarLimit: parseFloat(document.getElementById('set-sugar-limit').value) || 60,
     waterTarget: parseFloat(document.getElementById('set-water').value) || 2000
   };
-  LS.set('mt_settings', s);
+  if (!LS.set('mt_settings', s)) return;
   const daily = getDailyTargets();
   daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   toast('Targets saved!');
 }
 
@@ -3897,13 +3929,13 @@ function exportData() {
     formatVersion: BACKUP_FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     appVersion: versionEl ? versionEl.textContent.replace('Version ', '').trim() : '',
-    logs: getLogs(),
+    logs: realData('mt_logs', getLogs()),
     recipes: getRecipes(),
     customFoods: getCustomFoods(),
     settings: getSettings(),
     dailyTargets: getDailyTargets(),
-    weightLog: getWeightLog(),
-    waterLog: getWaterLog(),
+    weightLog: realData('mt_weight_log', getWeightLog()),
+    waterLog: realData('mt_water_log', getWaterLog()),
     exerciseLog: getExerciseLog(),
     ifSettings: getIFSettings(),
     ifLog: getIFLog(),
@@ -3971,7 +4003,10 @@ function importData() {
       if (result.unreadable.length) msg += '\n\nLeft out because it could not be read: ' + result.unreadable.join(', ') + '.';
       if (result.skipped) msg += '\n\n' + plural(result.skipped, 'damaged item', 'damaged items') + ' will be left out.';
       if (!confirm(msg)) return;
-      if (!writeBackupParts(result.parts)) {
+      // Imported data replaces the tour's demo records, so they must not be removed from it later.
+      if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
+      // If the demo could not be taken out, its list would later be applied to the imported data.
+      if (localStorage.getItem(TOUR_DEMO_KEY) || !writeBackupParts(result.parts)) {
         toast('Import failed: not enough storage space. Your data has not been changed.');
         return;
       }
@@ -4001,8 +4036,8 @@ function getSyncHeaders() {
 function saveSyncSettings() {
   const url = document.getElementById('set-sync-url').value.trim();
   const key = document.getElementById('set-sync-key').value.trim();
-  if (url) { localStorage.setItem('syncServerUrl', url); } else { localStorage.removeItem('syncServerUrl'); }
-  if (key) { localStorage.setItem('syncApiKey', key); } else { localStorage.removeItem('syncApiKey'); }
+  if (url) { if (!LS.setText('syncServerUrl', url)) return; } else { localStorage.removeItem('syncServerUrl'); }
+  if (key) { if (!LS.setText('syncApiKey', key)) return; } else { localStorage.removeItem('syncApiKey'); }
   let warn = '';
   if (url) {
     let local = false, secure = false;
@@ -4050,7 +4085,7 @@ function saveAISettings() {
     key: document.getElementById('set-ai-key').value.trim(),
     model: document.getElementById('set-ai-model').value.trim()
   };
-  LS.set('mt_ai_settings', cfg);
+  if (!LS.set('mt_ai_settings', cfg)) return;
   applyDisplayPrefs();
   toast('AI settings saved');
 }
@@ -4194,12 +4229,12 @@ function aiAddToLog() {
   const fat = parseFloat(document.getElementById('ai-res-fat').value) || 0;
   const fibre = parseFloat(document.getElementById('ai-res-fibre').value) || 0;
 
-  addEntryToLog({
+  if (!addEntryToLog({
     id: uid(), name, weight: weight || null, meal: selectedMeal,
     kcal, protein, carbs, fat, fibre, sugar: 0,
     sodium: 0, per100kcal: null, per100protein: null, per100carbs: null, per100fat: null,
     barcode: null, source: 'ai'
-  });
+  })) return;
   renderToday();
   switchView('today');
   document.getElementById('ai-describe-input').value = '';
@@ -4265,7 +4300,7 @@ ${entryList || '(nothing logged)'}`;
   const cache = LS.get('mt_ai_daily_summary', {});
   const clean = normaliseAIDailySummary(result);
   cache[viewingDate] = clean;
-  LS.set('mt_ai_daily_summary', cache);
+  LS.set('mt_ai_daily_summary', cache, true); // a cache: it can be made again
 
   const bodyEl = document.getElementById('ai-daily-body');
   if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(clean);
@@ -4339,7 +4374,7 @@ async function generateWeeklySummary() {
 
   const clean = normaliseAIWeeklySummary(result);
   cache[weekKey] = clean;
-  LS.set('mt_ai_weekly_summary', cache);
+  LS.set('mt_ai_weekly_summary', cache, true); // a cache: it can be made again
 
   const bodyEl = document.getElementById('ai-weekly-body');
   if (bodyEl) bodyEl.innerHTML = formatAIWeeklySummary(clean);
@@ -4367,7 +4402,7 @@ function syncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
   const data = {
-    logs: getLogs(), recipes: getRecipes(),
+    logs: realData('mt_logs', getLogs()), recipes: getRecipes(),
     customFoods: getCustomFoods(), settings: getSettings()
   };
   fetch(syncUrl + '/sync/food-log', {
@@ -4440,8 +4475,7 @@ function fetchSyncFoodLog() {
           }
         }
       }
-      if (changed) {
-        LS.set('mt_logs', logs);
+      if (changed && getSyncUrl() && LS.set('mt_logs', logs, true)) {
         renderToday();
         toast('Fibre data synced from server');
       }
@@ -4471,21 +4505,47 @@ function fetchSyncTargets() {
         const n = readNumber(t[field], 0, max); // zero, negative, absurd or non-numbers are ignored
         if (n > 0 && n !== rec[field]) { rec[field] = n; changed = true; }
       }
-      if (!changed) return;
+      if (!changed || !getSyncUrl()) return; // sync turned off (or data cleared) meanwhile
       daily[today] = rec;
-      LS.set('mt_daily_targets', daily);
+      if (!LS.set('mt_daily_targets', daily, true)) return;
       renderToday();
     })
     .catch(() => {}); // silent fail — use local targets
 }
 
-function clearData() {
-  if (!confirm('Delete ALL data? This cannot be undone.')) return;
-  ['mt_logs','mt_recipes','mt_custom_foods','mt_barcode_cache'].forEach(k => localStorage.removeItem(k));
-  renderToday();
-  renderRecipes();
-  renderSettings();
-  toast('Data cleared');
+// Everything this app stores in the browser starts with mt_, apart from the two sync settings.
+const APP_KEYS_WITHOUT_PREFIX = ['syncServerUrl', 'syncApiKey'];
+function isAppStorageKey(k) { return k.startsWith('mt_') || APP_KEYS_WITHOUT_PREFIX.includes(k); }
+// Not personal, so Clear All Data keeps them: the colour theme, and that the tour was seen.
+const KEPT_BY_CLEAR_DATA = ['mt_theme', 'mt_tour_complete'];
+// Open Food Facts and USDA replies the service worker keeps show what was searched and scanned.
+const FOOD_LOOKUP_HOSTS = /(^|\.)(openfoodfacts\.org|api\.nal\.usda\.gov)$/;
+
+async function clearData() {
+  if (!confirm('Delete everything Macrolog has saved on this device?\n\n' +
+    'This deletes your food log, recipes, saved foods, weight, water, exercise and fasting history, ' +
+    'targets, settings, AI summaries, your saved AI API key, and your sync server address and key. ' +
+    'Your colour theme is kept.\n\n' +
+    'To keep a copy, tap Cancel and use Export JSON first.')) return;
+  if (!confirm('This cannot be undone. Delete everything now?')) return;
+  if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
+  const keys = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && isAppStorageKey(k) && !KEPT_BY_CLEAR_DATA.includes(k)) keys.push(k);
+  }
+  keys.forEach(k => localStorage.removeItem(k));
+  toast('Everything deleted. Restarting…');
+  // Food searches cached for offline use go too; the app's own files stay.
+  try {
+    if (window.caches) {
+      const tidy = caches.keys().then(names => Promise.all(names.map(n => caches.open(n).then(c =>
+        c.keys().then(reqs => Promise.all(reqs.filter(r => FOOD_LOOKUP_HOSTS.test(new URL(r.url).hostname)).map(r => c.delete(r))))))));
+      await Promise.race([tidy, new Promise(r => setTimeout(r, 3000))]);
+    }
+  } catch (e) { console.warn('[clear] cached food searches not removed', e); }
+  // Start again from storage, so nothing still on screen or in memory can be saved back.
+  location.reload();
 }
 
 // ═══════════════════════════════════════════════════
@@ -4542,7 +4602,7 @@ function logWeightToday(val) {
   const idx = log.findIndex(e => e.date === viewingDate);
   if (idx >= 0) log[idx].weight = w;
   else { log.push({ date: viewingDate, weight: w }); log.sort((a,b) => a.date.localeCompare(b.date)); }
-  LS.set('mt_weight_log', log);
+  if (!LS.set('mt_weight_log', log)) return; // the typed weight stays in the box
   // Show saved feedback
   const ind = document.getElementById('weight-saved-indicator');
   const valEl = document.getElementById('weight-saved-val');
@@ -4720,7 +4780,7 @@ function confirmQuickAdd() {
   const sodium = parseFloat(document.getElementById('qa-sodium').value) || 0;
   const potassium = parseFloat(document.getElementById('qa-potassium').value) || 0;
   const cholesterol = parseFloat(document.getElementById('qa-cholesterol').value) || 0;
-  addEntryToLog({ id: uid(), name, meal: selectedQAMeal, kcal, protein, carbs, fat, fibre, sugar, satFat, sodium, potassium, cholesterol, weight: null, barcode: null });
+  if (!addEntryToLog({ id: uid(), name, meal: selectedQAMeal, kcal, protein, carbs, fat, fibre, sugar, satFat, sodium, potassium, cholesterol, weight: null, barcode: null })) return;
   ['qa-name','qa-kcal','qa-protein','qa-carbs','qa-fat','qa-fibre','qa-sugar','qa-satfat','qa-sodium','qa-potassium','qa-cholesterol'].forEach(id => document.getElementById(id).value = '');
   toast(`Added ${name}`);
 }
@@ -4834,6 +4894,8 @@ window.addEventListener('resize', fixAppHeight);
 // and checkOnboarding() are called synchronously below.
 const TOUR_COMPLETE_KEY = 'mt_tour_complete';
 const TOUR_DEMO_KEY = 'mt_tour_demo_active';
+// Demo data keys that get cleaned up after the tour
+const TOUR_DEMO_DATA_KEYS = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
 
 // Each start-up step runs on its own: if one fails (for example on damaged saved data), the
 // rest of the app still loads and the user is told instead of seeing a dead screen.
@@ -4844,17 +4906,18 @@ function startupStep(name, fn) {
   }
 }
 
-// If a previous tour session was abandoned without finishing, restore any backed-up data
-startupStep('restore tour backups', function restoreTourBackupsIfAbandoned() {
-  const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
-  keys.forEach(k => {
+// A tour that ended without this page being told (a crash, a force-quit, or another window)
+// leaves its demo records behind: remove exactly those. Otherwise only put back any backups
+// an older version left.
+startupStep('end an unfinished tour', function endUnfinishedTour() {
+  if (localStorage.getItem(TOUR_DEMO_KEY)) { clearTourDemoData(); return; }
+  TOUR_DEMO_DATA_KEYS.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
     if (backup) {
       localStorage.setItem(k, backup);
       localStorage.removeItem('mt_tour_backup_' + k);
     }
   });
-  localStorage.removeItem(TOUR_DEMO_KEY);
 });
 
 startupStep('merge duplicate days', deduplicateLogs);
@@ -5067,7 +5130,8 @@ function saveRecipeDraft() {
     panEmpty: document.getElementById('recipe-pan-empty').value,
     panPlusFood: document.getElementById('recipe-pan-full').value
   };
-  localStorage.setItem('mt_recipe_draft', JSON.stringify(draft));
+  // A safety net while typing; the recipe itself is checked when it is saved.
+  if (!LS.setText('mt_recipe_draft', JSON.stringify(draft), true)) return;
   document.getElementById('recipe-clear-draft-btn').style.display = '';
 }
 
@@ -5144,7 +5208,7 @@ function applyTheme(theme) {
   });
 }
 function setTheme(theme) {
-  localStorage.setItem('mt_theme', theme);
+  LS.setText('mt_theme', theme, true);
   applyTheme(theme);
 }
 applyTheme(localStorage.getItem('mt_theme') || 'dark');
@@ -6013,7 +6077,7 @@ function checkOnboarding() {
   const hasTargets = localStorage.getItem('mt_settings') !== null ||
     Object.keys(daily).some(d => d !== todayKey()) || hasExistingUserData();
   if (hasTargets) return;
-  localStorage.setItem('mt_onboarding_offered', '1');
+  LS.setText('mt_onboarding_offered', '1', true);
   openTDEEWizard();
 }
 
@@ -6137,17 +6201,17 @@ function obFinish() {
   const c = obCalc();
   // Save settings
   const s = { kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat, fibre: c.fibre };
-  LS.set('mt_settings', s);
+  if (!LS.set('mt_settings', s)) return; // the wizard stays open
   // Save today's targets
   const daily = getDailyTargets();
   daily[todayKey()] = { ...s };
-  LS.set('mt_daily_targets', daily);
+  if (!LS.set('mt_daily_targets', daily)) return;
   // Save first weight entry
   const wLog = getWeightLog();
   if (!wLog.find(e => e.date === todayKey())) {
     wLog.push({ date: todayKey(), weight: c.weight });
     wLog.sort((a,b) => a.date.localeCompare(b.date));
-    LS.set('mt_weight_log', wLog);
+    if (!LS.set('mt_weight_log', wLog)) return;
   }
   document.getElementById('onboarding-backdrop').classList.remove('open');
   renderToday();
@@ -6174,15 +6238,16 @@ function addWater(ml) {
   const log = getWaterLog();
   const key = viewingDate;
   log[key] = (log[key] || 0) + ml;
-  LS.set('mt_water_log', log);
+  if (!LS.set('mt_water_log', log)) return false;
   renderWaterCard();
   toast('+' + ml + 'ml water');
+  return true;
 }
 
 function addWaterCustom() {
   const val = parseInt(document.getElementById('water-custom-input').value);
   if (!val || val <= 0) { toast('Enter a valid amount'); return; }
-  addWater(val);
+  if (!addWater(val)) return;
   document.getElementById('water-custom-input').value = '';
   document.getElementById('water-custom-row').classList.remove('open');
 }
@@ -6365,7 +6430,7 @@ function confirmAddExercise() {
   checkDayRollover();
   const log = getExerciseLog();
   log.push({ id: uid(), date: viewingDate, name, duration_min: duration, kcal_burned });
-  LS.set('mt_exercise_log', log);
+  if (!LS.set('mt_exercise_log', log)) return;
   closeModal('exercise-modal');
   renderToday();
   toast('Exercise logged');
@@ -6549,8 +6614,7 @@ function ifToggleFast() {
     const entry = { date: today, fastStart: new Date().toISOString(), fastEnd: null, completed: false };
     const idx = log.findIndex(e => e.date === today && !e.fastStart);
     if (idx >= 0) log[idx] = entry; else log.push(entry);
-    LS.set('mt_if_log', log);
-    toast('Fast started');
+    if (LS.set('mt_if_log', log)) toast('Fast started');
   } else if (action === 'end') {
     // End fast
     existing.fastEnd = new Date().toISOString();
@@ -6558,14 +6622,12 @@ function ifToggleFast() {
     const fastHours = (s.windowHours ? 24 - s.windowHours : 16);
     const durationMs = new Date(existing.fastEnd) - new Date(existing.fastStart);
     existing.completed = durationMs >= fastHours * 60 * 60 * 1000 * 0.8; // 80% threshold
-    LS.set('mt_if_log', log);
-    toast('Fast ended');
+    if (LS.set('mt_if_log', log)) toast('Fast ended');
   } else {
     // Reset
     const idx = log.indexOf(existing);
     if (idx >= 0) log.splice(idx, 1);
-    LS.set('mt_if_log', log);
-    toast('Fast reset');
+    if (LS.set('mt_if_log', log)) toast('Fast reset');
   }
   renderFastingView();
 }
@@ -6709,13 +6771,20 @@ function isIOSSafari() {
 // ═══════════════════════════════════════════════════
 //  FIRST-RUN TOUR
 // ═══════════════════════════════════════════════════
-// Demo data keys that get cleaned up after the tour
-const TOUR_DEMO_DATA_KEYS = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
-
 function restoreTourBackup() {
   const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
   const resultEl = document.getElementById('restore-result');
   resultEl.style.display = 'block';
+  // A tour that keeps a list of what it added (this version) is undone from that list, so only
+  // the demo records go; putting back the backups would also drop anything logged since.
+  if (isPlainObj(readTourDemoRecord())) {
+    clearTourDemoData();
+    const ok = !localStorage.getItem(TOUR_DEMO_KEY);
+    resultEl.style.color = ok ? 'var(--accent)' : 'var(--danger)';
+    resultEl.textContent = ok ? '✓ Tour examples removed — reloading…' : 'Not done: storage is full. Export a backup, free some space and try again.';
+    if (ok) setTimeout(() => location.reload(), 1200);
+    return;
+  }
   let restored = 0;
   keys.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
@@ -6755,7 +6824,7 @@ function checkFirstRunTour() {
 
 function tourSkip() {
   document.getElementById('tour-welcome-backdrop').classList.remove('open');
-  localStorage.setItem(TOUR_COMPLETE_KEY, '1');
+  LS.setText(TOUR_COMPLETE_KEY, '1', true);
   checkOnboarding();
 }
 
@@ -6777,65 +6846,143 @@ function tourSwitchView(name) {
   if (btn) switchView(name, btn);
 }
 
+// The demo records are added beside anything already stored, and TOUR_DEMO_KEY holds a list
+// of exactly what was added: the food entries' ids, the weigh-ins, the water, and which keys did
+// not exist before. Clean-up removes those and nothing else, so anything the user adds during
+// the tour stays. (Older versions stored '1' and kept whole-key backups instead.)
 function injectTourDemoData() {
   const today = todayKey();
+  const demoEntries = [
+    { name: 'Porridge with Berries', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, weight: 300 },
+    { name: 'Banana', meal: 'Breakfast', kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3, fibre: 2.6, sugar: 12, weight: 100 },
+    { name: 'Chicken & Rice Bowl', meal: 'Lunch', kcal: 480, protein: 38, carbs: 55, fat: 10, fibre: 4, sugar: 3, weight: 400 },
+    { name: 'Greek Salad Side', meal: 'Lunch', kcal: 130, protein: 5, carbs: 8, fat: 9, fibre: 2, sugar: 5, weight: 150 },
+    { name: 'Apple', meal: 'Snacks', kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2, fibre: 2.4, sugar: 10, weight: 100 },
+    { name: 'Protein Bar', meal: 'Snacks', kcal: 210, protein: 20, carbs: 22, fat: 6, fibre: 3, sugar: 6, weight: 60 }
+  ].map(e => ({ id: 'tour-' + uid(), ...e }));
 
-  // Backup existing keys so we can restore after tour (there should be none for new users)
-  TOUR_DEMO_DATA_KEYS.forEach(k => {
-    const val = localStorage.getItem(k);
-    if (val) localStorage.setItem('mt_tour_backup_' + k, val);
-  });
-
-  // Food log with breakfast, lunch, snack
-  const demoLogs = [
-    {
-      date: today,
-      notes: '',
-      entries: [
-        { name: 'Porridge with Berries', meal: 'Breakfast', kcal: 320, protein: 11, carbs: 52, fat: 7, fibre: 5, sugar: 10, weight: 300 },
-        { name: 'Banana', meal: 'Breakfast', kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3, fibre: 2.6, sugar: 12, weight: 100 },
-        { name: 'Chicken & Rice Bowl', meal: 'Lunch', kcal: 480, protein: 38, carbs: 55, fat: 10, fibre: 4, sugar: 3, weight: 400 },
-        { name: 'Greek Salad Side', meal: 'Lunch', kcal: 130, protein: 5, carbs: 8, fat: 9, fibre: 2, sugar: 5, weight: 150 },
-        { name: 'Apple', meal: 'Snacks', kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2, fibre: 2.4, sugar: 10, weight: 100 },
-        { name: 'Protein Bar', meal: 'Snacks', kcal: 210, protein: 20, carbs: 22, fat: 6, fibre: 3, sugar: 6, weight: 60 }
-      ]
-    }
-  ];
-  LS.set('mt_logs', demoLogs);
-
-  // Weight log: 5 recent entries trending down slightly
-  const wLog = [];
+  // Weight log: 5 recent entries trending down slightly (only offered when there are none)
+  const weights = [];
   const baseW = 75.2;
   for (let i = 4; i >= 0; i--) {
-    const dateStr = shiftDateKey(today, -i);
     const w = Math.round((baseW - i * 0.15 + (Math.random() * 0.2 - 0.1)) * 10) / 10;
-    wLog.push({ date: dateStr, weight: w });
+    weights.push({ date: shiftDateKey(today, -i), weight: w });
   }
-  LS.set('mt_weight_log', wLog);
+  const waterMl = 1500;
 
-  // Water log
-  const waterLog = {};
-  waterLog[today] = 1500;
-  LS.set('mt_water_log', waterLog);
+  const logs = getLogs();
+  let day = logs.find(d => d.date === today);
+  const newDay = !day;
+  if (newDay) { day = { date: today, entries: [] }; logs.push(day); }
+  day.entries.push(...demoEntries);
+  const wLog = getWeightLog().concat(weights).sort((a, b) => a.date.localeCompare(b.date));
+  const waterLog = getWaterLog();
+  waterLog[today] = (waterLog[today] || 0) + waterMl;
 
-  // Mark demo active
-  localStorage.setItem(TOUR_DEMO_KEY, '1');
+  const record = {
+    entryIds: demoEntries.map(e => e.id), newDay: newDay ? today : null, weights, water: { [today]: waterMl },
+    absent: TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k) === null)
+  };
+  // A tab still running an older version (open during an update) clears the tour its own way:
+  // it puts back mt_tour_backup_<key> or, when there is none, deletes the key. So keep writing
+  // those backups of what was there before, as older versions did, or it would delete real water.
+  const backups = TOUR_DEMO_DATA_KEYS.filter(k => localStorage.getItem(k))
+    .map(k => ({ store: 'mt_tour_backup_' + k, text: localStorage.getItem(k) }));
+  const dropBackups = () => TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+  // Backups and the list go first, so demo records never exist without them; then all or none.
+  if (!writeBackupParts(backups)) { dropBackups(); return; }
+  if (!LS.setText(TOUR_DEMO_KEY, JSON.stringify(record), true)) { dropBackups(); return; }
+  const written = writeBackupParts([
+    { store: 'mt_logs', text: JSON.stringify(logs) },
+    { store: 'mt_weight_log', text: JSON.stringify(wLog) },
+    { store: 'mt_water_log', text: JSON.stringify(waterLog) }
+  ]);
+  if (!written) { localStorage.removeItem(TOUR_DEMO_KEY); dropBackups(); return; }
 
   // Re-render so demo data shows
   renderToday();
 }
 
-function clearTourDemoData() {
-  TOUR_DEMO_DATA_KEYS.forEach(k => {
-    const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
-      localStorage.setItem(k, backup);
-      localStorage.removeItem('mt_tour_backup_' + k);
-    } else {
-      localStorage.removeItem(k);
+// What TOUR_DEMO_KEY says the tour added: a record, 'legacy' for older versions' '1', or null.
+function readTourDemoRecord() {
+  const raw = localStorage.getItem(TOUR_DEMO_KEY);
+  if (!raw) return null;
+  try { const r = JSON.parse(raw); return isPlainObj(r) ? r : 'legacy'; } catch (e) { return 'legacy'; }
+}
+
+// A stored value with the tour's own records taken out.
+function withoutTourDemo(key, value, record) {
+  if (key === 'mt_logs') {
+    const ids = new Set(record.entryIds || []);
+    return value.map(d => {
+      const entries = (d.entries || []).filter(e => !ids.has(e.id));
+      return entries.length === (d.entries || []).length ? d : { ...d, entries };
+    }).filter(d => d.date !== record.newDay || d.entries.length || d.notes);
+  }
+  if (key === 'mt_weight_log') {
+    const demo = (record.weights || []).slice();
+    return value.filter(e => {
+      const i = demo.findIndex(w => w.date === e.date && w.weight === e.weight);
+      if (i < 0) return true;
+      demo.splice(i, 1);
+      return false;
+    });
+  }
+  if (key === 'mt_water_log') {
+    const out = { ...value };
+    for (const [date, ml] of Object.entries(record.water || {})) {
+      // Rounded so that, say, 333.3 + 1500 - 1500 comes back as 333.3 exactly.
+      const left = Math.round(((Number(out[date]) || 0) - ml) * 1e6) / 1e6;
+      if (left > 0) out[date] = left; else delete out[date];
     }
-  });
-  localStorage.removeItem(TOUR_DEMO_KEY);
+    return out;
+  }
+  return value;
+}
+
+// Only call this when TOUR_DEMO_KEY is set (CLAUDE.md data-safety rule).
+function clearTourDemoData() {
+  const record = readTourDemoRecord();
+  let done = true;
+  if (record === 'legacy') {
+    TOUR_DEMO_DATA_KEYS.forEach(k => {
+      const backup = localStorage.getItem('mt_tour_backup_' + k);
+      if (backup) {
+        localStorage.setItem(k, backup);
+        localStorage.removeItem('mt_tour_backup_' + k);
+      } else {
+        localStorage.removeItem(k);
+      }
+    });
+  } else if (record) {
+    // All three keys are cleaned in one go or not at all: water is cleaned by subtracting, so a
+    // half-done clean-up that is tried again would take the demo water off twice.
+    const writes = [], removes = [];
+    TOUR_DEMO_DATA_KEYS.forEach(k => {
+      const raw = localStorage.getItem(k);
+      if (raw === null) return;
+      const value = LS.get(k, k === 'mt_water_log' ? {} : []);
+      const left = withoutTourDemo(k, value, record);
+      const empty = Array.isArray(left) ? !left.length : !Object.keys(left).length;
+      if (empty && (record.absent || []).includes(k)) removes.push(k);
+      else if (JSON.stringify(left) !== JSON.stringify(value)) writes.push({ store: k, text: JSON.stringify(left) });
+    });
+    done = writes.every(p => storeWritable(p.store)) && writeBackupParts(writes);
+    if (done) {
+      removes.forEach(k => localStorage.removeItem(k));
+      // The older-version backups go before the list, never after: a backup left without the
+      // list would be put back over newer data at the next start.
+      TOUR_DEMO_DATA_KEYS.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+    }
+  }
+  // If a write failed, keep the list so the next start-up tries again.
+  if (done) localStorage.removeItem(TOUR_DEMO_KEY);
+}
+
+// The stored log, weigh-ins or water without any tour demo records, for backups and sync.
+function realData(key, value) {
+  const record = readTourDemoRecord();
+  return isPlainObj(record) ? withoutTourDemo(key, value, record) : value;
 }
 
 // If the user leaves mid-tour (app goes to background, tab hidden, page closed),
@@ -7123,7 +7270,7 @@ function tourFinish() {
   document.getElementById('tour-overlay').classList.remove('active');
   // Only clear demo data if it was actually injected this session
   if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
-  localStorage.setItem(TOUR_COMPLETE_KEY, '1');
+  LS.setText(TOUR_COMPLETE_KEY, '1', true);
   renderToday();
   // Check if TDEE wizard needs to fire for a fresh user
   checkOnboarding();
