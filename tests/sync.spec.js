@@ -264,6 +264,20 @@ test('importing an older backup on a synced device deletes nothing elsewhere (SY
   noErrors(phone, desk);
 });
 
+test('a recipe deleted from its edit sheet stays deleted on every device (master #24 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  await phone.evaluate(() => LS.set('mt_recipes', [{ id: 'rdel', name: 'Gone stew', totalWeight: 500,
+    totalNutrition: { kcal: 500, protein: 20, carbs: 50, fat: 10 }, ingredients: [] }]));
+  await sync(phone); await sync(desk);
+  expect(await desk.evaluate(() => getRecipes().map(r => r.id))).toEqual(['rdel']);
+  await desk.evaluate(() => { editingRecipe = getRecipes()[0]; deleteRecipe(); });
+  await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) expect(await p.evaluate(() => getRecipes().length)).toBe(0);
+  expect(await sync(phone)).not.toContain('paused');
+  noErrors(phone, desk);
+});
+
 // ─── The delete guard and the "Sync paused" sheet ────────────────────────────
 
 test('a server that keeps losing entries never deletes them from a device (SYNC-7)', async ({ browser, baseURL, sync: server }) => {
