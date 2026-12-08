@@ -6,11 +6,11 @@ it sounds.
 
 ## The one thing that will trip you up
 
-**`index.html` is the app and `docs/index.html` is the documentation site. Both are
-single self-contained files.**
+**`index.html` is the whole app (it loads two pinned libraries from `vendor/` only
+when scanning). The documentation site is the ten pages in `docs/`.**
 
-The app intentionally has no build step — it is a single-file PWA with no
-dependencies. This is what makes it work offline and load instantly. If you are
+The app intentionally has no build step — it is one HTML file plus those two
+libraries, with no other dependencies. This is what makes it work offline and load instantly. If you are
 making changes, edit `index.html` directly.
 
 ## Running the checks
