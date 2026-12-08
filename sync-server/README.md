@@ -22,7 +22,6 @@ python3 -m venv .venv
 1. Make a key (it is printed once and not stored anywhere; copy it):
 
    ```bash
-   cd sync-server
    .venv/bin/python server.py --new-key
    ```
 

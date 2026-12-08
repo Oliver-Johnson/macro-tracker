@@ -14,7 +14,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 |---|---|
 | Barcode scanning | Camera scan, Open Food Facts lookup, log by weight |
 | Food search | Open Food Facts and USDA FoodData Central |
-| Nutrition label scanning | Photograph a label and the values are read with on-device OCR |
+| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the reader is part of the app and is fetched from macroslog.co.uk the first time you scan; the photo is not uploaded) |
 | Custom foods and quick add | Save your own foods, or log raw macros |
 | Recipes | Build from ingredients, log by weight or portion |
 | Today dashboard | Calories ring, protein, carbs, fat and fibre against your targets, plus a sugar limit |
@@ -31,14 +31,15 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 Turn on **Developer Mode** at the bottom of **Settings** to show:
 
 - **Sync server:** a small self-hosted Flask server (`sync-server/`) that keeps a copy of your log. See [the developer docs](https://macroslog.co.uk/docs/developer.html).
-- **AI features:** describe a meal in words to log it, plus daily and weekly summaries, using your own Claude, Gemini or OpenAI key. The key stays on your device and requests go straight to the provider.
+- **AI features:** describe a meal in words to log it, plus daily and weekly summaries, using your own Claude, Gemini or OpenAI key. The key is stored in your browser on your device, and requests go straight to the provider.
 
 ---
 
 ## Installing as a PWA
 
-On **iOS (Safari):** Share → Add to Home Screen.
-On **Android (Chrome):** browser menu → Install app.
+On **iPhone and iPad:** Share → Add to Home Screen. Export a backup first if you have already logged anything in Safari: the Home Screen app keeps its own separate storage.
+On **Android (Chrome):** browser menu → Install app or Add to Home screen.
+On **a computer:** use the install icon in the address bar or the browser menu, or go to Settings → Data → Install app in Macrolog.
 
 The app launches full screen with no browser chrome.
 
@@ -61,7 +62,7 @@ All data lives in the browser's `localStorage`. There is no server copy unless y
 - Plain HTML, CSS and JavaScript in a single `index.html`: no npm dependencies, no build step
 - Service worker (`sw.js`) for offline use and installation
 - [Open Food Facts](https://world.openfoodfacts.org/) and [USDA FoodData Central](https://fdc.nal.usda.gov/) for food data, no API key needed
-- [ZXing](https://github.com/zxing-js/library) for barcode decoding and [Tesseract.js](https://github.com/naptha/tesseract.js) for label OCR, both from CDNs
+- [ZXing](https://github.com/zxing-js/library) for barcode decoding and [Tesseract.js](https://github.com/naptha/tesseract.js) for label OCR, both pinned copies in `vendor/` (see `vendor/README.md`), loaded only when needed
 - Hosted on GitHub Pages
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to get involved.
