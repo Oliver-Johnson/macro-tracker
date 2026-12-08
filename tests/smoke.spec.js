@@ -529,7 +529,10 @@ test.describe('returning user', () => {
       await bin(other).click();
       expect((await stored(other)).map(r => r.id)).toEqual(['fin1']);
       await other.close();
-      await bin(page).click();
+      // Since master #27 the list redraws when another tab changes it, so the bin goes; a tap
+      // already on its way when the list changed still deletes nothing
+      await expect(bin(page)).toHaveCount(0);
+      await page.evaluate(() => deleteDraftRecipe('dr1'));
       await expect(page.locator('#toast')).toContainText('Nothing was deleted');
       expect(await stored(page)).toEqual([FINISHED]);
       await expect(page.locator('.recipe-card')).toHaveCount(1);
@@ -1987,8 +1990,9 @@ test.describe('backups and damaged data', () => {
   });
 
   test('numbers from the sync server are checked, and its targets apply to today only', async ({ page }) => {
-    const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', kcal: 100, protein: 5, carbs: 10, fat: 2, fibre: 0, sugar: 0, ...extra });
-    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b')] }] });
+    // No fibre recorded (missing), sugar set to 0 by the user
+    const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', weight: 100, kcal: 100, protein: 5, carbs: 10, fat: 2, sugar: 0, ...extra });
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b'), entry('c')] }] });
     await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     await page.route('http://sync.test/**', route => {
@@ -1998,16 +2002,19 @@ test.describe('backups and damaged data', () => {
       if (req.url().endsWith('/sync/state')) return route.fulfill({ status: 404, headers: cors, body: '' });
       const body = req.url().endsWith('/sync/targets')
         ? { date: '2026-12-01', kcal: '2900', protein: 200, carbs: 'lots', fat: -5 }
-        : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', fibre: '5' }, { id: 'b', fibre: '7', sugar: '99999' }, null] }, null] };
+        : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', name: 'Food a', weight: 100, fibre: '5', sugar: 3 },
+            { id: 'b', name: 'Food b', weight: 100, fibre: '7', sugar: '99999' },
+            { id: 'c', name: 'Food c', weight: 200, fibre: 4 }, null] }, null] }; // c was edited here since
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     });
     await page.goto('/');
     await expect.poll(async () => (await stored(page, 'mt_daily_targets'))['2026-12-01'])
       .toEqual({ kcal: 2900, protein: 200, carbs: TARGETS.carbs, fat: TARGETS.fat, fibre: TARGETS.fibre });
     expect(await stored(page, 'mt_settings')).toEqual(TARGETS);
+    // Only missing values are filled, a 0 the user set stays, and an edited entry is left alone
     await expect.poll(async () => (await stored(page, 'mt_logs'))[0].entries.map(e => [e.fibre, e.sugar]))
-      .toEqual([[5, 0], [7, 0]]);
-    await expect(page.locator('#kcal-remaining')).toHaveText('2700');
+      .toEqual([[5, 0], [7, 0], [undefined, 0]]);
+    await expect(page.locator('#kcal-remaining')).toHaveText('2600');
     await expect(page.locator('#macro-bars .bar-text').last()).toHaveText('12/30g');
   });
 });
@@ -2896,5 +2903,398 @@ test.describe('food search and AI estimates', () => {
     await openView(page, 'Log Food');
     await expect(page.locator('#ai-results')).toBeHidden();
     await expect(page.locator('#ai-describe-input')).toHaveValue('');
+  });
+});
+
+// ─── Two tabs, Undo, Back button, camera, sync button, targets wizard ────────
+
+test.describe('two tabs, undo and the back button', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+  const food = name => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 }); // no ids, like old data
+  const names = async page => (await stored(page, 'mt_logs'))[0].entries.map(e => e.name);
+  const row = (page, name) => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+  const undo = page => page.locator('#toast .toast-action');
+
+  test('with two tabs open, Edit and Delete act only on the food shown, and lists redraw', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread'), food('Cheese')] }] });
+    await page.goto('/');
+    const other = await page.context().newPage();
+    await other.goto('/');
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(3);
+    // Something typed in this tab survives the redraw caused by the other tab
+    await page.locator('#weight-today-input').fill('7');
+    await row(other, 'Apple').getByTitle('Delete').click();
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(2);
+    await expect(page.locator('#weight-today-input')).toHaveValue('7');
+    await page.locator('#weight-today-input').fill('');
+    await other.close();
+
+    // A change this tab has not drawn yet (written without a storage event): positions shift
+    const write = fn => page.evaluate(fn);
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.unshift({ name: 'Toast', meal: 'Lunch', kcal: 50, protein: 1, carbs: 1, fat: 1 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await row(page, 'Cheese').getByTitle('Delete').click();
+    expect(await names(page)).toEqual(['Toast', 'Bread']);
+    // Edit saves nothing over a food that changed since the form opened
+    await row(page, 'Bread').getByTitle('Edit').click();
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await page.fill('#edit-name', 'Bread X');
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await expect(page.locator('#toast')).toContainText('out of date');
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.kcal])).toEqual([['Toast', 50], ['Bread', 999]]);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // Edit on a food that has gone does not open another one
+    await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.shift(); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await row(page, 'Toast').getByTitle('Edit').click();
+    await expect(page.locator('#edit-entry-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#food-log-list')).not.toContainText('Toast');
+
+    // Recipes: Edit is refused when the recipe changed in another window
+    await write(() => localStorage.setItem('mt_recipes', JSON.stringify([
+      { name: 'Stew', totalWeight: 100, totalNutrition: { kcal: 100, protein: 1, carbs: 1, fat: 1 }, ingredients: [{ name: 'Beef', weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 }] },
+      { name: 'Soup', totalWeight: 100, totalNutrition: { kcal: 50, protein: 1, carbs: 1, fat: 1 }, ingredients: [{ name: 'Leek', weight: 100, kcal: 50, protein: 1, carbs: 1, fat: 1 }] }])));
+    await openView(page, 'Recipes');
+    await write(() => localStorage.setItem('mt_recipes', JSON.stringify(JSON.parse(localStorage.getItem('mt_recipes')).slice(1))));
+    await page.locator('.recipe-card').filter({ hasText: 'Stew' }).getByRole('button', { name: 'Edit' }).click();
+    await expect(page.locator('#recipe-edit-modal')).not.toHaveClass(/\bopen\b/);
+    await page.locator('.recipe-card').filter({ hasText: 'Soup' }).getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-name-input', 'Soup 2');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    expect((await stored(page, 'mt_recipes')).map(r => r.name)).toEqual(['Soup 2']);
+  });
+
+  test('a deleted food, weigh-in, exercise or saved food can be put back with Undo, once', async ({ page }) => {
+    await seedWith(page, {
+      mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread'), food('Cheese')] }],
+      mt_weight_log: [{ date: '2026-11-28', weight: 80 }, { date: '2026-11-29', weight: 81 }, { date: '2026-11-30', weight: 82 }],
+      mt_exercise_log: [{ id: 'one', date: '2026-12-01', name: 'Run', duration_min: 10, kcal_burned: 100 },
+        { id: 'two', date: '2026-12-01', name: 'Swim', duration_min: 10, kcal_burned: 50 }],
+      mt_custom_foods: [{ id: 'f1', name: 'Saved one', kcal: 1, protein: 1, carbs: 1, fat: 1 }, { id: 'f2', name: 'Saved two', kcal: 2, protein: 1, carbs: 1, fat: 1 }],
+    });
+    await page.goto('/');
+    // Food: back in the same place
+    await row(page, 'Bread').getByTitle('Delete').click();
+    await expect(page.locator('#toast')).toContainText('Deleted');
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Apple', 'Bread', 'Cheese']);
+    await expect(page.locator('#toast')).toContainText('Restored');
+    await expect(undo(page)).toHaveCount(0);
+    // The list changed meanwhile: added back to the same day
+    await row(page, 'Apple').getByTitle('Delete').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.push({ name: 'Toast', meal: 'Lunch', kcal: 5 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Bread', 'Cheese', 'Toast', 'Apple']);
+    // Already put back elsewhere: Undo adds no second copy
+    await row(page, 'Toast').getByTitle('Delete').click();
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries.push({ name: 'Toast', meal: 'Lunch', kcal: 5 }); localStorage.setItem('mt_logs', JSON.stringify(l)); });
+    await undo(page).click();
+    expect((await names(page)).filter(n => n === 'Toast')).toHaveLength(1);
+
+    // Weigh-in
+    await page.evaluate(() => openWeightHistory());
+    await page.locator('#weight-history-list button[title="Delete"]').nth(1).click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 82]);
+    await undo(page).click();
+    expect((await stored(page, 'mt_weight_log')).map(e => e.weight)).toEqual([80, 81, 82]);
+    await expect(page.locator('#weight-history-list button[title="Delete"]')).toHaveCount(3);
+    await page.locator('#weight-history-modal .modal-close').click();
+
+    // Exercise
+    await page.locator('#exercise-list .exercise-entry').filter({ hasText: 'Run' }).locator('button').click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['two']);
+    await undo(page).click();
+    expect((await stored(page, 'mt_exercise_log')).map(e => e.id)).toEqual(['one', 'two']);
+    await expect(page.locator('#exercise-list')).toContainText('Run');
+
+    // Saved food, and an Undo that cannot be stored claims nothing
+    await openView(page, 'Settings');
+    await page.locator('#saved-foods-header').click();
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: 'Saved one' }).locator('button').click();
+    await undo(page).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.id)).toEqual(['f1', 'f2']);
+    await page.locator('#custom-foods-list .log-entry').filter({ hasText: 'Saved two' }).locator('button').click();
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'mt_custom_foods') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); };
+    });
+    await undo(page).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.id)).toEqual(['f1']);
+    await expect(page.locator('#storage-full-notice')).toBeVisible();
+    await expect(page.locator('#toast')).not.toContainText('Restored');
+  });
+
+  test('Back and Escape close the top sheet, and leave the app only when nothing is open', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/manifest.json');
+    await page.goto('/');
+    const isOpen = id => page.locator('#' + id);
+    // One sheet: Back closes it and stays in the app
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await expect(isOpen('date-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('date-modal')).not.toHaveClass(/\bopen\b/);
+    expect(page.url()).not.toContain('manifest');
+    // Escape closes it too, and takes its history entry with it
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('date-modal')).not.toHaveClass(/\bopen\b/);
+    // Macro History, and the Targets button no longer opens it underneath
+    await page.locator('#dashboard-card').click({ position: { x: 10, y: 10 } });
+    await expect(isOpen('view-history')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('view-history')).not.toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '✎ Targets' }).click();
+    await page.locator('#edit-targets-modal').getByRole('button', { name: /Save/ }).click();
+    await expect(isOpen('edit-targets-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('view-history')).not.toHaveClass(/\bopen\b/);
+    // Stacked: ingredient sheet over the recipe editor
+    await openView(page, 'Recipes');
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Manual' }).click();
+    await expect(isOpen('ingredient-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '+ Manual' }).click();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(isOpen('recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.goBack();
+    await expect(isOpen('recipe-edit-modal')).not.toHaveClass(/\bopen\b/);
+    // Escape in a date field is the date picker's, not the sheet's
+    await openView(page, 'Today');
+    await page.evaluate(() => localStorage.setItem('mt_logs', JSON.stringify([{ date: '2026-12-01', entries: [{ name: 'Apple', meal: 'Lunch', kcal: 1 }] }])));
+    await page.evaluate(() => renderToday());
+    await row(page, 'Apple').getByTitle('Edit').click();
+    await page.locator('#edit-date').focus();
+    await page.keyboard.press('Escape');
+    await expect(isOpen('edit-entry-modal')).toHaveClass(/\bopen\b/);
+    await page.locator('#edit-entry-modal .modal-close').click();
+    // A reload with a sheet open leaves no entry that swallows the next Back
+    await page.getByRole('button', { name: '📅 History' }).click();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await page.waitForTimeout(200);
+    // With nothing open, Back leaves the app as before
+    await page.goBack();
+    await expect(page).toHaveURL(/manifest\.json$/);
+  });
+
+  test('a sync result that arrives during an Undo waits for it instead of taking it away', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread')] }] });
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' });
+    });
+    await page.goto('/');
+    await row(page, 'Apple').getByTitle('Delete').click();
+    await expect(undo(page)).toHaveCount(1);
+    await page.evaluate(() => syncFoodLog());
+    await page.waitForTimeout(500); // the reply has arrived
+    await expect(undo(page)).toHaveCount(1);
+    await undo(page).click();
+    expect(await names(page)).toEqual(['Apple', 'Bread']);
+    await expect(page.locator('#toast')).toHaveText('Synced to server', { timeout: 6000 });
+  });
+
+  test('the Sync button reports success only when the server kept the upload', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    let reply = { status: 200, body: '{"ok":true}' };
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: reply.status, contentType: 'application/json', headers: cors, body: reply.body });
+    });
+    await page.goto('/');
+    const sync = async () => { await page.evaluate(() => { document.getElementById('toast').textContent = ''; syncFoodLog(); }); };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Synced to server');
+    reply = { status: 409, body: JSON.stringify({ error: 'This server uses two-way sync. Update the app and sync again.' }) };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed: This server uses two-way sync. Update the app and sync again.');
+    reply = { status: 500, body: '<html>Internal Server Error</html>' };
+    await sync();
+    await expect(page.locator('#toast')).toContainText('Sync failed');
+    await expect(page.locator('#toast')).toContainText('500');
+  });
+});
+
+test.describe('targets wizard on a later day', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  test('a new user who comes back another day is offered it; an existing user is not', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+    await page.goto('/');
+    await expect(page.locator('#tour-welcome-backdrop')).toHaveClass(/\bopen\b/);
+    await page.clock.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    await page.reload();
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Skip Tutorial' }).click();
+    const wizard = page.locator('#onboarding-backdrop');
+    await expect(wizard).toHaveClass(/\bopen\b/);
+    // A reload before it is finished or closed does not lose it
+    await page.reload();
+    await expect(wizard).toHaveClass(/\bopen\b/);
+    await page.keyboard.press('Escape');
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+
+    // Someone who set a day's targets (no saved settings, nothing logged) is never shown it uninvited
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('mt_tour_complete', '1');
+      localStorage.setItem('mt_daily_targets', JSON.stringify({ '2026-12-01': { kcal: 1800, protein: 120, carbs: 180, fat: 60, fibre: 30 } }));
+    });
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    await page.waitForTimeout(100);
+    await expect(wizard).not.toHaveClass(/\bopen\b/);
+  });
+});
+
+// The fake camera needs its own browser (launch flags cannot be set per test).
+test.describe('camera', () => {
+  let browser, page, errors;
+  test.beforeEach(async ({ playwright, browserName, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT || browserName !== 'chromium', 'fake camera is Chromium only');
+    browser = await playwright.chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL,
+      serviceWorkers: 'block', permissions: ['camera'], timezoneId: 'Europe/London' });
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    page = await context.newPage();
+    errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await seedWith(page, {});
+    await page.addInitScript(() => {
+      window.__detects = 0;
+      window.__streams = [];
+      // Stand-in for the platform detector (headless Chromium has none); __code is "in view"
+      window.BarcodeDetector = class { detect() { window.__detects++; return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []); } };
+      const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async c => {
+        if (window.__slowCamera) await new Promise(r => setTimeout(r, 400));
+        const s = await gum(c); window.__streams.push(s); return s;
+      };
+    });
+    await page.route('https://world.openfoodfacts.org/**', route => route.fulfill({ status: 200, contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ status: 1, product: { product_name: 'Test beans', nutriments: { 'energy-kcal_100g': 80 } } }) }));
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const live = page => page.evaluate(() => window.__streams.filter(s => s.getTracks().some(t => t.readyState === 'live')).length);
+  const setHidden = (page, hidden) => page.evaluate(h => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+
+  test('the camera is released on leaving Log Food, when hidden, and when started then left', async () => {
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    const btn = page.locator('[onclick="toggleScan()"]');
+    await expect(btn).toHaveText('Start Camera');
+    expect(await live(page)).toBe(0);
+    await btn.click();
+    await expect.poll(() => live(page)).toBe(1);
+    await expect(btn).toHaveText('Stop Camera');
+    // About 9 reads a second (it used to be about 120)
+    const d0 = await page.evaluate(() => window.__detects);
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => window.__detects) - d0).toBeLessThan(20);
+    await openView(page, 'Today');
+    expect(await live(page)).toBe(0);
+    const d1 = await page.evaluate(() => window.__detects);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => window.__detects)).toBe(d1);
+
+    // Hidden: released; shown again on Log Food: started again
+    await openView(page, 'Log Food');
+    await btn.click();
+    await expect.poll(() => live(page)).toBe(1);
+    await setHidden(page, true);
+    expect(await live(page)).toBe(0);
+    await setHidden(page, false);
+    await expect.poll(() => live(page)).toBe(1);
+
+    // Camera permission still pending when the user moves on: released when it arrives
+    await btn.click();
+    expect(await live(page)).toBe(0);
+    await page.evaluate(() => { window.__slowCamera = true; });
+    await btn.click();
+    await openView(page, 'Today');
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => window.__streams.length)).toBe(4); // the late one arrived
+    expect(await live(page)).toBe(0);
+  });
+
+  test('a barcode not found after the user moved to another Log tab does not restart the camera', async () => {
+    await page.route('https://world.openfoodfacts.org/**', async route => {
+      await new Promise(r => setTimeout(r, 600));
+      route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"status":0}' });
+    });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#scan-status')).toHaveText('Looking up barcode…');
+    await page.evaluate(() => { window.__code = null; });
+    await page.getByRole('button', { name: '🔍 Search' }).click();
+    await page.waitForTimeout(1200);
+    expect(await live(page)).toBe(0);
+    expect(await page.evaluate(() => scanActive)).toBe(false);
+  });
+
+  test('scanning keeps going after the weight sheet closes, and the recipe scanner always lets go', async () => {
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await page.evaluate(() => { window.__code = null; });
+    await page.locator('#weight-modal .modal-close').click();
+    await expect.poll(() => page.evaluate(() => scanActive)).toBe(true);
+    await expect.poll(() => live(page)).toBe(1);
+    await openView(page, 'Recipes');
+    expect(await live(page)).toBe(0);
+
+    // Recipe ingredient scanner: closed with the backdrop, with Back, and by a scanned item
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.locator('#ingredient-modal').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('#ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    expect(await live(page)).toBe(0);
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.goBack();
+    expect(await live(page)).toBe(0);
+    await expect(page.locator('#recipe-edit-modal')).toHaveClass(/\bopen\b/);
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect.poll(() => live(page)).toBe(1);
+    await page.evaluate(() => { window.__code = '5000169005743'; });
+    await expect(page.locator('#ing-weight-final')).toBeVisible();
+    expect(await live(page)).toBe(0);
   });
 });

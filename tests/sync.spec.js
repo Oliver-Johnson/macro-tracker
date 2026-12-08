@@ -271,10 +271,35 @@ test('a recipe deleted from its edit sheet stays deleted on every device (master
     totalNutrition: { kcal: 500, protein: 20, carbs: 50, fat: 10 }, ingredients: [] }]));
   await sync(phone); await sync(desk);
   expect(await desk.evaluate(() => getRecipes().map(r => r.id))).toEqual(['rdel']);
-  await desk.evaluate(() => { editingRecipe = getRecipes()[0]; deleteRecipe(); });
+  await desk.evaluate(() => { renderRecipes(); openEditRecipe(0); deleteRecipe(); });
   await sync(desk); await sync(phone);
   for (const p of [phone, desk]) expect(await p.evaluate(() => getRecipes().length)).toBe(0);
   expect(await sync(phone)).not.toContain('paused');
+  noErrors(phone, desk);
+});
+
+test('a delete undone ends with the entry on every device; a delete kept is deleted everywhere (master #27 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  const today = await phone.evaluate(() => todayKey());
+  await addEntry(phone, 'und1', today);
+  await sync(phone); await sync(desk);
+  expect(await has(desk, 'und1')).toBe(true);
+  const del = () => desk.evaluate(() => { renderToday(); deleteEntry(todayKey(), 0); });
+  // Delete, wait past the automatic sync's delay (it reaches the server), then Undo
+  await del();
+  expect(await has(desk, 'und1')).toBe(false);
+  await desk.waitForTimeout(3500);
+  await desk.evaluate(() => document.querySelector('#toast .toast-action').click());
+  expect(await has(desk, 'und1')).toBe(true);
+  await sync(desk); await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await has(p, 'und1')).toBe(true);
+  expect(server.entries().some(e => e.id === 'und1')).toBe(true);
+  // A delete that is not undone reaches the other device
+  await del();
+  await desk.evaluate(() => toast('done')); // the Undo goes away
+  await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) expect(await has(p, 'und1')).toBe(false);
   noErrors(phone, desk);
 });
 
@@ -322,7 +347,7 @@ test('records gone from a device without a delete button come back and are never
 
   // Deleting with the delete button reaches the other devices without asking
   for (let i = 0; i < 8; i++) {
-    await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); deleteEntry(d.date, 0); });
+    await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); viewingDate = d.date; renderToday(); deleteEntry(d.date, 0); viewingDate = todayKey(); renderToday(); });
   }
   expect(await sync(phone, true)).not.toContain('paused');
   expect(await sync(desk, true)).not.toContain('paused');
@@ -452,7 +477,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 
   // 3. An entry deleted on the phone is deleted on the desktop
   const victim = (await entries(phone)).find(e => e.date === day(1));
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, victim.id);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, victim.id);
   await sync(phone); await sync(desk);
   expect(await has(desk, victim.id)).toBe(false);
   expect(server.read()._deleted.entries[victim.id]).toBeTruthy();
@@ -467,7 +492,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 
   // 5. Deleted on one device, edited on the other: the edit survives
   const t2 = (await entries(phone)).find(e => e.id !== target.id && e.id !== 'desk-1');
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, t2.id);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, t2.id);
   await editEntry(desk, t2.id, { name: 'Edited on desktop' });
   await sync(phone); await sync(desk); await sync(phone);
   expect((await entries(phone)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
@@ -578,7 +603,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await phone.evaluate(() => addWater(5)); await noTimer(phone);
   const ps14 = phone.evaluate(() => syncNow());
   await phone.waitForFunction(() => !!window.h14Release, null, { timeout: 10000 });
-  await phone.evaluate(() => { const d = getLogs().find(x => x.entries.some(e => e.id === 'mid-sync')); deleteEntry(d.date, d.entries.findIndex(e => e.id === 'mid-sync')); });
+  await phone.evaluate(() => { const d = getLogs().find(x => x.entries.some(e => e.id === 'mid-sync')); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === 'mid-sync')); viewingDate = todayKey(); renderToday(); });
   await phone.evaluate(() => window.h14Release());
   await ps14; await settle(phone); await sync(phone); await sync(desk);
   expect(await has(phone, 'mid-sync')).toBe(false);
@@ -609,7 +634,7 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
   expect(dropped).toBe(true);
   // An entry deleted with the button before the retry stays deleted
   const gone = (await entries(phone))[0].id;
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, gone);
   await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
   await sync(phone); await sync(desk);
   expect(await has(phone, gone)).toBe(false);
@@ -650,7 +675,7 @@ test('a new address for the same server keeps the history; a server with another
   // The same server under another address (here with a trailing slash, saved through Settings)
   await desk.evaluate(url => { localStorage.setItem('syncServerUrl', url + '/'); }, server.url.replace('127.0.0.1', 'localhost'));
   const gone = (await entries(phone))[0].id;
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, gone);
   await sync(phone);
   expect(await sync(desk, true)).not.toContain('paused');
   expect(await has(desk, gone)).toBe(false); // the deletion still applies: it is the same data

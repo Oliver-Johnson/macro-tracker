@@ -171,6 +171,9 @@
   #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
+  .toast-action { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 700; margin: -8px -8px -8px 10px; padding: 8px; cursor: pointer; }
+  #toast.show .toast-action { pointer-events: auto; }
 
   /* ─── OCR ─── */
   #ocr-status { text-align:center; color:var(--muted); font-size:13px; margin-top:8px; min-height:20px; }
@@ -1059,7 +1062,7 @@ function syncBarColour() {
           <div id="net-kcal-display" style="display:none; font-size:11px; margin-bottom:6px;"></div>
           <div class="macro-bars" id="macro-bars"></div>
           <div id="sugar-warning" style="display:none; margin-top:6px; font-size:11px; border-radius:6px; padding:6px 8px;"></div>
-          <button class="btn btn-secondary btn-sm" onclick="openEditTargets()" style="margin-top:8px; font-size:11px; padding:5px 10px; color:var(--muted);">✎ Targets</button>
+          <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();openEditTargets()" style="margin-top:8px; font-size:11px; padding:5px 10px; color:var(--muted);">✎ Targets</button>
         </div>
       </div>
     </div>
@@ -1188,7 +1191,7 @@ function syncBarColour() {
         Point camera at a barcode
       </div>
       <div style="display:flex;gap:8px;box-sizing:border-box;max-width:100%;">
-        <button class="btn btn-secondary" onclick="toggleScan()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;">Stop Camera</button>
+        <button class="btn btn-secondary" onclick="toggleScan()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;">Start Camera</button>
         <button class="btn btn-secondary" onclick="flipCamera()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;" title="Flip camera">⟳</button>
       </div>
       <button class="btn btn-secondary" id="scan-image-btn" onclick="pickBarcodeImage()" style="margin-top:8px;">🖼️ Barcode from Image</button>
@@ -1670,7 +1673,7 @@ function syncBarColour() {
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.6</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.7</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -2216,7 +2219,7 @@ function syncBarColour() {
 <!-- ─── Add ingredient sub-modal ─── -->
 <div class="modal-backdrop" id="ingredient-modal">
   <div class="modal">
-    <button class="modal-close" onclick="stopIngredientScan(); closeModal('ingredient-modal')">✕</button>
+    <button class="modal-close" onclick="closeModal('ingredient-modal')">✕</button>
     <div class="modal-title">Add Ingredient</div>
     <div id="ingredient-modal-content"></div>
   </div>
@@ -2877,6 +2880,9 @@ function checkDayRolloverWhenIdle() {
 const NAV_ORDER = ['today', 'log', 'recipes', 'settings', 'trends', 'fasting'];
 function switchView(name, btn) {
   checkDayRollover();
+  // Leaving a screen releases its camera
+  if (name !== 'log' && scanActive) stopScan();
+  if (name !== 'recipes') stopIngredientScan();
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
@@ -2993,6 +2999,7 @@ function renderToday() {
 
   // Food log
   const list = document.getElementById('food-log-list');
+  foodLogShown = { dateKey: viewingDate, rows: day.entries.map((e, i) => shownRecord(day.entries, i)) };
   if (!day.entries.length) {
     list.innerHTML = '<div class="empty-state">No foods logged yet.<br>Tap Log Food to get started.</div>';
   } else {
@@ -3108,10 +3115,20 @@ function sumEntries(entries) {
   }), { kcal:0, protein:0, carbs:0, fat:0, fibre:0, sugar:0 });
 }
 
-let editEntryRef = null; // { dateKey, idx }
+// What each food row's Edit and Delete were drawn for (see shownRecord), and for which day.
+let foodLogShown = null;
+// The food at row `row` of the list drawn for dateKey, as an index into day.entries now, or -1.
+function findShownFood(day, dateKey, row) {
+  const shown = foodLogShown && foodLogShown.dateKey === dateKey ? foodLogShown.rows[row] : null;
+  return findShownRecord(day.entries, shown);
+}
 
-function openEditEntry(dateKey, idx) {
+let editEntryRef = null; // { dateKey, shown, barcode, entry }
+
+function openEditEntry(dateKey, row) {
   const day = getDayLog(dateKey);
+  const idx = findShownFood(day, dateKey, row);
+  if (idx < 0) { shownListOutOfDate(); renderToday(); return; }
   const e = day.entries[idx];
   // Recover barcode from cache if not stored on entry (entries logged before barcode field was added)
   let barcode = e.barcode || null;
@@ -3120,7 +3137,7 @@ function openEditEntry(dateKey, idx) {
     const hit = Object.entries(cache).find(([, f]) => f.name === e.name);
     if (hit) barcode = hit[0];
   }
-  editEntryRef = { dateKey, idx, barcode, entry: { ...e } };
+  editEntryRef = { dateKey, shown: shownRecord(day.entries, idx), barcode, entry: { ...e } };
   selectedEditMeal = e.meal || 'Breakfast';
   document.querySelectorAll('#edit-meal-pills .meal-pill').forEach(b => {
     b.classList.toggle('active', b.textContent === selectedEditMeal);
@@ -3162,9 +3179,13 @@ function confirmEditEntry() {
   const o = editEntryRef.entry;
   const asOpened = k => document.getElementById('edit-' + k).value === String(k === 'weight' ? (o.weight || '') : r1(o[k]));
   if (refuseNegative(['weight', 'kcal', 'protein', 'carbs', 'fat'].filter(k => !asOpened(k)).map(k => 'edit-' + k))) return false;
-  const { dateKey, idx } = editEntryRef;
+  const { dateKey, shown } = editEntryRef;
   const newDateKey = document.getElementById('edit-date').value || dateKey;
   const day = getDayLog(dateKey);
+  // Only the entry as it was opened is changed; if another window changed or removed it, the
+  // form stays open with what was typed and nothing is saved
+  const idx = findShownRecord(day.entries, shown);
+  if (idx < 0) { shownListOutOfDate(true); renderToday(); return false; }
   const e = day.entries[idx];
   e.meal = selectedEditMeal;
   e.name = document.getElementById('edit-name').value.trim() || e.name;
@@ -3200,8 +3221,10 @@ function confirmEditEntry() {
 
 function saveEditEntryToFoods() {
   if (!editEntryRef) return;
-  const { dateKey, idx } = editEntryRef;
+  const { dateKey, shown } = editEntryRef;
   const day = getDayLog(dateKey);
+  const idx = findShownRecord(day.entries, shown);
+  if (idx < 0) { shownListOutOfDate(true); renderToday(); return; }
   const e = day.entries[idx];
   const w = parseFloat(document.getElementById('edit-weight').value) || e.weight || 100;
   const kcal = parseFloat(document.getElementById('edit-kcal').value) || 0;
@@ -3241,12 +3264,21 @@ function saveEditEntryToFoods() {
   toast('Saved to My Foods');
 }
 
-function deleteEntry(dateKey, idx) {
+// row is the row of the food list drawn for dateKey; the record shown there is looked up again
+function deleteEntry(dateKey, row) {
   const day = getDayLog(dateKey);
-  const gone = day.entries[idx];
-  if (gone) syncNoteDeleted('entries', gone.id);
-  day.entries.splice(idx, 1);
-  saveDayLog(dateKey, day);
+  const idx = findShownFood(day, dateKey, row);
+  if (idx < 0) shownRecordGone();
+  else {
+    // Two-way sync: a delete made here is sent on; an Undo puts the record back before the next sync
+    const gone = day.entries[idx];
+    if (gone) syncNoteDeleted('entries', gone.id);
+    deleteWithUndo(day.entries, idx, {
+      read: () => getDayLog(dateKey).entries,
+      write: entries => { const d = getDayLog(dateKey); d.entries = entries; return saveDayLog(dateKey, d); },
+      redraw: renderToday
+    });
+  }
   renderToday();
 }
 
@@ -3377,7 +3409,7 @@ function switchLogTab(tab, btn) {
 }
 
 let currentFacingMode = 'environment';
-let nativeRafId = null; // requestAnimationFrame id for BarcodeDetector loop
+let nativeRafId = null; // timer id for the BarcodeDetector read loop
 
 // Only product barcodes (EAN-13, EAN-8, UPC-A, UPC-E, and ITF for 14-digit case codes) are read.
 function makeRetailZXingReader() {
@@ -3392,13 +3424,30 @@ function makeRetailZXingReader() {
 
 async function handleScannedBarcode(text) {
   document.getElementById('scan-status').textContent = 'Looking up barcode…';
+  const gen = scanGen;
   const food = await lookupBarcode(text);
+  // The user has moved on (another screen or Log tab, or started or stopped the camera): no
+  // sheet on another screen, and no camera they did not ask for
+  if (gen !== scanGen || !scanTabShown()) return;
   if (food) showWeightModal(food, true);
   else {
     document.getElementById('scan-status').textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
     toast(barcodeFailMessage());
-    startScan(); // resume
+    if (!document.hidden) startScan(); // resume
   }
+}
+// Log Food is on screen with its Scan tab chosen
+function scanTabShown() {
+  return currentView === 'log' && document.getElementById('log-scan').style.display !== 'none';
+}
+
+// Every start and stop of the scanner bumps scanGen, so a camera that is granted after the user
+// has moved on (or a read that finishes after a stop) is released instead of left running.
+let scanGen = 0;
+const SCAN_INTERVAL_MS = 110; // about 9 reads a second; the camera picture itself stays smooth
+function setScanButton(text) {
+  const b = document.querySelector('[onclick="toggleScan()"]');
+  if (b) b.textContent = text;
 }
 
 function isNoCameraError(e) {
@@ -3418,28 +3467,33 @@ function showCameraError(e) {
 }
 
 async function startScanNative() {
+  const gen = scanGen;
   const video = document.getElementById('scan-video');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }
     });
+    // The user may have left Log Food (or stopped the camera) while permission was pending
+    if (gen !== scanGen || !scanActive) { stream.getTracks().forEach(t => t.stop()); return; }
     video.srcObject = stream;
     await new Promise(r => { video.onloadedmetadata = r; });
+    if (gen !== scanGen) return; // stopScan() has stopped this stream
     video.play();
     const detector = new BarcodeDetector({
       formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
-    document.querySelector('[onclick="toggleScan()"]').textContent = 'Stop Camera';
-    // Offscreen canvas for 180° rotated frame (catches upside-down barcodes)
+    setScanButton('Stop Camera');
+    // Offscreen canvas for 180° rotated frame (catches upside-down barcodes), tried every third read
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
+    let pass = 0;
     const tick = async () => {
-      if (!scanActive) return;
+      if (!scanActive || gen !== scanGen) return;
       try {
         // Try normal orientation first
         let results = await detector.detect(video);
-        if (results.length === 0) {
+        if (results.length === 0 && ++pass % 3 === 0) {
           // Try 180° rotated
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
@@ -3450,29 +3504,34 @@ async function startScanNative() {
           ctx.restore();
           results = await detector.detect(canvas);
         }
+        if (!scanActive || gen !== scanGen) return; // stopped while reading
         if (results.length > 0) {
-          scanActive = false;
-          nativeRafId = null;
+          stopScan(); // the camera is off while the code is looked up; closing the sheet restarts it
           await handleScannedBarcode(results[0].rawValue);
         } else {
-          nativeRafId = requestAnimationFrame(tick);
+          nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
         }
       } catch(e) {
-        nativeRafId = requestAnimationFrame(tick);
+        if (gen === scanGen) nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
       }
     };
-    nativeRafId = requestAnimationFrame(tick);
+    nativeRafId = setTimeout(tick, 0);
   } catch(e) {
+    if (gen !== scanGen) return;
     showCameraError(e);
+    setScanButton('Start Camera');
   }
 }
 
 async function startScanZXing() {
-  if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
+  if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); scanActive = false; setScanButton('Start Camera'); return; }
+  const gen = scanGen;
+  let reader = null;
   try {
-    codeReader = makeRetailZXingReader();
+    reader = codeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } } };
-    await codeReader.decodeFromConstraints(constraints, 'scan-video', async (result, err) => {
+    await reader.decodeFromConstraints(constraints, 'scan-video', async (result, err) => {
+      if (gen !== scanGen) return;
       if (result) {
         const text = result.getText();
         if (codeReader) { try { codeReader.reset(); } catch(e) {} codeReader = null; }
@@ -3480,10 +3539,14 @@ async function startScanZXing() {
       }
       if (err && !(err instanceof ZXing.NotFoundException)) console.warn('Scan error:', err);
     });
+    // Stopped while the camera was starting: release the one this reader opened
+    if (gen !== scanGen) { try { reader.reset(); } catch(e) {} return; }
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
-    document.querySelector('[onclick="toggleScan()"]').textContent = 'Stop Camera';
+    setScanButton('Stop Camera');
   } catch(e) {
+    if (gen !== scanGen) return;
     showCameraError(e);
+    setScanButton('Start Camera');
   }
 }
 
@@ -3492,6 +3555,7 @@ async function startScan() {
   scanActive = true;
   document.getElementById('scan-container').style.display = '';
   document.getElementById('scan-status').textContent = 'Starting camera…';
+  setScanButton('Stop Camera'); // tapping it while the camera starts cancels the start
   if ('BarcodeDetector' in window) {
     await startScanNative();
   } else {
@@ -3505,14 +3569,15 @@ async function flipCamera() {
 }
 
 function stopScan() {
-  // Stop native rAF loop
-  if (nativeRafId) { cancelAnimationFrame(nativeRafId); nativeRafId = null; }
+  scanGen++;
+  // Stop native read loop
+  if (nativeRafId) { clearTimeout(nativeRafId); nativeRafId = null; }
   // Stop ZXing
   if (codeReader) { try { codeReader.reset(); } catch(e) {} codeReader = null; }
   scanActive = false;
   const video = document.getElementById('scan-video');
   if (video && video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
-  document.querySelector('[onclick="toggleScan()"]').textContent = 'Start Camera';
+  setScanButton('Start Camera');
 }
 
 function toggleScan() {
@@ -4139,7 +4204,7 @@ function confirmLogFood() {
   if (pendingFood) pendingFood._keepScanning = false; // prevent closeModal from double-starting
   closeModal('weight-modal');
   toast(`Added ${f.name}`);
-  if (keepScanning) startScan();
+  if (keepScanning && scanTabShown() && !document.hidden) startScan();
 }
 
 function addEntryToLog(entry) {
@@ -4155,9 +4220,20 @@ function addEntryToLog(entry) {
 let editingRecipe = null; // recipe being built/edited
 let editingRecipeIngredients = []; // [{name, weight, kcal100, protein100, carbs100, fat100}]
 let pendingRecipeForLog = null;
+let recipesShown = [];       // what each recipe card was drawn for (see shownRecord)
+let editingRecipeShown = null; // the recipe being edited, as it was opened
+
+// The recipe drawn at card i, looked up again; null (after saying so) if it has changed or gone.
+function shownRecipe(i) {
+  const recipes = getRecipes();
+  const idx = findShownRecord(recipes, recipesShown[i]);
+  if (idx < 0) { shownListOutOfDate(); renderRecipes(); return null; }
+  return { recipe: recipes[idx], shown: shownRecord(recipes, idx) };
+}
 
 function renderRecipes() {
   const recipes = getRecipes();
+  recipesShown = recipes.map((r, i) => shownRecord(recipes, i));
   const el = document.getElementById('recipes-list');
   if (!recipes.length) {
     el.innerHTML = '<div class="empty-state">No recipes yet.<br>Tap + New to create one.</div>';
@@ -4220,8 +4296,9 @@ function selectRecipeMeal(meal, btn) {
 }
 
 function showRecipeOptions(i) {
-  const r = getRecipes()[i];
-  if (!r) return;
+  const found = shownRecipe(i);
+  if (!found) return;
+  const r = found.recipe;
   if (!(r.totalWeight > 0)) { toast(`"${r.name}" has no total cooked weight yet. Tap Edit and add it before logging.`); return; }
   pendingRecipeForLog = r;
   const servings = recipeServings(r);
@@ -4252,6 +4329,10 @@ function confirmLogRecipe() {
   const w = parseFloat(document.getElementById('recipe-weight-input').value);
   if (!w || w <= 0) { toast('Enter a valid weight'); return; }
   const r = pendingRecipeForLog;
+  // Log only the recipe as shown: if another window changed or deleted it, nothing is logged
+  if (findShownRecord(getRecipes(), { idx: -1, json: JSON.stringify(r) }) < 0) {
+    shownListOutOfDate(); closeModal('recipe-log-modal'); renderRecipes(); return;
+  }
   const n = recipeNutritionForWeight(r, w);
   if (!addEntryToLog({ id: uid(), name: r.name, weight: w, meal: selectedRecipeMeal, ...n })) return;
   closeModal('recipe-log-modal');
@@ -4289,6 +4370,7 @@ function recipeTotals(ings) {
 // ─── Create/Edit recipe ───
 function openCreateRecipe() {
   editingRecipe = null;
+  editingRecipeShown = null;
   document.getElementById('recipe-edit-title').textContent = 'New Recipe';
   document.getElementById('recipe-delete-btn').style.display = 'none';
   document.getElementById('recipe-servings').value = '';
@@ -4325,10 +4407,11 @@ function openCreateRecipe() {
 }
 
 function openEditRecipe(i) {
-  const recipes = getRecipes();
-  const r = recipes[i];
-  if (!r) return;
+  const found = shownRecipe(i);
+  if (!found) return;
+  const r = found.recipe;
   editingRecipe = r;
+  editingRecipeShown = found.shown;
   editingRecipeIngredients = (r.ingredients || []).map(ing => ({ ...ing }));
   document.getElementById('recipe-edit-title').textContent = 'Edit Recipe';
   document.getElementById('recipe-name-input').value = r.name;
@@ -4346,13 +4429,16 @@ function openEditRecipe(i) {
 function deleteRecipe() {
   if (!editingRecipe) return;
   if (!confirm(`Delete the recipe "${editingRecipe.name}"?\n\nFood you have already logged from it stays in your log.`)) return;
-  // Exactly one recipe goes, even if older recipes have no id
+  // Delete only the recipe as it was opened (recipes from old backups may have no id)
   const recipes = getRecipes();
-  const i = recipes.findIndex(r => r.id === editingRecipe.id && r.name === editingRecipe.name);
+  const idx = findShownRecord(recipes, editingRecipeShown);
+  if (idx < 0) { shownListOutOfDate(true); renderRecipes(); return; }
   // Two-way sync: a recipe deleted here stays deleted on the other devices
-  if (i >= 0) { syncNoteDeleted('recipes', recipes[i].id != null ? recipes[i].id : 'n:' + recipes[i].name); recipes.splice(i, 1); }
+  syncNoteDeleted('recipes', recipes[idx].id != null ? recipes[idx].id : 'n:' + recipes[idx].name);
+  recipes.splice(idx, 1);
   if (!LS.set('mt_recipes', recipes)) return;
   editingRecipe = null;
+  editingRecipeShown = null;
   closeModal('recipe-edit-modal');
   renderRecipes();
   toast('Recipe deleted');
@@ -4399,6 +4485,8 @@ function updateRecipePreview() {
 let ingCodeReader = null;
 let ingRafId = null;
 let ingScanActive = false;
+let ingStream = null; // the recipe scanner's camera, kept here: its video element can be replaced
+let ingScanGen = 0;   // bumped by every start and stop, like scanGen
 
 async function startIngredientScan() {
   stopIngredientScan();
@@ -4410,15 +4498,34 @@ async function startIngredientScan() {
   }
 }
 
+// A barcode was read: release the camera, look it up and show the weight form, unless the
+// sheet was closed or changed meanwhile.
+async function ingredientBarcodeRead(code) {
+  stopIngredientScan();
+  const gen = ingScanGen;
+  const statusEl = document.getElementById('ing-scan-status');
+  if (statusEl) statusEl.textContent = 'Looking up barcode…';
+  const food = await lookupBarcode(code);
+  if (gen !== ingScanGen || !document.getElementById('ingredient-modal').classList.contains('open')) return;
+  if (food) showIngredientWeight(food);
+  else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
+}
+
 async function startIngredientScanNative() {
-  const video = document.getElementById('ing-scan-video');
+  const gen = ingScanGen;
   const statusEl = document.getElementById('ing-scan-status');
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
     });
+    // The sheet may have been closed while permission was pending
+    if (gen !== ingScanGen || !ingScanActive) { stream.getTracks().forEach(t => t.stop()); return; }
+    ingStream = stream;
+    const video = document.getElementById('ing-scan-video');
+    if (!video) { stopIngredientScan(); return; }
     video.srcObject = stream;
     await new Promise(r => { video.onloadedmetadata = r; });
+    if (gen !== ingScanGen) return;
     video.play();
     const detector = new BarcodeDetector({
       formats: ['ean_13','ean_8','upc_a','upc_e','itf']
@@ -4426,11 +4533,12 @@ async function startIngredientScanNative() {
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
     const ingCanvas = document.createElement('canvas');
     const ingCtx = ingCanvas.getContext('2d');
+    let pass = 0;
     const tick = async () => {
-      if (!ingScanActive) return;
+      if (!ingScanActive || gen !== ingScanGen) return;
       try {
         let results = await detector.detect(video);
-        if (results.length === 0) {
+        if (results.length === 0 && ++pass % 3 === 0) {
           ingCanvas.width = video.videoWidth;
           ingCanvas.height = video.videoHeight;
           ingCtx.save();
@@ -4440,41 +4548,33 @@ async function startIngredientScanNative() {
           ingCtx.restore();
           results = await detector.detect(ingCanvas);
         }
-        if (results.length > 0) {
-          ingScanActive = false; ingRafId = null;
-          if (statusEl) statusEl.textContent = 'Looking up barcode…';
-          const food = await lookupBarcode(results[0].rawValue);
-          if (food) showIngredientWeight(food);
-          else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
-        } else {
-          ingRafId = requestAnimationFrame(tick);
-        }
-      } catch(e) { ingRafId = requestAnimationFrame(tick); }
+        if (!ingScanActive || gen !== ingScanGen) return;
+        if (results.length > 0) await ingredientBarcodeRead(results[0].rawValue);
+        else ingRafId = setTimeout(tick, SCAN_INTERVAL_MS);
+      } catch(e) { if (gen === ingScanGen) ingRafId = setTimeout(tick, SCAN_INTERVAL_MS); }
     };
-    ingRafId = requestAnimationFrame(tick);
-  } catch(e) { showIngredientCameraError(e); }
+    ingRafId = setTimeout(tick, 0);
+  } catch(e) { if (gen === ingScanGen) showIngredientCameraError(e); }
 }
 
 async function startIngredientScanZXing() {
   if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
+  const gen = ingScanGen;
   const statusEl = document.getElementById('ing-scan-status');
+  let reader = null;
   try {
-    ingCodeReader = makeRetailZXingReader();
+    reader = ingCodeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } };
-    await ingCodeReader.decodeFromConstraints(constraints, 'ing-scan-video', async (result, err) => {
-      if (result) {
-        const text = result.getText();
-        if (!ingCodeReader) return;
-        try { ingCodeReader.reset(); } catch(e) {} ingCodeReader = null;
-        if (statusEl) statusEl.textContent = 'Looking up barcode…';
-        const food = await lookupBarcode(text);
-        if (food) showIngredientWeight(food);
-        else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
-      }
+    await reader.decodeFromConstraints(constraints, 'ing-scan-video', async (result, err) => {
+      if (gen !== ingScanGen) return;
+      if (result) await ingredientBarcodeRead(result.getText());
       if (err && !(err instanceof ZXing.NotFoundException)) console.warn(err);
     });
+    if (gen !== ingScanGen) { try { reader.reset(); } catch(e) {} return; }
+    const video = document.getElementById('ing-scan-video');
+    ingStream = video && video.srcObject;
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
-  } catch(e) { showIngredientCameraError(e); }
+  } catch(e) { if (gen === ingScanGen) showIngredientCameraError(e); }
 }
 
 function showIngredientCameraError(e) {
@@ -4486,12 +4586,28 @@ function showIngredientCameraError(e) {
 }
 
 function stopIngredientScan() {
-  if (ingRafId) { cancelAnimationFrame(ingRafId); ingRafId = null; }
+  ingScanGen++;
+  if (ingRafId) { clearTimeout(ingRafId); ingRafId = null; }
   ingScanActive = false;
   if (ingCodeReader) { try { ingCodeReader.reset(); } catch(e) {} ingCodeReader = null; }
-  const video = document.getElementById('ing-scan-video');
-  if (video && video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  if (ingStream) { ingStream.getTracks().forEach(t => t.stop()); ingStream = null; }
 }
+
+// Leaving the app (another app, the home screen, a locked phone) releases the camera; coming
+// back restarts it only where the user left it running.
+let scanPausedByHide = false, ingScanPausedByHide = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (scanActive) { stopScan(); scanPausedByHide = true; }
+    if (ingScanActive || ingStream) { stopIngredientScan(); ingScanPausedByHide = true; }
+    return;
+  }
+  if (scanPausedByHide && scanTabShown() &&
+      !document.querySelector('.modal-backdrop.open')) startScan();
+  if (ingScanPausedByHide && document.getElementById('ing-scan-video') &&
+      document.getElementById('ingredient-modal').classList.contains('open')) startIngredientScan();
+  scanPausedByHide = ingScanPausedByHide = false;
+});
 
 function addRecipeIngredient(mode) {
   stopIngredientScan();
@@ -4582,6 +4698,7 @@ function pickIngredientFood(i, mode) {
 
 let pendingIngFood = null;
 function showIngredientWeight(food) {
+  stopIngredientScan(); // the form replaces the scanner's video
   pendingIngFood = food;
   const content = document.getElementById('ingredient-modal-content');
   content.innerHTML = `
@@ -4667,8 +4784,11 @@ function saveRecipe() {
   if (servings) recipe.servings = servings;
 
   if (editingRecipe) {
-    const idx = recipes.findIndex(r => r.id === editingRecipe.id);
-    if (idx >= 0) recipes[idx] = recipe; else recipes.push(recipe);
+    // Replace only the recipe as it was opened; if another window changed or deleted it, the
+    // editor stays open with what was typed and nothing is saved
+    const idx = findShownRecord(recipes, editingRecipeShown);
+    if (idx < 0) { shownListOutOfDate(true); renderRecipes(); return; }
+    recipes[idx] = recipe;
   } else {
     recipes.push(recipe);
   }
@@ -4779,7 +4899,13 @@ function renderSettings() {
   populateDisplayPrefToggles();
   applyDisplayPrefs();
 
+  renderCustomFoodsList();
+}
+
+let customFoodsShown = []; // what each saved food row was drawn for (see shownRecord)
+function renderCustomFoodsList() {
   const customs = getCustomFoods();
+  customFoodsShown = customs.map((f, i) => shownRecord(customs, i));
   const el = document.getElementById('custom-foods-list');
   const hdr = document.getElementById('saved-foods-header');
   if (hdr) hdr.textContent = `Saved Foods (${customs.length})`;
@@ -4813,12 +4939,16 @@ function saveSettings() {
   toast('Targets saved!');
 }
 
-function deleteCustomFood(i) {
+// row is the row of the saved foods list; the record shown there is looked up again
+function deleteCustomFood(row) {
   const foods = getCustomFoods();
-  if (foods[i]) syncNoteDeleted('customFoods', syncFoodKey(foods[i]));
-  foods.splice(i, 1);
-  LS.set('mt_custom_foods', foods);
-  renderSettings();
+  const idx = findShownRecord(foods, customFoodsShown[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    syncNoteDeleted('customFoods', syncFoodKey(foods[idx]));
+    deleteWithUndo(foods, idx, { read: getCustomFoods, write: l => LS.set('mt_custom_foods', l), redraw: renderCustomFoodsList });
+  }
+  renderCustomFoodsList();
 }
 
 // ─── Backup file (Export / Import JSON) ───
@@ -5464,12 +5594,15 @@ function syncFoodLog() {
     method: 'POST',
     headers: getSyncHeaders(),
     body: JSON.stringify(data)
-  }).then(r => {
-      if (r.status === 401) { toast(syncKeyMessage()); return null; }
-      return r.json();
+  }).then(async r => {
+      // Only a success status means the server kept the upload
+      if (r.ok) { toastLater('Synced to server'); return; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return; }
+      let msg = '';
+      try { const body = await r.json(); if (body && typeof body.error === 'string') msg = body.error.trim().slice(0, 200); } catch (e) {}
+      toastLater(msg ? 'Sync failed: ' + msg : `Sync failed — the server refused the upload (error ${r.status})`);
     })
-    .then(res => { if (res) toast('Synced to server'); })
-    .catch(() => toast('Sync failed — server offline?'));
+    .catch(() => toastLater('Sync failed — server offline?'));
 }
 
 // Fibre fallbacks by food name. These used to be added to every user's custom
@@ -5502,7 +5635,7 @@ function fetchSyncFoodLog() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast(syncKeyMessage()); return null; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -5522,9 +5655,13 @@ function fetchSyncFoodLog() {
         for (const entry of (day.entries || [])) {
           const srv = serverById[entry.id];
           if (!srv) continue;
+          // The server's copy is only for the same food at the same weight: an entry edited
+          // here since it was uploaded keeps its own values
+          if (String(srv.name) !== String(entry.name) || readNumber(srv.weight) !== readNumber(entry.weight)) continue;
           for (const [field, max] of SYNC_ENTRY_LIMITS) {
             const n = readNumber(srv[field], 0, max); // text numbers become numbers; nonsense is ignored
-            if ((entry[field] === 0 || entry[field] == null) && n > 0) {
+            // Only a missing value is filled in: a 0 here may be the user's own correction
+            if (entry[field] == null && n > 0) {
               entry[field] = n;
               changed = true;
             }
@@ -5533,7 +5670,7 @@ function fetchSyncFoodLog() {
       }
       if (changed && getSyncUrl() && LS.set('mt_logs', logs, true)) {
         renderToday();
-        toast('Fibre data synced from server');
+        toastLater('Fibre data synced from server');
       }
     })
     .catch(() => {});
@@ -5544,7 +5681,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast(syncKeyMessage()); return null; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(t => {
@@ -6414,17 +6551,78 @@ async function clearData() {
 function openModal(id) {
   document.getElementById(id).classList.add('open');
   document.body.style.overflow = 'hidden';
+  overlayOpened(id);
 }
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   document.body.style.overflow = '';
   if (id === 'sync-review-modal' && syncReviewResolve) syncReviewChoose('later');
+  overlayClosed(id);
   // If weight modal was dismissed without logging, resume scanning if it was active
   if (id === 'weight-modal' && pendingFood && pendingFood._keepScanning) {
     pendingFood = null;
-    startScan();
+    if (scanTabShown() && !document.hidden) startScan();
   }
+  if (id === 'ingredient-modal') stopIngredientScan();
 }
+// ─── Back button and Escape ───
+// Each open sheet or full-screen page has one history entry above the app's own, so Back
+// (Android, or a browser) closes the top-most one instead of leaving the app, and Escape does
+// the same. Closing one any other way takes its entry off again. Entries carry their depth, so
+// after a reload or update with a sheet open the app steps back to its own entry, and with
+// nothing open Back leaves as it always has.
+const overlayStack = [];   // ids of what is open, oldest first
+let historyDepth = 0;      // overlay entries above the app's own entry
+let historyMoving = false; // a history.go() of ours has not arrived yet
+let closingFromHistory = false;
+const OVERLAY_CLOSERS = {
+  history: () => closeHistoryScreen(), breakdown: () => closeMacroBreakdown(),
+  wizard: () => closeTDEEWizard(), 'tour-welcome': () => tourSkip(), tour: () => tourExit()
+};
+function overlayOpened(id) {
+  if (overlayStack.includes(id)) return;
+  overlayStack.push(id);
+  syncOverlayHistory();
+}
+function overlayClosed(id) {
+  const i = overlayStack.lastIndexOf(id);
+  if (i < 0) return;
+  overlayStack.splice(i, 1);
+  syncOverlayHistory();
+}
+function syncOverlayHistory() {
+  if (historyMoving || closingFromHistory) return;
+  try {
+    while (historyDepth < overlayStack.length) history.pushState({ mtOverlay: ++historyDepth }, '');
+    if (historyDepth > overlayStack.length) { historyMoving = true; history.go(overlayStack.length - historyDepth); }
+  } catch (e) { historyMoving = false; console.warn('[history]', e); }
+}
+function closeOverlay(id) {
+  try { (OVERLAY_CLOSERS[id] || (() => closeModal(id)))(); }
+  finally { overlayClosed(id); } // never leave a closed overlay on the stack
+}
+function closeTopOverlay() {
+  if (overlayStack.length) closeOverlay(overlayStack[overlayStack.length - 1]);
+}
+window.addEventListener('popstate', e => {
+  historyDepth = (e.state && e.state.mtOverlay) || 0;
+  if (historyMoving) { historyMoving = false; syncOverlayHistory(); return; }
+  // Back (or Forward) pressed: close what is above the entry now shown
+  closingFromHistory = true;
+  // (only those: closing one can open the next, as skipping the tour offers the wizard)
+  try { overlayStack.slice(historyDepth).reverse().forEach(closeOverlay); }
+  finally { closingFromHistory = false; }
+  syncOverlayHistory();
+});
+if (history.state && history.state.mtOverlay > 0) { historyDepth = history.state.mtOverlay; syncOverlayHistory(); }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !overlayStack.length) return;
+  // An open list or date picker uses Escape itself
+  const t = e.target;
+  if (t && (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && /^(date|time|datetime-local|month|week)$/.test(t.type)))) return;
+  closeTopOverlay();
+});
+
 // Close modals on backdrop click
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
   backdrop.addEventListener('click', e => {
@@ -6487,12 +6685,65 @@ function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').re
 function num(v) { const n = readNumber(v); return n === null ? 0 : n; }
 
 let toastTimer;
-function toast(msg) {
+// action (optional): { label, run } shows a button in the toast, which then stays about 5 seconds.
+// A new toast replaces the old one, and its button with it.
+function toast(msg, action) {
   const el = document.getElementById('toast');
   el.textContent = msg;
+  if (!action) pendingUndo = null;
+  else {
+    const b = document.createElement('button');
+    b.className = 'toast-action';
+    b.textContent = action.label;
+    b.onclick = () => { el.classList.remove('show'); b.remove(); action.run(); };
+    el.appendChild(b);
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    if (action) { const b = el.querySelector('.toast-action'); if (b) b.remove(); pendingUndo = null; }
+    if (laterToast) { const m = laterToast; laterToast = null; toast(m); }
+  }, action ? 5000 : 2500);
+}
+// A message the user did not just ask for (a sync result, for example) waits while an Undo is
+// on screen, so it cannot take the Undo away before its time is up.
+let laterToast = null;
+function toastLater(msg) {
+  if (pendingUndo) laterToast = msg;
+  else toast(msg);
+}
+
+// ─── Undo after a delete ───
+// One undo at a time. It puts back exactly the record that was removed: at the same place if
+// the list is still as the delete left it, otherwise added to the same day or list. It never
+// brings a record back twice: if the list already holds as many copies as before the delete
+// (another tab, a sync or an earlier Undo put it back), nothing is added.
+var pendingUndo = null;
+function countSame(list, json) { return list.reduce((n, e) => n + (JSON.stringify(e) === json ? 1 : 0), 0); }
+// o: { read() -> list, write(list) -> saved?, redraw(), add(list, record) -> false to refuse (optional) }
+function deleteWithUndo(list, idx, o) {
+  const json = JSON.stringify(list[idx]);
+  const countBefore = countSame(list, json);
+  list.splice(idx, 1);
+  if (!o.write(list)) return false;
+  const u = { ...o, idx, json, countBefore, after: JSON.stringify(list) };
+  toast('Deleted', { label: 'Undo', run: () => undoDelete(u) });
+  pendingUndo = u;
+  return true;
+}
+function undoDelete(u) {
+  if (pendingUndo !== u) return; // already used, or replaced by a newer delete
+  pendingUndo = null;
+  const list = u.read();
+  if (countSame(list, u.json) >= u.countBefore) { u.redraw(); toast('Already restored'); return; }
+  const record = JSON.parse(u.json);
+  if (JSON.stringify(list) === u.after) list.splice(u.idx, 0, record);
+  else if (u.add) { if (u.add(list, record) === false) { u.redraw(); return; } }
+  else list.push(record);
+  if (!u.write(list)) { u.redraw(); return; } // storage full: the notice says so; nothing is claimed
+  u.redraw();
+  toast('Restored');
 }
 
 // ═══════════════════════════════════════════════════
@@ -6532,6 +6783,14 @@ function findShownRecord(list, shown) {
   return list.findIndex(same);
 }
 function shownRecordGone() { toast('That entry changed since the list was shown — nothing deleted'); }
+// Edit, Save and Log say this when the record shown has changed or gone since it was drawn.
+// inForm: said from an open form, which stays open with what was typed; saving again would be
+// refused again, so the message says how to go on.
+function shownListOutOfDate(inForm) {
+  toast(inForm
+    ? 'Nothing changed: this was changed in another window, so this form is out of date. Close it and open it again from the list.'
+    : 'The list was out of date (changed in another window) — nothing changed');
+}
 
 var weightHistoryShown;
 function openWeightHistory() {
@@ -6564,11 +6823,20 @@ function deleteWeightEntry(row) {
   const idx = findShownRecord(log, (weightHistoryShown || [])[row]);
   if (idx < 0) shownRecordGone();
   else {
-    const dateStr = log[idx].date;
-    log.splice(idx, 1);
     // Two-way sync keeps one weigh-in per day: tell it the day's weigh-in was deleted
-    if (!log.some(e => e.date === dateStr)) syncNoteDeleted('weightLog', dateStr);
-    LS.set('mt_weight_log', log);
+    const dateStr = log[idx].date;
+    if (log.filter(e => e.date === dateStr).length === 1) syncNoteDeleted('weightLog', dateStr);
+    deleteWithUndo(log, idx, {
+      read: getWeightLog,
+      write: l => LS.set('mt_weight_log', l),
+      redraw: () => { if (document.getElementById('weight-history-modal').classList.contains('open')) openWeightHistory(); renderToday(); },
+      add: (l, rec) => {
+        // One weigh-in a day: one logged for that day since the delete is kept
+        if (l.some(e => e.date === rec.date)) { toast('A weigh-in for that day was added since — not restored'); return false; }
+        l.push(rec);
+        l.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      }
+    });
   }
   // Refresh history modal list
   openWeightHistory();
@@ -6847,6 +7115,21 @@ startupStep('sync', () => syncNow({ quiet: true }));
 // Notice a new day when the app is resumed or simply left open past midnight.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDayRollover(); });
 window.addEventListener('pageshow', checkDayRollover);
+// Another tab or window of the app changed saved data: redraw the lists on screen so their
+// buttons act on what is stored now. Open sheets stay open, and a box being typed in keeps
+// what has been typed.
+window.addEventListener('storage', e => {
+  if (e.storageArea !== localStorage || (e.key !== null && !e.key.startsWith('mt_'))) return;
+  const a = document.activeElement;
+  const typing = a && /^(INPUT|TEXTAREA)$/.test(a.tagName) ? { el: a, value: a.value } : null;
+  try {
+    renderToday();
+    if (currentView === 'recipes') renderRecipes();
+    if (currentView === 'settings') renderCustomFoodsList();
+    if (document.getElementById('weight-history-modal').classList.contains('open')) openWeightHistory();
+  } catch (err) { console.warn('[storage] redraw failed', err); }
+  if (typing && typing.el.isConnected && typing.el.value !== typing.value) typing.el.value = typing.value;
+});
 window.addEventListener('focus', checkDayRolloverWhenIdle);
 setInterval(checkDayRolloverWhenIdle, 60000);
 // First-run tour takes priority; it calls checkOnboarding() when done.
@@ -6854,8 +7137,6 @@ setInterval(checkDayRolloverWhenIdle, 60000);
 // so opening it synchronously here throws and stops the rest of the app from loading.
 if (!startupStep('first-run tour', checkFirstRunTour)) setTimeout(checkOnboarding, 0);
 
-// Auto-start scan if on scan tab and view-log is navigated to
-document.querySelector('[onclick*="view-log"] , [onclick*=\'log\']');
 
 // ═══════════════════════════════════════════════════
 //  OCR NUTRITION LABEL SCANNER
@@ -7221,12 +7502,14 @@ const HIST_AMBER = '#F39C12';
 
 function openHistoryScreen() {
   document.getElementById('view-history').classList.add('open');
+  overlayOpened('history');
   renderHistoryScreen();
 }
 
 function closeHistoryScreen() {
   document.getElementById('view-history').classList.remove('open');
   document.getElementById('hist-tooltip').style.display = 'none';
+  overlayClosed('history');
 }
 
 function histTouchStart(e) {
@@ -7607,11 +7890,13 @@ function showBreakdownModal(displayName, unit, items, total) {
       </div>
     </div>`;
   modal.style.display = 'block';
+  overlayOpened('breakdown');
 }
 
 function closeMacroBreakdown() {
   const modal = document.getElementById('macro-breakdown-modal');
   if (modal) modal.style.display = 'none';
+  overlayClosed('breakdown');
 }
 
 // ═══════════════════════════════════════════════════
@@ -8120,14 +8405,21 @@ function obUpdateDietPreview() {
 function checkOnboarding() {
   // Offer the targets wizard once, to someone who has never set targets. For brand-new users
   // the first-run tour calls back here when it finishes or is skipped.
+  // It is offered again until it is finished or closed (closeTDEEWizard), so a reload that
+  // interrupts it does not lose it.
   if (localStorage.getItem('mt_onboarding_offered') || localStorage.getItem(TOUR_DEMO_KEY)) return;
-  // recordTodayTargets() saves the defaults for today on every launch, so only saved settings,
-  // targets from an earlier day or logged data mean the user has been here before
+  // recordTodayTargets() saves the default targets for each day the app is opened, so a day
+  // record is not a sign of targets set: a new user who comes back on a later day still gets
+  // the offer. Saved settings, a day's targets that differ from the defaults, or anything the
+  // user has logged or saved mean they have been here before.
   const daily = getDailyTargets();
-  const hasTargets = localStorage.getItem('mt_settings') !== null ||
-    Object.keys(daily).some(d => d !== todayKey()) || hasExistingUserData();
-  if (hasTargets) return;
-  LS.setText('mt_onboarding_offered', '1', true);
+  const setByUser = t => isPlainObj(t) && ['kcal', 'protein', 'carbs', 'fat'].some(k => t[k] !== DEFAULT_SETTINGS[k]);
+  const used = ['mt_water_log', 'mt_exercise_log', 'mt_recipes', 'mt_custom_foods', 'mt_if_log'].some(k => {
+    const v = LS.get(k, null);
+    return v !== null && (typeof v !== 'object' || Object.keys(v).length > 0);
+  });
+  if (localStorage.getItem('mt_settings') !== null || Object.values(daily).some(setByUser) ||
+      hasExistingUserData() || used) return;
   openTDEEWizard();
 }
 
@@ -8150,10 +8442,14 @@ function openTDEEWizard() {
   obGoalAdj = -300;
   obDietType = 'standard';
   document.getElementById('onboarding-backdrop').classList.add('open');
+  overlayOpened('wizard');
 }
 
+// Finishing or closing the wizard (however it was opened) means it is not offered again.
 function closeTDEEWizard() {
   document.getElementById('onboarding-backdrop').classList.remove('open');
+  LS.setText('mt_onboarding_offered', '1', true);
+  overlayClosed('wizard');
 }
 
 function obBackdropClick(e) {
@@ -8278,7 +8574,7 @@ function obFinish() {
     wLog.sort((a,b) => a.date.localeCompare(b.date));
     if (!LS.set('mt_weight_log', wLog)) return;
   }
-  document.getElementById('onboarding-backdrop').classList.remove('open');
+  closeTDEEWizard();
   renderToday();
   renderSettings();
   toast('Targets set! Welcome.');
@@ -8509,8 +8805,7 @@ function deleteExercise(row) {
   if (idx < 0) shownRecordGone();
   else {
     syncNoteDeleted('exerciseLog', log[idx].id);
-    log.splice(idx, 1);
-    LS.set('mt_exercise_log', log);
+    deleteWithUndo(log, idx, { read: getExerciseLog, write: l => LS.set('mt_exercise_log', l), redraw: renderToday });
   }
   renderToday();
 }
@@ -8885,17 +9180,20 @@ function checkFirstRunTour() {
   if (hasExistingUserData()) return false; // existing user, skip silently
   // Show welcome screen
   document.getElementById('tour-welcome-backdrop').classList.add('open');
+  overlayOpened('tour-welcome');
   return true; // we're showing the tour, caller should not run checkOnboarding yet
 }
 
 function tourSkip() {
   document.getElementById('tour-welcome-backdrop').classList.remove('open');
+  overlayClosed('tour-welcome');
   LS.setText(TOUR_COMPLETE_KEY, '1', true);
   checkOnboarding();
 }
 
 function tourStart() {
   document.getElementById('tour-welcome-backdrop').classList.remove('open');
+  overlayClosed('tour-welcome');
   // Only inject demo data for brand-new users with no existing data
   if (!hasExistingUserData()) {
     injectTourDemoData();
@@ -9141,6 +9439,7 @@ let tourStep = 0;
 function tourShowStep() {
   const overlay = document.getElementById('tour-overlay');
   overlay.classList.add('active');
+  overlayOpened('tour');
 
   const step = TOUR_STEPS[tourStep];
   if (step.view) tourSwitchView(step.view);
@@ -9334,6 +9633,7 @@ function tourExit() {
 
 function tourFinish() {
   document.getElementById('tour-overlay').classList.remove('active');
+  overlayClosed('tour');
   // Only clear demo data if it was actually injected this session
   if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
   LS.setText(TOUR_COMPLETE_KEY, '1', true);
