@@ -460,13 +460,13 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect((await entries(desk)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
 
   // 6. Water added on both devices the same day adds up
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await phone.evaluate(() => addWater(250));
   await desk.evaluate(() => addWater(500));
   await sync(phone); await sync(desk); await sync(phone);
-  const wp = await phone.evaluate(() => getTodayWater());
+  const wp = await phone.evaluate(() => getWaterFor(todayKey()));
   expect(wp).toBe(w0 + 750);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
 
   // 7. Weight, notes, recipes, saved foods, exercise and settings all sync
   await desk.evaluate(() => {
@@ -533,8 +533,8 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await phone.evaluate(() => window.h12Release());
   await phoneSync; await settle(phone);
   await sync(desk);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 250);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 250);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 250);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 250);
 
   // 13. An entry added on this device while its upload is in flight is kept and sent
   await hold(phone, 'h13');
@@ -558,8 +558,8 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await ps14; await settle(phone); await sync(phone); await sync(desk);
   expect(await has(phone, 'mid-sync')).toBe(false);
   expect(await has(desk, 'mid-sync')).toBe(false);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 315);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 315);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 315);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 315);
   expect(await diff(phone, desk)).toEqual([]);
   noErrors(phone, desk);
 });
@@ -569,7 +569,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 test('water is not counted twice when an upload lands but its reply is lost (SYNC-6)', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
   const desk = await device(browser, baseURL, server);
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await desk.evaluate(() => addWater(500));
   await sync(desk);
   await phone.evaluate(() => addWater(250));
@@ -589,8 +589,8 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
   await sync(phone); await sync(desk);
   expect(await has(phone, gone)).toBe(false);
   expect(await has(desk, gone)).toBe(false);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(w0 + 750);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
   expect(await fps(phone)).toBe(await fps(desk));
   noErrors(phone, desk);
 });
@@ -598,7 +598,7 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
 test('a sync whose record of itself cannot be saved (storage full) counts nothing twice', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
   const desk = await device(browser, baseURL, server);
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await phone.evaluate(() => addWater(250));
   await addEntry(phone, 'full-1', day(0));
   // Storage is full for the sync's own record (the pending upload and the last-sync record)
@@ -612,7 +612,7 @@ test('a sync whose record of itself cannot be saved (storage full) counts nothin
   await phone.evaluate(() => window.__unfill());
   await sync(phone); await sync(desk); await sync(phone);
   for (const p of [phone, desk]) {
-    expect(await p.evaluate(() => getTodayWater())).toBe(w0 + 250);
+    expect(await p.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 250);
     expect((await ids(p)).filter(i => i === 'full-1')).toHaveLength(1);
   }
   expect(await fps(phone)).toBe(await fps(desk));
