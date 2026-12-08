@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-01.0';
-const APP_VERSION = '2026-12-01.0';
+const CACHE_NAME = 'macro-tracker-2026-12-01.1';
+const APP_VERSION = '2026-12-01.1';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
