@@ -231,6 +231,7 @@
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast.toast-top { top: calc(8px + var(--safe-top)); bottom: auto; transform: translateX(-50%) translateY(-20px); }
   #toast.toast-top.show { transform: translateX(-50%) translateY(0); }
+  #toast.toast-over { z-index: 10000; transition-property: opacity, transform; }
   /* At the top it stays clear of the Close button at a sheet's top right, so Undo never covers it */
   #toast.toast-top { max-width: calc(100vw - 120px); }
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
@@ -1437,7 +1438,7 @@
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.4</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-05.1</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
@@ -1480,7 +1481,7 @@
       </div>
       <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border);">
         <button class="btn btn-secondary" style="width:100%;font-size:0.8125rem;" onclick="restoreTourBackup()">🔄 Restore pre-tour backup</button>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind. If it finds a backup made by an older version instead, it puts that back, which replaces your food log, weigh-ins and water with that earlier copy.</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;">Removes the tour's example entries if any were left behind. If it finds a backup made by an older version instead, it asks before that copy replaces your food log, weigh-ins and water, and a second tap brings back what you had.</div>
         <div id="restore-result" style="font-size:0.75rem;color:var(--muted);margin-top:6px;text-align:center;display:none;"></div>
       </div>
     </div>
@@ -3035,7 +3036,18 @@ function saveEditEntryToFoods() {
   const customs = getCustomFoods();
   // Replace existing entry with same barcode/name, or add new
   const existing = barcode ? customs.findIndex(f => f.barcode === barcode) : customs.findIndex(f => f.name === name);
-  const entry = {
+  // A food already saved keeps every detail this sheet does not show (fibre, sugar, saturated fat,
+  // sodium, barcode...); any of fibre, sugar and sodium it lacks come from this entry, per 100 g.
+  const old = existing >= 0 ? customs[existing] : null;
+  const kept = {};
+  if (old) {
+    const ew = num(e.weight);
+    ['fibre', 'sugar', 'sodium'].forEach(k => {
+      if (old[k] === undefined && ew > 0 && readNumber(e[k]) !== null) kept[k] = Math.round(e[k] * 100 / ew * 1000) / 1000;
+    });
+    Object.assign(kept, old);
+  }
+  const entry = { ...kept,
     id: existing >= 0 ? customs[existing].id : uid(),
     name,
     kcal: r1(kcal * factor),
@@ -3043,7 +3055,7 @@ function saveEditEntryToFoods() {
     carbs: r1(carbs * factor),
     fat: r1(fat * factor),
     defaultWeight: w,
-    barcode
+    barcode: barcode || (old && old.barcode) || null
   };
   if (existing >= 0) customs[existing] = entry;
   else customs.push(entry);
@@ -3467,7 +3479,8 @@ function enrichFromSeed(food) {
 
 async function fetchOFFBarcode(barcode) {
   try {
-    const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
+    // Same 10-second limit as search: a request that hangs counts as offline (see lookupBarcode)
+    const res = await fetchWithTimeout(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
     const data = await res.json();
     if (data.status !== 1) return null;
     const p = data.product;
@@ -3914,12 +3927,14 @@ function renderRecipes() {
     return;
   }
   el.innerHTML = recipes.map((r, i) => {
-    const n = r.totalNutrition;
+    const n = r.totalNutrition || {};
+    // A recipe without a cooked weight (a draft from the beta site, say) cannot be logged yet
+    const weight = num(r.totalWeight) > 0 ? Math.round(num(r.totalWeight)) + 'g total' : 'needs a cooked weight';
     return `<div class="recipe-card" onclick="showRecipeOptions(${i})">
       <div style="display:flex;justify-content:space-between;align-items:start;">
         <div role="button" tabindex="0">
           <div class="recipe-name">${esc(r.name)}</div>
-          <div class="recipe-meta">${Math.round(r.totalWeight)}g total · ${Math.round(n.kcal)} kcal · P ${r1(n.protein)}g · C ${r1(n.carbs)}g · F ${r1(n.fat)}g</div>
+          <div class="recipe-meta">${weight} · ${Math.round(num(n.kcal))} kcal · P ${r1(num(n.protein))}g · C ${r1(num(n.carbs))}g · F ${r1(num(n.fat))}g</div>
         </div>
         <button class="btn-icon" aria-label="Edit ${esc(r.name)}" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:0.75rem;padding:4px 8px;">Edit</button>
       </div>
@@ -3944,6 +3959,7 @@ function showRecipeOptions(i) {
   const found = shownRecipe(i);
   if (!found) return;
   const r = found.recipe;
+  if (!(num(r.totalWeight) > 0)) { toast('This recipe has no cooked weight yet. Tap Edit and enter its cooked weight to log it.'); return; }
   pendingRecipeForLog = r;
   const servings = recipeServings(r);
   document.getElementById('recipe-log-title').textContent = r.name;
@@ -3983,16 +3999,18 @@ function confirmLogRecipe() {
   toast(`Added ${r.name}`);
 }
 
+// Never blank or endless: a recipe with no cooked weight gives zeros (it cannot be logged anyway).
 function recipeNutritionForWeight(recipe, weightEaten) {
-  const factor = weightEaten / recipe.totalWeight;
-  const t = recipe.totalNutrition;
+  const total = num(recipe.totalWeight);
+  const factor = total > 0 ? num(weightEaten) / total : 0;
+  const t = recipe.totalNutrition || {};
   // Recipes saved before fibre, sugar and sodium were totalled get them from their ingredients
   const x = t.fibre === undefined ? recipeTotals(recipe.ingredients || []) : t;
   return {
-    kcal: r1(t.kcal * factor),
-    protein: r1(t.protein * factor),
-    carbs: r1(t.carbs * factor),
-    fat: r1(t.fat * factor),
+    kcal: r1(num(t.kcal) * factor),
+    protein: r1(num(t.protein) * factor),
+    carbs: r1(num(t.carbs) * factor),
+    fat: r1(num(t.fat) * factor),
     fibre: r1(num(x.fibre) * factor),
     sugar: r1(num(x.sugar) * factor),
     sodium: Math.round(num(x.sodium) * factor * 1000) / 1000
@@ -4406,12 +4424,15 @@ function saveRecipe() {
   const totalNutrition = recipeTotals(editingRecipeIngredients);
 
   const recipes = getRecipes();
-  const recipe = {
+  // Fields this version does not use are kept as they were, except a beta draft's own: saved with a
+  // cooked weight it is finished, as the beta site itself saves it, so it is no longer a draft there
+  const recipe = { ...(editingRecipe || {}),
     id: editingRecipe ? editingRecipe.id : uid(),
     name, totalWeight, totalNutrition,
     ingredients: editingRecipeIngredients.slice()
   };
-  if (servings) recipe.servings = servings;
+  ['draft', 'savedAt', 'panEmpty', 'panPlusFood'].forEach(k => delete recipe[k]);
+  if (servings) recipe.servings = servings; else delete recipe.servings;
 
   if (editingRecipe) {
     // Replace only the recipe as it was opened; if another window changed or deleted it, the
@@ -5529,6 +5550,8 @@ function placeToast() {
   const topId = overlayStack[overlayStack.length - 1];
   const covered = !!topId && topId !== 'history'; // Macro History has no button at its bottom: the toast stays where it was
   el.classList.toggle('toast-top', covered);
+  // The breakdown and the targets wizard sit above ordinary sheets: the toast (and its Undo) shows over them
+  el.classList.toggle('toast-over', topId === 'breakdown' || topId === 'wizard');
   const n = document.getElementById('update-notice');
   el.style.bottom = !covered && n && n.getClientRects().length
     ? (window.innerHeight - n.getBoundingClientRect().top + 8) + 'px' : '';
@@ -6150,12 +6173,13 @@ function startupStep(name, fn) {
 
 // A tour that ended without this page being told (a crash, a force-quit, or another window)
 // leaves its demo records behind: remove exactly those. Otherwise only put back any backups
-// an older version left.
+// an older version left, and never one that lacks something stored now (with no tour running,
+// that is the user's own data): it stays, for Settings > Restore pre-tour backup, which asks.
 startupStep('end an unfinished tour', function endUnfinishedTour() {
   if (localStorage.getItem(TOUR_DEMO_KEY)) { clearTourDemoData(); return; }
   TOUR_DEMO_DATA_KEYS.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
+    if (backup && !hasRecordsNotIn(k, localStorage.getItem(k), backup)) {
       localStorage.setItem(k, backup);
       localStorage.removeItem('mt_tour_backup_' + k);
     }
@@ -8468,24 +8492,107 @@ function restoreTourBackup() {
     if (ok) setTimeout(() => location.reload(), 1200);
     return;
   }
-  let restored = 0;
-  keys.forEach(k => {
-    const backup = localStorage.getItem('mt_tour_backup_' + k);
-    if (backup) {
-      localStorage.setItem(k, backup);
-      localStorage.removeItem('mt_tour_backup_' + k);
-      restored++;
+  const found = keys.filter(k => localStorage.getItem('mt_tour_backup_' + k));
+  if (!found.length && localStorage.getItem(RESTORE_UNDO_KEY)) { putBackBeforeRestore(resultEl); return; }
+  // An older version's backup replaces whole lists. If anything here now is not in it, ask first,
+  // and keep what is replaced so that the next tap can put it back.
+  let kept = false;
+  if (found.some(k => hasRecordsNotIn(k, localStorage.getItem(k), localStorage.getItem('mt_tour_backup_' + k)))) {
+    const newest = newestDateIn(found.map(k => localStorage.getItem('mt_tour_backup_' + k)));
+    if (!confirm('Put back the backup an older version made before its tour?\n\n' +
+      'It replaces your ' + found.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that earlier copy' +
+      (newest ? ', whose newest record is for ' + formatDate(newest) : '') + '. ' +
+      'Anything logged since then will be replaced.\n\n' +
+      'What you have now is kept: tap Restore pre-tour backup again to bring it back.')) return;
+    const copy = { savedAt: new Date().toISOString(), data: {} };
+    found.forEach(k => { copy.data[k] = localStorage.getItem(k); });
+    if (!LS.setText(RESTORE_UNDO_KEY, JSON.stringify(copy))) {
+      resultEl.style.color = 'var(--danger)';
+      resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+      return;
     }
-  });
+    kept = true;
+  }
+  // All or nothing: a restore cut short by full storage must not leave a backup for the next tap
+  // to copy over the undo copy kept above
+  if (!writeBackupParts(found.map(k => ({ store: k, text: localStorage.getItem('mt_tour_backup_' + k) })))) {
+    if (kept) localStorage.removeItem(RESTORE_UNDO_KEY);
+    resultEl.style.color = 'var(--danger)';
+    resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+    return;
+  }
+  found.forEach(k => localStorage.removeItem('mt_tour_backup_' + k));
+  const restored = found.length;
   localStorage.removeItem(TOUR_DEMO_KEY);
   if (restored > 0) {
     resultEl.style.color = 'var(--accent)';
-    resultEl.textContent = '✓ Restored ' + restored + ' data set(s) — reloading…';
+    resultEl.textContent = '✓ Restored ' + restored + ' data set(s)' +
+      (kept ? '. To undo, tap Restore pre-tour backup again.' : '') + ' Reloading…';
     setTimeout(() => location.reload(), 1200);
   } else {
     resultEl.style.color = 'var(--muted)';
     resultEl.textContent = 'No backup found. Data may have already been restored or was not backed up.';
   }
+}
+
+// What an older backup replaced, kept until it is put back (or Clear All Data).
+const RESTORE_UNDO_KEY = 'mt_restore_undo';
+const RESTORE_NAMES = { mt_logs: 'food log', mt_weight_log: 'weigh-ins', mt_water_log: 'water' };
+// True if the stored text holds a food entry, day note, weigh-in or water amount the copy lacks.
+function hasRecordsNotIn(key, nowText, copyText) {
+  if (nowText === null || nowText === copyText) return false;
+  const records = text => {
+    let v;
+    try { v = JSON.parse(text); } catch (e) { return null; }
+    if (key === 'mt_water_log') return isPlainObj(v) ? Object.keys(v).map(d => d + ':' + JSON.stringify(v[d])) : null;
+    if (!Array.isArray(v)) return null;
+    if (key !== 'mt_logs') return v.map(e => JSON.stringify(e));
+    const out = [];
+    v.forEach(d => {
+      if (!isPlainObj(d)) return;
+      if (d.notes) out.push(d.date + ' notes ' + JSON.stringify(d.notes));
+      (Array.isArray(d.entries) ? d.entries : []).forEach(e => out.push(d.date + ' ' + JSON.stringify(e)));
+    });
+    return out;
+  };
+  const now = records(nowText), copy = records(copyText);
+  if (now === null) return true; // unreadable now: never replace it without asking
+  const left = (copy || []).slice();
+  return now.some(r => { const i = left.indexOf(r); if (i < 0) return true; left.splice(i, 1); return false; });
+}
+// The latest day (YYYY-MM-DD) a stored food log, weigh-in list or water log mentions, or null.
+function newestDateIn(texts) {
+  let newest = null;
+  texts.forEach(t => {
+    let v;
+    try { v = JSON.parse(t); } catch (e) { return; }
+    const dates = Array.isArray(v) ? v.map(x => x && x.date) : isPlainObj(v) ? Object.keys(v) : [];
+    dates.forEach(d => { if (isDayKey(d) && (!newest || d > newest)) newest = d; });
+  });
+  return newest;
+}
+// The second tap after a restore: put back what the restore replaced, after asking.
+function putBackBeforeRestore(resultEl) {
+  let copy = null;
+  try { copy = JSON.parse(localStorage.getItem(RESTORE_UNDO_KEY)); } catch (e) {}
+  const keys = isPlainObj(copy) && isPlainObj(copy.data) ? Object.keys(copy.data).filter(k => RESTORE_NAMES[k]) : [];
+  if (!keys.length) { localStorage.removeItem(RESTORE_UNDO_KEY); return; }
+  const when = new Date(copy.savedAt);
+  if (!confirm('Bring back what you had before the last restore' +
+    (isNaN(when) ? '' : ' (' + when.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')') + '?\n\n' +
+    'It replaces your ' + keys.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that copy. ' +
+    'Anything logged since the restore will be replaced.')) return;
+  const writes = keys.filter(k => typeof copy.data[k] === 'string').map(k => ({ store: k, text: copy.data[k] }));
+  if (!writeBackupParts(writes)) {
+    resultEl.style.color = 'var(--danger)';
+    resultEl.textContent = 'Not done: storage is full. Export a backup, free some space and try again.';
+    return;
+  }
+  keys.filter(k => copy.data[k] === null).forEach(k => localStorage.removeItem(k));
+  localStorage.removeItem(RESTORE_UNDO_KEY);
+  resultEl.style.color = 'var(--accent)';
+  resultEl.textContent = '✓ Put back what you had before the restore — reloading…';
+  setTimeout(() => location.reload(), 1200);
 }
 
 function hasExistingUserData() {
@@ -8733,7 +8840,7 @@ const TOUR_STEPS = [
   {
     view: 'trends',
     title: 'Trends',
-    body: 'Track your progress over 2 weeks, 1 month or 3 months. Calorie, macro and weight charts help you spot patterns and stay on track.',
+    body: 'Track your progress over 2 weeks, 1 month or 3 months. One chart shows your daily calories, split into protein, carbs and fat, with your weight, to help you spot patterns and stay on track.',
     getTarget: () => document.getElementById('view-trends')
   },
   {
