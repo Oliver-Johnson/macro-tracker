@@ -42,6 +42,9 @@
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     /* The colour of the page's top edge: the phone's status bar copies it (see syncBarColour). Gradient overrides it. */
     --bar-bg: var(--bg);
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
   }
   html.theme-light {
     --bg: #f5f5f7;
@@ -65,7 +68,7 @@
   html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; overflow: hidden; }
 
   /* ─── Layout ─── */
-  #app { display: flex; flex-direction: column; height: 100%; }
+  #app { display: flex; flex-direction: column; height: 100%; padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
   .view { display: none; flex: 1; overflow-y: auto; padding: 16px 16px calc(16px + var(--safe-bottom)); }
   .view.active { display: block; }
 
@@ -109,7 +112,8 @@
   .log-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .log-macros { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .log-kcal { font-size: 13px; font-weight: 700; color: var(--kcal); }
-  .btn-icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; }
+  /* 44px tap target; the negative margin stops it making rows taller */
+  .btn-icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; margin: -8px 0; flex-shrink: 0; }
   .btn-icon:hover { color: var(--danger); }
 
   /* ─── Tabs ─── */
@@ -139,23 +143,26 @@
   /* ─── Camera ─── */
   #scan-container { position: relative; width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
   #scan-video { width: 100%; height: 100%; object-fit: cover; }
-  .scan-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .scan-overlay { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
   .scan-frame { width: 65%; aspect-ratio: 1; border: 2px solid var(--accent); border-radius: 8px; box-shadow: 0 0 0 1000px rgba(0,0,0,0.4); }
   /* Drop/paste a barcode image: only mentioned where there's a mouse to drag with */
   .pointer-hint { display: none; font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
   @media (hover: hover) and (pointer: fine) { .pointer-hint { display: block; } }
-  body.barcode-drop::after { content: 'Drop the image to read its barcode'; position: fixed; inset: 12px; z-index: 10000; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 16px; background: rgba(0,0,0,0.55); color: #fff; font-size: 18px; font-weight: 600; pointer-events: none; }
+  body.barcode-drop::after { content: 'Drop the image to read its barcode'; position: fixed; top: 12px; right: 12px; bottom: 12px; left: 12px; z-index: 10000; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 16px; background: rgba(0,0,0,0.55); color: #fff; font-size: 18px; font-weight: 600; pointer-events: none; }
 
   /* ─── Search results ─── */
   .result-item { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
   .result-item:hover { background: var(--bg3); }
   .result-name { font-size: 14px; }
+  /* long names with no spaces wrap instead of widening the screen */
+  .result-name, .result-macros, .recipe-name, .recipe-meta, .ingredient-row > div:first-child, .recipe-card > div > div:first-child { overflow-wrap: anywhere; min-width: 0; }
+  .ingredient-row > div:first-child { min-width: 0; }
   .result-macros { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
   /* ─── Modal ─── */
-  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: flex-end; }
+  .modal-backdrop { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: flex-end; }
   .modal-backdrop.open { display: flex; }
-  .modal { background: var(--bg2); border-radius: 20px 20px 0 0; padding: 20px 16px calc(80px + var(--safe-bottom)); width: 100%; max-height: 90vh; overflow-y: auto; }
+  .modal { background: var(--bg2); border-radius: 20px 20px 0 0; padding: 20px calc(16px + var(--safe-right)) calc(80px + var(--safe-bottom)) calc(16px + var(--safe-left)); width: 100%; max-height: 90vh; overflow-y: auto; }
   .modal-title { font-size: 17px; font-weight: 700; margin-bottom: 16px; }
   .modal-close { float: right; background: var(--bg3); border: none; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-size: 16px; }
 
@@ -168,7 +175,7 @@
   .ingredient-row:last-child { border-bottom: none; }
 
   /* ─── Toast ─── */
-  #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  #data-problem-notice, #storage-full-notice { position: fixed; top: calc(8px + var(--safe-top)); left: calc(12px + var(--safe-left)); right: calc(12px + var(--safe-right)); max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
@@ -226,7 +233,7 @@
   .water-custom-row.open { display: flex; }
 
   /* ─── Onboarding wizard (Feature 1) ─── */
-  #onboarding-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; align-items: center; justify-content: center; padding: 20px; }
+  #onboarding-backdrop { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,0.9); z-index: 1000; align-items: center; justify-content: center; padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left)); }
   #onboarding-backdrop.open { display: flex; }
   .onboarding-modal { background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; padding: 28px 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; position: relative; }
   .ob-close-btn { position: absolute; top: 14px; right: 16px; background: none; border: none; color: var(--muted); font-size: 20px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 6px; }
@@ -289,7 +296,7 @@
   .toggle-label-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .toggle-switch { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
   .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-  .toggle-track { position: absolute; inset: 0; background: var(--bg3); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
+  .toggle-track { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--bg3); border: 1px solid var(--border); border-radius: 13px; cursor: pointer; transition: background 0.2s; }
   .toggle-track::after { content: ''; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; background: var(--muted); border-radius: 50%; transition: left 0.2s, background 0.2s; }
   .toggle-switch input:checked + .toggle-track { background: var(--accent); border-color: var(--accent); }
   .toggle-switch input:checked + .toggle-track::after { left: 21px; background: #fff; }
@@ -314,7 +321,7 @@
 
   /* ─── Macro History Screen ─── */
   #view-history {
-    position: fixed; inset: 0; z-index: 50;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50;
     background: var(--bg); display: flex; flex-direction: column;
     transform: translateX(100%);
     transition: transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
@@ -322,8 +329,8 @@
   }
   #view-history.open { transform: translateX(0); pointer-events: auto; }
   .history-header {
-    display: flex; align-items: center; padding: 16px;
-    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    display: flex; align-items: center; padding: 16px calc(16px + var(--safe-right)) 16px calc(16px + var(--safe-left));
+    padding-top: calc(16px + var(--safe-top));
     border-bottom: 1px solid var(--border); flex-shrink: 0; background: var(--bg);
   }
   .history-back {
@@ -334,7 +341,7 @@
   .history-title { font-size: 17px; font-weight: 700; flex: 1; }
   .history-body {
     flex: 1; overflow-y: auto;
-    padding: 16px 16px calc(16px + var(--safe-bottom));
+    padding: 16px calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   }
   .hist-pill-toggle {
     display: flex; background: var(--bg3); border-radius: 20px;
@@ -459,16 +466,18 @@
 
   /* ─── First-Run Tour ─── */
   #tour-welcome-backdrop {
-    display: none; position: fixed; inset: 0; z-index: 9000;
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 9000;
     background: rgba(0,0,0,0.85);
     align-items: center; justify-content: center;
-    padding: 24px;
+    padding: calc(24px + var(--safe-top)) calc(24px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(24px + var(--safe-left));
   }
   #tour-welcome-backdrop.open { display: flex; }
   #tour-welcome-modal {
     background: var(--bg2); border: 1px solid var(--border);
     border-radius: 20px; padding: 32px 24px 28px;
     max-width: 380px; width: 100%; text-align: center;
+    /* On a short screen or with larger text it scrolls inside, so its buttons can always be reached */
+    max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
     animation: tourFadeIn 0.3s ease;
   }
   @keyframes tourFadeIn {
@@ -498,7 +507,7 @@
 
   /* Tour overlay */
   #tour-overlay {
-    display: none; position: fixed; inset: 0; z-index: 8000;
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 8000;
     pointer-events: none;
   }
   #tour-overlay.active { display: block; }
@@ -516,6 +525,7 @@
     max-width: 300px; width: calc(100vw - 48px);
     box-shadow: 0 8px 32px rgba(0,0,0,0.6);
     pointer-events: all; transition: top 0.25s ease, left 0.25s ease;
+    overflow-y: auto; overscroll-behavior: contain;
   }
   .tour-tt-title {
     font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 6px;
@@ -525,6 +535,7 @@
   }
   .tour-tt-nav {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: sticky; bottom: -16px; background: var(--bg2); padding: 6px 0 16px; margin-bottom: -16px;
   }
   .tour-tt-counter {
     font-size: 12px; color: var(--muted); flex-shrink: 0;
@@ -533,7 +544,7 @@
   .tour-tt-btns button {
     background: var(--bg3); border: 1px solid var(--border);
     color: var(--text); border-radius: 8px; padding: 7px 14px;
-    font-size: 13px; font-weight: 600; cursor: pointer;
+    font-size: 13px; font-weight: 600; cursor: pointer; min-height: 44px;
     transition: background 0.15s;
   }
   .tour-tt-btns button.primary {
@@ -542,13 +553,13 @@
   .tour-tt-btns button:active { opacity: 0.8; }
   .tour-exit-btn {
     background: none; border: none; color: var(--muted);
-    font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0;
+    font-size: 12px; cursor: pointer; text-decoration: underline; padding: 0; min-height: 44px;
   }
 
   /* ─── Ko-fi overlay (desktop ≥768px) ─── */
   #kofi-overlay {
     display: none;
-    position: fixed; right: 16px; bottom: 16px; z-index: 60;
+    position: fixed; right: calc(16px + var(--safe-right)); bottom: 16px; z-index: 60;
     background: var(--bg2); border: 1px solid var(--border);
     border-radius: 14px; padding: 14px 16px;
     max-width: 260px; box-shadow: 0 4px 20px rgba(0,0,0,0.5);
@@ -577,7 +588,9 @@
     text-decoration: none; transition: opacity 0.15s;
   }
   #kofi-overlay .kofi-btn:hover { opacity: 0.85; text-decoration: none; }
-  @media (min-width: 768px) {
+  /* The floating card only where it has a quiet corner of its own (the empty foot
+     of the desktop sidebar). Phones, tablets and short windows get the inline card. */
+  @media (min-width: 1024px) and (min-height: 560px) {
     #kofi-overlay { display: block; }
     body.kofi-on { padding-bottom: 0; }
   }
@@ -603,7 +616,7 @@
     font-size: 20px; cursor: pointer; padding: 6px 10px; flex-shrink: 0; line-height: 1;
     min-width: 36px; min-height: 36px; display: flex; align-items: center; justify-content: center;
   }
-  @media (max-width: 767px) {
+  @media (max-width: 1023px), (max-height: 559px) {
     .kofi-mobile-card { display: flex; }
   }
   .kofi-dismissed { display: none !important; }
@@ -985,6 +998,12 @@
     }
     html.style-bold #view-today, html.style-bold .view { padding-bottom: 40px; }
   }
+
+  /* iOS zooms the page when a field under 16px gets focus. 16px on touch screens
+     stops that without blocking pinch-zoom (no maximum-scale anywhere). */
+  @media (pointer: coarse) {
+    input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+  }
 </style>
 <script>
 // Runs before the page is drawn: puts the saved style and theme on <html> and colours the phone's
@@ -1053,7 +1072,7 @@ function syncBarColour() {
             <circle class="ring-track" cx="45" cy="45" r="38" style="stroke:var(--bg3); stroke-width:8; fill:none;"/>
             <circle id="kcal-ring" cx="45" cy="45" r="38" style="fill:none; stroke:var(--kcal); stroke-width:8; stroke-linecap:round; stroke-dasharray:239; stroke-dashoffset:239; transform:rotate(-90deg); transform-origin:45px 45px; transition: stroke-dashoffset 0.5s ease;"/>
           </svg>
-          <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+          <div style="position:absolute; top:0;right:0;bottom:0;left:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
             <span id="kcal-val" style="font-size:18px; font-weight:700; color:var(--kcal);">0</span>
             <span style="font-size:9px; color:var(--muted);">kcal</span>
           </div>
@@ -1082,7 +1101,7 @@ function syncBarColour() {
       <div style="flex:1;"></div>
       <div style="display:flex; align-items:center; gap:6px; background:var(--bg2); border:1px solid var(--border); border-radius:10px; padding:6px 10px; cursor:text;" onclick="document.getElementById('weight-today-input').focus()">
         <span style="font-size:11px; color:var(--muted); white-space:nowrap;">Body weight</span>
-        <input type="number" id="weight-today-input" placeholder="—" min="20" max="300" step="0.1"
+        <input type="number" inputmode="decimal" enterkeyhint="done" id="weight-today-input" placeholder="—" min="20" max="300" step="0.1"
           style="width:54px; background:transparent; border:none; color:var(--text); padding:0; font-size:15px; font-weight:700; outline:none; text-align:right;"
           onchange="logWeightToday(this.value)">
         <span style="font-size:12px; color:var(--muted); font-weight:600;">kg</span>
@@ -1117,7 +1136,7 @@ function syncBarColour() {
         <button class="water-btn" onclick="toggleWaterCustom()" style="color:var(--text);border-color:var(--border);flex:0 0 auto;padding:7px 10px;">+ml</button>
       </div>
       <div class="water-custom-row" id="water-custom-row">
-        <input type="number" id="water-custom-input" placeholder="ml" min="1" max="2000" style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:14px;outline:none;" onkeydown="if(event.key==='Enter')addWaterCustom()">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="water-custom-input" placeholder="ml" min="1" max="2000" style="flex:1;background:var(--bg3);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:6px 10px;font-size:14px;outline:none;" onkeydown="if(event.key==='Enter')addWaterCustom()">
         <button class="btn btn-primary btn-sm" onclick="addWaterCustom()">Add</button>
       </div>
     </div>
@@ -1209,7 +1228,7 @@ function syncBarColour() {
       <div id="ocr-progress-bar"><div id="ocr-progress-fill"></div></div>
       <div id="ocr-raw-output" style="display:none;margin-top:8px;">
         <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Raw OCR text (tap to copy):</div>
-        <textarea id="ocr-raw-text" readonly onclick="this.select();document.execCommand('copy');showToast('Copied')" style="width:100%;box-sizing:border-box;height:110px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:11px;font-family:monospace;resize:vertical;"></textarea>
+        <textarea id="ocr-raw-text" readonly onclick="this.select();document.execCommand('copy');toast('Copied')" style="width:100%;box-sizing:border-box;height:110px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text);font-size:11px;font-family:monospace;resize:vertical;"></textarea>
       </div>
       <div style="margin-top:12px;">
         <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">Or paste nutrition text:</div>
@@ -1240,19 +1259,19 @@ function syncBarColour() {
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="manual-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="manual-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="manual-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -1262,32 +1281,32 @@ function syncBarColour() {
         <div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Dietary Fibre (g)</label>
-          <input type="number" id="manual-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sugars (g)</label>
-          <input type="number" id="manual-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Saturated Fat (g)</label>
-          <input type="number" id="manual-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="manual-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
       <div style="display:flex; gap:8px; margin-top:16px; margin-bottom: 12px;">
-        <button class="btn btn-secondary" style="flex:1;" onclick="logManualFood()">Log Only</button>
+        <button class="btn btn-secondary" style="flex:1;" data-enter onclick="logManualFood()">Log Only</button>
         <button class="btn btn-primary" style="flex:1;" onclick="saveAndLogManual()">Save to DB &amp; Log</button>
       </div>
     </div>
@@ -1302,19 +1321,19 @@ function syncBarColour() {
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="qa-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="qa-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="qa-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -1324,27 +1343,27 @@ function syncBarColour() {
         <div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Dietary Fibre (g)</label>
-          <input type="number" id="qa-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-fibre" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sugars (g)</label>
-          <input type="number" id="qa-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-sugar" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Saturated Fat (g)</label>
-          <input type="number" id="qa-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-satfat" min="0" step="0.1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Sodium (mg)</label>
-          <input type="number" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-sodium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Potassium (mg)</label>
-          <input type="number" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-potassium" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; color:var(--muted);">Cholesterol (mg)</label>
-          <input type="number" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="qa-cholesterol" min="0" step="1" placeholder="Optional" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         </div>
       </div>
@@ -1354,7 +1373,7 @@ function syncBarColour() {
         <button class="meal-pill" onclick="selectQAMeal('Dinner',this)">Dinner</button>
         <button class="meal-pill" onclick="selectQAMeal('Snacks',this)">Snacks</button>
       </div>
-      <button class="btn btn-primary" onclick="confirmQuickAdd()">Add to Log</button>
+      <button class="btn btn-primary" data-enter onclick="confirmQuickAdd()">Add to Log</button>
     </div>
 
     <!-- AI Describe -->
@@ -1375,27 +1394,27 @@ function syncBarColour() {
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;color:var(--muted);">Est. weight (g)</label>
-            <input type="number" id="ai-res-weight" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-weight" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Calories (kcal)</label>
-            <input type="number" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-kcal" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Protein (g)</label>
-            <input type="number" id="ai-res-protein" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-protein" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Carbs (g)</label>
-            <input type="number" id="ai-res-carbs" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-carbs" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;font-weight:600;color:var(--text);">Fat (g)</label>
-            <input type="number" id="ai-res-fat" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-fat" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);">
             <label style="font-size:14px;color:var(--muted);">Fibre (g)</label>
-            <input type="number" id="ai-res-fibre" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="ai-res-fibre" style="width:80px;text-align:right;background:transparent;border:none;outline:none;font-size:14px;color:var(--text);-moz-appearance:textfield;appearance:textfield;">
           </div>
         </div>
         <div id="ai-assumptions" style="font-size:12px;color:var(--muted);margin-top:10px;padding:8px 10px;background:var(--bg2);border-radius:8px;border:1px solid var(--border);"></div>
@@ -1422,35 +1441,35 @@ function syncBarColour() {
       <div class="card-title">Daily Targets</div>
       <div class="field">
         <label>Calories (kcal)</label>
-        <input type="number" id="set-kcal" placeholder="2500">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="set-kcal" placeholder="2500">
       </div>
       <div class="field-row">
         <div class="field">
           <label>Protein (g)</label>
-          <input type="number" id="set-protein" placeholder="60" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-protein" placeholder="60" oninput="recalcKcal()">
         </div>
         <div class="field">
           <label>Carbs (g)</label>
-          <input type="number" id="set-carbs" placeholder="310" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-carbs" placeholder="310" oninput="recalcKcal()">
         </div>
       </div>
       <div class="field-row">
         <div class="field">
           <label>Fat (g)</label>
-          <input type="number" id="set-fat" placeholder="85" oninput="recalcKcal()">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-fat" placeholder="85" oninput="recalcKcal()">
         </div>
         <div class="field">
           <label>Fibre (g)</label>
-          <input type="number" id="set-fibre" placeholder="30">
+          <input type="number" inputmode="decimal" enterkeyhint="done" id="set-fibre" placeholder="30">
         </div>
       </div>
       <div class="setting-row">
         <label for="set-sugar-limit">Sugar limit (g/day)</label>
-        <input type="number" id="set-sugar-limit" placeholder="60" min="0">
+        <input type="number" inputmode="decimal" enterkeyhint="done" id="set-sugar-limit" placeholder="60" min="0">
       </div>
       <div class="field" style="max-width:50%;">
         <label>Water target (ml)</label>
-        <input type="number" id="set-water" placeholder="2000" min="500" max="5000" step="250">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="set-water" placeholder="2000" min="500" max="5000" step="250">
       </div>
       <button class="btn btn-primary" onclick="saveSettings()">Save Targets</button>
       <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
@@ -1676,7 +1695,7 @@ function syncBarColour() {
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.8</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.9</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -1785,7 +1804,7 @@ function syncBarColour() {
         <div class="field-row">
           <div class="field">
             <label>Fast hours</label>
-            <input type="number" id="if-custom-hours" min="1" max="23" placeholder="16" oninput="ifCustomChanged()">
+            <input type="number" inputmode="numeric" enterkeyhint="done" id="if-custom-hours" min="1" max="23" placeholder="16" oninput="ifCustomChanged()">
           </div>
         </div>
       </div>
@@ -1924,9 +1943,9 @@ function syncBarColour() {
           <button id="ob-sex-female" class="btn btn-secondary" style="flex:1;" onclick="obSetSex('female')">Female</button>
         </div>
       </div>
-      <div class="field"><label>Weight (kg)</label><input type="number" id="ob-weight" placeholder="e.g. 80" min="30" max="300" step="0.1"></div>
-      <div class="field"><label>Height (cm)</label><input type="number" id="ob-height" placeholder="e.g. 178" min="100" max="250" step="1"></div>
-      <div class="field"><label>Age</label><input type="number" id="ob-age" placeholder="e.g. 25" min="10" max="100" step="1"></div>
+      <div class="field"><label>Weight (kg)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ob-weight" placeholder="e.g. 80" min="30" max="300" step="0.1"></div>
+      <div class="field"><label>Height (cm)</label><input type="number" inputmode="numeric" enterkeyhint="done" id="ob-height" placeholder="e.g. 178" min="100" max="250" step="1"></div>
+      <div class="field"><label>Age</label><input type="number" inputmode="numeric" enterkeyhint="done" id="ob-age" placeholder="e.g. 25" min="10" max="100" step="1"></div>
       <button class="btn btn-primary" style="margin-top:8px;" onclick="obNext(1)">Next</button>
     </div>
 
@@ -2083,7 +2102,7 @@ function syncBarColour() {
     </div>
     <div class="field">
       <label>Weight (grams)</label>
-      <input type="number" id="weight-input" placeholder="100" min="1">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="weight-input" placeholder="100" min="1">
     </div>
     <div style="margin-bottom:12px;">
       <button type="button" onclick="togglePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
@@ -2093,16 +2112,16 @@ function syncBarColour() {
         <div class="field-row" style="margin-bottom:0;">
           <div class="field" style="margin-bottom:0;">
             <label>Empty pan (g)</label>
-            <input type="number" id="pan-empty" placeholder="0" min="0" oninput="calcPanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="pan-empty" placeholder="0" min="0" oninput="calcPanWeight()">
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Pan + food (g)</label>
-            <input type="number" id="pan-full" placeholder="0" min="0" oninput="calcPanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="pan-full" placeholder="0" min="0" oninput="calcPanWeight()">
           </div>
         </div>
       </div>
     </div>
-    <button class="btn btn-primary" onclick="confirmLogFood()">Add to Log</button>
+    <button class="btn btn-primary" data-enter onclick="confirmLogFood()">Add to Log</button>
   </div>
 </div>
 
@@ -2132,14 +2151,14 @@ function syncBarColour() {
       <button class="meal-pill" onclick="selectEditMeal('Snacks',this)">Snacks</button>
     </div>
     <div class="field"><label>Name</label><input type="text" id="edit-name"></div>
-    <div class="field"><label>Weight (g)</label><input type="number" id="edit-weight" min="1" oninput="rescaleEditEntry()"></div>
+    <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-weight" min="1" oninput="rescaleEditEntry()"></div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-      <div class="field" style="margin-bottom:0;"><label>Calories</label><input type="number" id="edit-kcal" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Protein (g)</label><input type="number" id="edit-protein" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Carbs (g)</label><input type="number" id="edit-carbs" min="0" step="0.1"></div>
-      <div class="field" style="margin-bottom:0;"><label>Fat (g)</label><input type="number" id="edit-fat" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Calories</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-kcal" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Protein (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-protein" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Carbs (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-carbs" min="0" step="0.1"></div>
+      <div class="field" style="margin-bottom:0;"><label>Fat (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="edit-fat" min="0" step="0.1"></div>
     </div>
-    <button class="btn btn-primary" onclick="confirmEditEntry()">Update</button>
+    <button class="btn btn-primary" data-enter onclick="confirmEditEntry()">Update</button>
     <button class="btn btn-secondary" style="margin-top:8px;" onclick="saveEditEntryToFoods()">Save to My Foods</button>
   </div>
 </div>
@@ -2163,9 +2182,9 @@ function syncBarColour() {
     </div>
     <div class="field">
       <label>Or custom weight (grams)</label>
-      <input type="number" id="recipe-weight-input" placeholder="" min="1" oninput="clearPortionActive()">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-weight-input" placeholder="" min="1" oninput="clearPortionActive()">
     </div>
-    <button class="btn btn-primary" onclick="confirmLogRecipe()">Add to Log</button>
+    <button class="btn btn-primary" data-enter onclick="confirmLogRecipe()">Add to Log</button>
   </div>
 </div>
 
@@ -2188,11 +2207,11 @@ function syncBarColour() {
     </div>
     <div class="field">
       <label>Total cooked weight (grams)</label>
-      <input type="number" id="recipe-total-weight" placeholder="e.g. 800" min="0" oninput="saveRecipeDraft()">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-total-weight" placeholder="e.g. 800" min="0" oninput="saveRecipeDraft()">
     </div>
     <div class="field">
       <label>Servings (optional)</label>
-      <input type="number" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
+      <input type="number" inputmode="numeric" enterkeyhint="done" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
     </div>
     <div style="margin-bottom:12px;">
       <button type="button" onclick="toggleRecipePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
@@ -2202,11 +2221,11 @@ function syncBarColour() {
         <div class="field-row" style="margin-bottom:0;">
           <div class="field" style="margin-bottom:0;">
             <label>Empty pan (g)</label>
-            <input type="number" id="recipe-pan-empty" placeholder="0" min="0" oninput="calcRecipePanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-pan-empty" placeholder="0" min="0" oninput="calcRecipePanWeight()">
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Pan + food (g)</label>
-            <input type="number" id="recipe-pan-full" placeholder="0" min="0" oninput="calcRecipePanWeight()">
+            <input type="number" inputmode="decimal" enterkeyhint="done" id="recipe-pan-full" placeholder="0" min="0" oninput="calcRecipePanWeight()">
           </div>
         </div>
       </div>
@@ -2250,21 +2269,21 @@ function syncBarColour() {
     <div class="modal-title">Edit Targets</div>
     <div class="field">
       <label class="field-label">Protein (g)</label>
-      <input type="number" id="tgt-protein" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-protein" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Carbs (g)</label>
-      <input type="number" id="tgt-carbs" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-carbs" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Fat (g)</label>
-      <input type="number" id="tgt-fat" class="field-input" min="0">
+      <input type="number" inputmode="decimal" enterkeyhint="done" id="tgt-fat" class="field-input" min="0">
     </div>
     <div class="field">
       <label class="field-label">Calories (kcal)</label>
-      <input type="number" id="tgt-kcal" class="field-input" min="0">
+      <input type="number" inputmode="numeric" enterkeyhint="done" id="tgt-kcal" class="field-input" min="0">
     </div>
-    <button class="btn btn-primary" onclick="saveEditTargets()">Save</button>
+    <button class="btn btn-primary" data-enter onclick="saveEditTargets()">Save</button>
   </div>
 </div>
 
@@ -2280,14 +2299,14 @@ function syncBarColour() {
     <div class="field-row">
       <div class="field">
         <label>Duration (min)</label>
-        <input type="number" id="ex-duration" placeholder="30" min="1" max="600">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="ex-duration" placeholder="30" min="1" max="600">
       </div>
       <div class="field">
         <label>Calories burned</label>
-        <input type="number" id="ex-kcal" placeholder="250" min="0" max="5000">
+        <input type="number" inputmode="numeric" enterkeyhint="done" id="ex-kcal" placeholder="250" min="0" max="5000">
       </div>
     </div>
-    <button class="btn btn-primary" onclick="confirmAddExercise()">Add Exercise</button>
+    <button class="btn btn-primary" data-enter onclick="confirmAddExercise()">Add Exercise</button>
   </div>
 </div>
 
@@ -3022,8 +3041,8 @@ function renderToday() {
       html += entries.map(e => `
         <div class="log-entry">
           <div class="log-info">
-            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${num(e.weight)}g</span>` : ''}</div>
-            <div class="log-macros">P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
+            <div class="log-name">${esc(e.name)}</div>
+            <div class="log-macros">${e.weight ? `<span style="color:var(--text);">${num(e.weight)}g</span> · ` : ''}P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
           </div>
           <span class="log-kcal">${Math.round(e.kcal)}</span>
           <button class="btn-icon" onclick="openEditEntry('${viewingDate}', ${e._idx})" title="Edit" style="color:var(--muted);">
@@ -4007,7 +4026,7 @@ async function searchUSDA(query) {
     if (!res.ok) return null;
     const data = await res.json();
     return (data.foods || []).filter(f => f.description && isEnglishName(f.description)).map(f => {
-      const get = id => (f.foodNutrients || []).find(n => n.nutrientId === id)?.value || 0;
+      const get = id => ((f.foodNutrients || []).find(n => n.nutrientId === id) || {}).value || 0;
       return {
         name: f.description,
         kcal: r1(get(1008)),
@@ -4521,7 +4540,7 @@ function renderRecipeIngredients() {
   el.innerHTML = editingRecipeIngredients.map((ing, i) => `
     <div class="ingredient-row">
       <div style="flex:1;">
-        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
+        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" inputmode="decimal" enterkeyhint="done" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
       <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
@@ -4741,13 +4760,13 @@ function addRecipeIngredient(mode) {
     content.innerHTML = `
       <div class="field"><label>Name</label><input type="text" id="ing-name" placeholder="Ingredient name"></div>
       <div class="field-row-4">
-        <div class="field"><label>Kcal/100g</label><input type="number" id="ing-kcal" placeholder="0" min="0"></div>
-        <div class="field"><label>Protein</label><input type="number" id="ing-prot" placeholder="0" min="0"></div>
-        <div class="field"><label>Carbs</label><input type="number" id="ing-carb" placeholder="0" min="0"></div>
-        <div class="field"><label>Fat</label><input type="number" id="ing-fat" placeholder="0" min="0"></div>
+        <div class="field"><label>Kcal/100g</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-kcal" placeholder="0" min="0"></div>
+        <div class="field"><label>Protein</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-prot" placeholder="0" min="0"></div>
+        <div class="field"><label>Carbs</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-carb" placeholder="0" min="0"></div>
+        <div class="field"><label>Fat</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-fat" placeholder="0" min="0"></div>
       </div>
-      <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight" placeholder="100" min="0"></div>
-      <button class="btn btn-primary" onclick="addManualIngredient()">Add</button>`;
+      <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight" placeholder="100" min="0"></div>
+      <button class="btn btn-primary" data-enter onclick="addManualIngredient()">Add</button>`;
     openModal('ingredient-modal');
     if (isDesktopPointer()) document.getElementById('ing-name').focus();
     return;
@@ -4802,8 +4821,8 @@ function showIngredientWeight(food) {
   content.innerHTML = `
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;">${esc(food.name)}</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
-    <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight-final" value="100" min="1"></div>
-    <button class="btn btn-primary" onclick="confirmIngredient()">Add to Recipe</button>`;
+    <div class="field"><label>Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight-final" value="100" min="1"></div>
+    <button class="btn btn-primary" data-enter onclick="confirmIngredient()">Add to Recipe</button>`;
   if (isDesktopPointer()) {
     const w = document.getElementById('ing-weight-final');
     w.focus();
@@ -5422,7 +5441,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       );
       if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
-      const part = (data.candidates?.[0]?.content?.parts || []).find(p => p && typeof p.text === 'string' && !p.thought);
+      const part = ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || []).find(p => p && typeof p.text === 'string' && !p.thought);
       return parseAIJson(part && part.text);
 
     } else if (provider === 'openai') {
@@ -5444,7 +5463,7 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
       });
       if (!res.ok) throw await aiHttpError(res, key);
       const data = await res.json();
-      return parseAIJson(data.choices?.[0]?.message?.content);
+      return parseAIJson((data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : undefined));
     }
   } catch (e) {
     console.error('aiComplete error:', e);
@@ -5474,7 +5493,7 @@ async function aiEstimateMeal() {
   if (!result) return;
 
   // A reply with no calorie figure is a failure, never a card of zeros
-  const kcalRaw = result.kcal ?? result.calories;
+  const kcalRaw = (result.kcal != null ? result.kcal : result.calories);
   const kcalNum = typeof kcalRaw === 'number' ? kcalRaw : (typeof kcalRaw === 'string' && kcalRaw.trim() !== '' ? Number(kcalRaw) : NaN);
   if (!Number.isFinite(kcalNum)) { toast('The AI reply had no calorie figure, so nothing was estimated. Try again.'); return; }
 
@@ -6730,6 +6749,26 @@ document.addEventListener('keydown', e => {
   closeTopOverlay();
 });
 
+// Enter / Go / Done in a sheet's field does what its main button does, by
+// clicking that button, so every check on the button still runs. Fields that
+// handle Enter themselves (the search boxes) and the recipe builder are left alone.
+document.addEventListener('keydown', e => {
+  // keyCode 229: Safari's Enter that ends an IME composition has isComposing false
+  if (e.key !== 'Enter' || e.repeat || e.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+  const t = e.target;
+  if (!t || !t.matches || !t.matches('input') || t.hasAttribute('onkeydown')) return;
+  if (/^(checkbox|radio|button|submit|file|range)$/.test(t.type) || /pan-/.test(t.id)) return;
+  const scope = t.closest('.modal, #log-manual, #log-quickadd');
+  const btn = scope && scope.querySelector('[data-enter]');
+  if (!btn) return;
+  e.preventDefault();
+  if (btn.disabled || btn.offsetParent === null) return;
+  // One press, one action: ignore a second Enter while the first is still being handled
+  if (Date.now() - (btn._enterAt || 0) < 400) return;
+  btn._enterAt = Date.now();
+  btn.click();
+});
+
 // Close modals on backdrop click
 document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
   backdrop.addEventListener('click', e => {
@@ -6912,11 +6951,11 @@ function openWeightHistory() {
     list.innerHTML = recent.map((e, i) => {
       const d = new Date(String(e.date) + 'T00:00:00');
       const label = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);">
+      return `<div style="display:flex;align-items:center;justify-content:space-between;padding:0;min-height:44px;border-bottom:1px solid var(--border);">
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
           <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
-          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;" title="Delete">&#128465;</button>
         </div>
       </div>`;
     }).join('');
@@ -7030,17 +7069,17 @@ function renderFrequentFoods(filter) {
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
     foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
       <div class="result-name">${esc(f.name)}</div>
-      <div class="result-macros">${num(f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
+      <div class="result-macros">${num(f.per100kcal != null ? f.per100kcal : (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein != null ? f.per100protein : (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
     </div>`).join('');
   window._freqFoods = foods;
 }
 
 function pickFrequentFood(i) {
   const f = window._freqFoods[i];
-  const per100kcal = f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal);
-  const per100protein = f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein);
-  const per100carbs = f.per100carbs ?? (f.weight ? r1(f.carbs * 100 / f.weight) : f.carbs);
-  const per100fat = f.per100fat ?? (f.weight ? r1(f.fat * 100 / f.weight) : f.fat);
+  const per100kcal = f.per100kcal != null ? f.per100kcal : (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal);
+  const per100protein = f.per100protein != null ? f.per100protein : (f.weight ? r1(f.protein * 100 / f.weight) : f.protein);
+  const per100carbs = f.per100carbs != null ? f.per100carbs : (f.weight ? r1(f.carbs * 100 / f.weight) : f.carbs);
+  const per100fat = f.per100fat != null ? f.per100fat : (f.weight ? r1(f.fat * 100 / f.weight) : f.fat);
   // Fibre, sugar and sodium on an entry are for its weight: turn them back into per 100 g too
   const per100 = v => f.weight ? num(v) * 100 / f.weight : num(v);
   showWeightModal({
@@ -8037,7 +8076,7 @@ function showBreakdownModal(displayName, unit, items, total) {
   const noItems = items.length === 0 ? '<div style="padding:24px;text-align:center;color:var(--muted);font-size:14px;">No entries for this nutrient today</div>' : '';
 
   modal.innerHTML = `
-    <div style="position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);padding:16px;" onclick="if(event.target===this)closeMacroBreakdown()">
+    <div style="position:fixed;top:0;right:0;bottom:0;left:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);padding:16px;" onclick="if(event.target===this)closeMacroBreakdown()">
       <div style="background:var(--bg2);border-radius:16px;width:100%;max-width:380px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.3);">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid var(--bg3);">
           <h3 style="margin:0;font-size:17px;font-weight:600;">${displayName} Breakdown</h3>
@@ -9264,17 +9303,32 @@ window.addEventListener('load', () => startupStep('fasting countdown', () => {
 }));
 
 // ─── Ko-fi ───
-// Dismissal is session-only — no localStorage — card reappears on next load.
-function dismissKofi() {
+// Closing the card is remembered for 30 days (mt_kofi_dismissed = when). It is only
+// a preference: it is not exported, and Clear All Data removes it with the rest.
+const KOFI_DISMISS_KEY = 'mt_kofi_dismissed';
+const KOFI_QUIET_MS = 30 * 24 * 60 * 60 * 1000;
+function hideKofi() {
   const overlay = document.getElementById('kofi-overlay');
   const mobileCard = document.getElementById('kofi-mobile-card');
   if (overlay) { overlay.style.display = 'none'; overlay.classList.add('kofi-dismissed'); }
   if (mobileCard) { mobileCard.style.display = 'none'; mobileCard.classList.add('kofi-dismissed'); }
   document.body.classList.remove('kofi-on');
 }
+function dismissKofi() {
+  hideKofi();
+  try { localStorage.setItem(KOFI_DISMISS_KEY, String(Date.now())); } catch (e) {}
+}
+function kofiRecentlyDismissed() {
+  try {
+    const age = Date.now() - Number(localStorage.getItem(KOFI_DISMISS_KEY));
+    // A missing or unreadable value is "not dismissed"; a clock moved back a few days still counts
+    return localStorage.getItem(KOFI_DISMISS_KEY) !== null && age > -KOFI_QUIET_MS && age < KOFI_QUIET_MS;
+  } catch (e) { return false; }
+}
 
 (function initKofi() {
-  if (window.innerWidth >= 768) {
+  if (kofiRecentlyDismissed()) { hideKofi(); return; }
+  if (window.matchMedia('(min-width: 1024px) and (min-height: 560px)').matches) {
     document.body.classList.add('kofi-on');
   }
 })();
@@ -9714,7 +9768,9 @@ function tourPositionSpotlight(target) {
     rect = null;
   }
   // On the desktop layout the sidebar nav sits above the tour overlay, so keep the tooltip right of it
-  const minLeft = window.matchMedia('(min-width: 1024px)').matches ? 220 + 24 : 24;
+  const appCS = getComputedStyle(document.getElementById('app'));
+  const insetL = parseFloat(appCS.paddingLeft) || 0, insetR = parseFloat(appCS.paddingRight) || 0;
+  const minLeft = (window.matchMedia('(min-width: 1024px)').matches ? 220 + 24 : 24) + insetL;
 
   const top    = document.getElementById('tour-dim-top');
   const bottom = document.getElementById('tour-dim-bottom');
@@ -9734,28 +9790,29 @@ function tourPositionSpotlight(target) {
     left.style.cssText   = `top:${y}px;left:0;width:${x}px;height:${h}px;`;
     right.style.cssText  = `top:${y}px;left:${x2}px;right:0;height:${h}px;`;
 
-    // Position tooltip below or above the spotlight
-    const ttH = 180; // approximate tooltip height
-    const ttW = Math.min(300, vw - 48);
+    // Position tooltip below or above the spotlight, using its real height
+    const ttW = Math.min(300, vw - 48 - insetL - insetR);
+    tooltip.style.width = ttW + 'px';
+    const fit = tourTooltipLimits(tooltip);
+    const ttH = fit.height;
     let ttTop, ttLeft;
 
-    if (y2 + 12 + ttH <= vh) {
+    if (y2 + 12 + ttH <= fit.bottom - 8) {
       // Place below
       ttTop = y2 + 12;
-    } else if (y - 12 - ttH >= 0) {
+    } else if (y - 12 - ttH >= fit.top) {
       // Place above
       ttTop = y - 12 - ttH;
     } else {
       // Place in center of screen, clamp
-      ttTop = Math.max(8, Math.min(vh - ttH - 8, vh / 2 - ttH / 2));
+      ttTop = Math.max(fit.top, Math.min(fit.bottom - ttH - 8, vh / 2 - ttH / 2));
     }
 
     // Horizontally: center over the target, clamped to viewport
-    ttLeft = Math.max(minLeft, Math.min(vw - ttW - 24, x + w / 2 - ttW / 2));
+    ttLeft = Math.max(minLeft, Math.min(vw - ttW - 24 - insetR, x + w / 2 - ttW / 2));
 
     tooltip.style.top = ttTop + 'px';
     tooltip.style.left = ttLeft + 'px';
-    tooltip.style.width = ttW + 'px';
   } else {
     // No target — dim everything
     top.style.cssText    = 'top:0;left:0;right:0;bottom:0;';
@@ -9764,13 +9821,34 @@ function tourPositionSpotlight(target) {
     right.style.cssText  = 'display:none;';
 
     // Center tooltip
-    const ttW = Math.min(300, vw - 48);
-    const ttH = 180;
-    tooltip.style.top  = Math.max(24, (vh - ttH) / 2) + 'px';
-    tooltip.style.left = Math.max(minLeft, (vw - ttW) / 2) + 'px';
+    const ttW = Math.min(300, vw - 48 - insetL - insetR);
     tooltip.style.width = ttW + 'px';
+    const fit = tourTooltipLimits(tooltip);
+    tooltip.style.top  = Math.max(fit.top, Math.min(fit.bottom - fit.height - 8, Math.max(24, (vh - fit.height) / 2))) + 'px';
+    tooltip.style.left = Math.max(minLeft, (vw - ttW) / 2) + 'px';
   }
 }
+
+// The tooltip must stay clear of the bottom nav (which sits above the tour
+// overlay) and the top inset. Caps its height to the room there is, so on a
+// short screen the text scrolls and the buttons stay reachable, and returns
+// the area it may use plus its real height. Layout only.
+function tourTooltipLimits(tooltip) {
+  const vh = window.innerHeight;
+  const desktop = window.matchMedia('(min-width: 1024px)').matches;
+  const nav = document.querySelector('nav');
+  const bottom = desktop || !nav ? vh : Math.min(vh, nav.getBoundingClientRect().top);
+  const inset = parseFloat(getComputedStyle(document.getElementById('app')).paddingTop) || 0;
+  const top = 8 + inset;
+  tooltip.style.maxHeight = Math.max(120, bottom - top - 8) + 'px';
+  return { top: top, bottom: bottom, height: tooltip.offsetHeight };
+}
+
+window.addEventListener('resize', function () {
+  if (document.getElementById('tour-overlay').classList.contains('active')) {
+    tourPositionSpotlight(TOUR_STEPS[tourStep].getTarget());
+  }
+});
 
 function tourNext() {
   if (tourStep >= TOUR_STEPS.length - 1) {
