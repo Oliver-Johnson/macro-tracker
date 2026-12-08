@@ -332,13 +332,34 @@
       </div>
     </div>
 
-    <!-- ── v2026-12-01.5 (Nutrition maths) ── -->
+    <!-- ── v2026-12-01.6 (Search and AI estimates) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-01.5</span>
+        <span class="release-version">v2026-12-01.6</span>
         <span class="release-date">2 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Food search no longer floods the free databases</strong> — saved foods, common foods and Frequent filter as you type; Open Food Facts is asked once, after a pause of about a second (at least 3 letters) or when you press Enter or Go, and USDA only on Enter or Go. Nothing is sent online for fewer than 3 letters. Pressing Enter no longer searches twice, and repeating a search reuses the earlier answer</li>
+            <li><strong>"Busy or offline" instead of "No results"</strong> — when a food database is refused, unreachable or takes longer than 10 seconds you now see a plain message and your saved and common foods, not "No results found". If only USDA fails, the Open Food Facts results stay with a note that some may be missing</li>
+            <li><strong>Older searches no longer overwrite newer ones</strong> — in Log Food and in the recipe ingredient search, and clearing the box clears the list</li>
+            <li><strong>Developer Mode: AI estimates</strong> — OpenAI and Gemini are now told the reply format, so they no longer return zeros. A failed request shows the provider's own message and status, a reply with no calories is reported instead of shown as zeros, and the default Claude model is now Claude Sonnet 5.5 (the previous default has been retired). A model you type in Settings still wins, and no part of your API key is shown in an error</li>
+            <li><strong>Developer Mode: Add to Log on an AI estimate</strong> — it now files the meal under the meal for the time of day, highlights Today, clears the estimate and can no longer be added twice</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.5 (Nutrition maths) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.5</span>
+        <span class="release-date">2 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">
