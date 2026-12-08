@@ -150,6 +150,18 @@ async function openDataSection(page) {
   await expect(page.locator('#data-body')).toBeVisible();
 }
 
+// Serves the barcode reader (ZXing) from node_modules, as unpkg is blocked; skips the test when it is not installed
+async function serveZxing(page) {
+  let zxing;
+  try { zxing = fs.readFileSync(require.resolve('@zxing/library/umd/index.min.js')); }
+  catch (e) { test.skip(true, 'npm install --no-save @zxing/library@0.23.0 to run this test'); }
+  await page.route(/unpkg\.com\/@zxing\/library/, route =>
+    route.fulfill({ body: zxing, contentType: 'application/javascript' }));
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => typeof ZXing)).toBe('object');
+}
+const BARCODE_PHOTO = path.join(__dirname, 'fixtures', 'barcode-photo.jpg');
+
 // ─── Brand-new user ──────────────────────────────────────────────────────────
 
 test('fresh load shows the welcome screen with nothing broken', async ({ page }) => {
@@ -311,11 +323,372 @@ test.describe('returning user', () => {
 
     await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
     await page.fill('#ing-name', 'Smoke tomatoes');
+    await page.fill('#ing-kcal', '18'); // Enter only adds once name and calories are filled
     await page.fill('#ing-weight', '400');
     await page.press('#ing-weight', 'Enter');
     await expect(sheet).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(2);
     await expect(page.locator('#recipe-ingredients-list')).toContainText('Smoke tomatoes');
+  });
+
+  // Enter (or a phone's Go key) after a manual ingredient's name used to add it at 100 g and 0 kcal
+  test('Enter on the manual ingredient form moves on until name and calories are filled', async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'desktop-chrome'].includes(testInfo.project.name), 'checked on one phone and one computer');
+    await openView(page, 'Recipes');
+    await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+    const sheet = page.locator('#ingredient-modal');
+    await page.fill('#ing-name', 'Olive oil');
+    // Typing in an IME (Chinese, Japanese) sends Enter to confirm a word: ignored
+    await page.evaluate(() => {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'keyCode', { value: 229 });
+      document.getElementById('ing-name').dispatchEvent(ev);
+    });
+    await expect(page.locator('#ing-name')).toBeFocused();
+    await page.press('#ing-name', 'Enter');
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    // From the last field without calories: says what is missing and goes there
+    await page.press('#ing-weight', 'Enter');
+    await expect(page.locator('#toast')).toHaveText('Enter calories per 100g');
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await page.keyboard.type('884');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#ing-prot')).toBeFocused(); // next empty field
+    await page.fill('#ing-weight', '15');
+    await page.focus('#ing-prot');
+    for (const id of ['#ing-carb', '#ing-fat', '#ing-weight']) {
+      await page.keyboard.press('Enter');
+      await expect(page.locator(id)).toBeFocused();
+    }
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(sheet).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(1);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft')).ingredients))
+      .toEqual([{ name: 'Olive oil', weight: 15, kcal: 884, protein: 0, carbs: 0, fat: 0 }]);
+  });
+
+  // Today is only part-logged, so it is left out of the averages until it is over
+  test('Trends averages leave out today, and thin weeks are drawn paler', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'chart data, checked on one device');
+    await page.evaluate(() => {
+      const logs = [], today = todayKey();
+      const day = (n, kcal) => {
+        const d = new Date(today); d.setUTCDate(d.getUTCDate() - n);
+        logs.push({ date: d.toISOString().slice(0, 10), entries: [{ id: 'e' + n, name: 'Food', weight: 100, kcal, protein: 150, carbs: 200, fat: 66, meal: 'Lunch' }] });
+      };
+      for (let n = 200; n > 60; n--) if (n % 9 === 0) day(n, 2000); // older weeks: one day logged in each
+      for (let n = 60; n > 0; n--) day(n, 2000);                     // the last 60 days: every day
+      day(0, 300);                                                    // today so far: breakfast only
+      localStorage.setItem('mt_logs', JSON.stringify(logs));
+    });
+    await page.reload();
+    const r = await page.evaluate(() => {
+      trendsRange = '1m'; const daily = getTrendsData();
+      trendsRange = '6m'; const weeks = trendsByWeek(getTrendsData());
+      trendsRange = '1y'; const year = getTrendsData(), yearWeeks = trendsByWeek(year);
+      const last = weeks[weeks.length - 1];
+      trendsRange = '1m';
+      return { avg7Today: Math.round(daily[daily.length - 1].avg7), lastWeek: Math.round(last.kcal), lastWeekDays: last.daysLogged,
+        yearDays: year.length, yearWeeks: yearWeeks.length, firstWeekDays: (new Date(yearWeeks[0].endDate) - new Date(yearWeeks[0].date)) / 864e5 + 1 };
+    });
+    expect(r).toEqual({ avg7Today: 2000, lastWeek: 2000, lastWeekDays: 6, yearDays: 365, yearWeeks: 52, firstWeekDays: 8 });
+
+    await openView(page, 'Trends');
+    await expect(page.locator('#trends-legend-today')).toHaveText('Today joins the 7-day average tomorrow.');
+    await page.click('#trends-pill-6m');
+    await expect(page.locator('#trends-legend-today')).toContainText('Paler bars: fewer days logged');
+    const opacities = await page.locator('#trends-svg .trends-bar').evaluateAll(els => [...new Set(els.map(e => e.getAttribute('opacity')))].sort());
+    expect(opacities[0], 'a week with one day logged').toBe('0.4');
+    expect(opacities[opacities.length - 1], 'a full week').toBe('0.85');
+  });
+
+  // ─── Recipe drafts (storage only, so one device is enough) ───
+  test.describe('recipe drafts', () => {
+    test.beforeEach(async ({}, testInfo) => {
+      // Storage behaviour, so one phone is enough; the save buttons are also checked on a computer
+      const both = testInfo.title.startsWith('Save Recipe is always offered');
+      test.skip(!['android-pixel-7', ...(both ? ['desktop-chrome'] : [])].includes(testInfo.project.name), 'checked on one device');
+    });
+    const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipes') || '[]'));
+    const FINISHED = { id: 'fin1', name: 'Family chilli', totalWeight: 1200,
+      ingredients: [{ name: 'Mince', weight: 500, kcal: 250, protein: 20, carbs: 0, fat: 18 }],
+      totalNutrition: { kcal: 1250, protein: 100, carbs: 0, fat: 90 } };
+    async function seedRecipes(page, recipes) {
+      await page.evaluate(r => localStorage.setItem('mt_recipes', JSON.stringify(r)), recipes);
+      await page.reload();
+      await openView(page, 'Recipes');
+    }
+    async function addManual(page, name, kcal, weight) {
+      await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+      await page.fill('#ing-name', name);
+      await page.fill('#ing-kcal', String(kcal));
+      await page.fill('#ing-weight', String(weight));
+      await page.locator('#ingredient-modal').getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(page.locator('#ingredient-modal')).not.toHaveClass(/\bopen\b/);
+    }
+
+    test('a reopened draft keeps every change and its pan weights through a reload', async ({ page }) => {
+      await seedRecipes(page, [FINISHED]);
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.fill('#recipe-name-input', 'Lentil soup');
+      await addManual(page, 'Rice', 130, 300);
+      await page.locator('[onclick="toggleRecipePanCalc()"]').click();
+      await page.fill('#recipe-pan-empty', '850');
+      await page.click('#save-draft-btn');
+      let recipes = await stored(page);
+      expect(recipes).toHaveLength(2);
+      const draft = recipes.find(r => r.draft);
+      expect(draft).toMatchObject({ name: 'Lentil soup', draft: true, panEmpty: 850 });
+
+      // Reopen after a reload: the pan weight is back; add an ingredient and reload without saving
+      await page.reload();
+      await openView(page, 'Recipes');
+      await page.locator('.recipe-card', { hasText: 'Lentil soup' }).first().click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('850');
+      await expect(page.locator('#recipe-pan-empty')).toBeVisible();
+      await addManual(page, 'Beans', 90, 400);
+      await page.reload();
+      recipes = await stored(page);
+      expect(recipes).toHaveLength(2);
+      const again = recipes.find(r => r.id === draft.id);
+      expect(again).toMatchObject({ draft: true, panEmpty: 850 });
+      expect(again.ingredients.map(i => i.name)).toEqual(['Rice', 'Beans']);
+      expect(recipes.find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+
+      // A finished recipe opened next shows no stale pan weight and is never autosaved
+      await openView(page, 'Recipes');
+      await page.locator('.recipe-card', { hasText: 'Lentil soup' }).first().click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('850');
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('');
+      await expect(page.locator('#recipe-pan-full')).toHaveValue('');
+      await page.fill('#recipe-name-input', 'Family chilli changed');
+      await addManual(page, 'Onion', 40, 100);
+      await page.reload();
+      expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+    });
+
+    test('Save Recipe is always offered; Save as Draft never for a finished recipe', async ({ page }) => {
+      await seedRecipes(page, [FINISHED]);
+      const save = page.locator('#save-recipe-btn'), draftBtn = page.locator('#save-draft-btn');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(save).toBeVisible();
+      await expect(draftBtn).toBeHidden();
+      await addManual(page, 'Rice', 130, 300);
+      await expect(draftBtn).toBeVisible();
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter a recipe name');
+      await page.fill('#recipe-name-input', 'Rice bowl');
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter total cooked weight');
+      // No name: the draft is still saved, as "Untitled recipe"
+      await page.fill('#recipe-name-input', '');
+      await draftBtn.click();
+      expect((await stored(page)).find(r => r.draft)).toMatchObject({ name: 'Untitled recipe', draft: true });
+      await page.locator('.recipe-card', { hasText: 'Untitled recipe' }).click();
+      await expect(draftBtn).toBeVisible();
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+
+      // A finished recipe with its weight cleared: only Save Recipe, which says what is missing
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await page.fill('#recipe-total-weight', '');
+      await expect(save).toBeVisible();
+      await expect(draftBtn).toBeHidden();
+      await save.click();
+      await expect(page.locator('#toast')).toHaveText('Enter total cooked weight');
+      await page.evaluate(() => saveRecipeAsDraft()); // even if called directly, nothing changes
+      await page.reload();
+      expect((await stored(page)).find(r => r.id === FINISHED.id)).toEqual(FINISHED);
+    });
+
+    test('the draft bin asks first and never deletes another recipe from a stale tab', async ({ page }) => {
+      const DRAFT = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, savedAt: '2026-12-01T10:00:00.000Z',
+        ingredients: [{ name: 'Carrot', weight: 200, kcal: 41, protein: 1, carbs: 10, fat: 0 }],
+        totalNutrition: { kcal: 82, protein: 2, carbs: 20, fat: 0 } };
+      const EMPTY_DRAFT = { ...DRAFT, id: 'dr2', name: 'Empty idea', ingredients: [], totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+      await seedRecipes(page, [DRAFT, FINISHED]);
+      const bin = p => p.locator('.recipe-card', { hasText: 'Half-built stew' }).locator('[title="Delete draft"]');
+
+      // Saying no keeps it
+      let asked = '';
+      page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+      await bin(page).click();
+      expect(asked).toContain('Half-built stew');
+      expect((await stored(page)).map(r => r.id)).toEqual(['dr1', 'fin1']);
+
+      // A second tab deletes the draft; this tab still shows it and taps its bin
+      const other = await page.context().newPage();
+      await other.goto('/');
+      await openView(other, 'Recipes');
+      other.once('dialog', d => d.accept());
+      await bin(other).click();
+      expect((await stored(other)).map(r => r.id)).toEqual(['fin1']);
+      await other.close();
+      await bin(page).click();
+      await expect(page.locator('#toast')).toContainText('Nothing was deleted');
+      expect(await stored(page)).toEqual([FINISHED]);
+      await expect(page.locator('.recipe-card')).toHaveCount(1);
+
+      // A draft with no ingredients goes without a question
+      await seedRecipes(page, [EMPTY_DRAFT, FINISHED]);
+      await page.locator('.recipe-card', { hasText: 'Empty idea' }).locator('[title="Delete draft"]').click();
+      await expect(page.locator('#toast')).toHaveText('Draft deleted');
+      await page.reload();
+      expect(await stored(page)).toEqual([FINISHED]);
+    });
+
+    test('a recipe with no cooked weight cannot be logged and never gives blank calories', async ({ page }) => {
+      // What a draft looks like to a version that does not know about drafts
+      const NO_WEIGHT = { id: 'nw1', name: 'Weightless stew', totalWeight: 0,
+        ingredients: [{ name: 'Oats', weight: 100, kcal: 390, protein: 0, carbs: 10, fat: 0 }],
+        totalNutrition: { kcal: 390, protein: 0, carbs: 10, fat: 0 } };
+      await seedRecipes(page, [NO_WEIGHT, FINISHED]);
+      expect(await page.evaluate(r => recipeNutritionForWeight(r, 100), NO_WEIGHT))
+        .toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0 });
+      await page.locator('.recipe-card', { hasText: 'Weightless stew' }).click();
+      await expect(page.locator('#toast')).toContainText('no total cooked weight');
+      await expect(page.locator('#recipe-log-modal')).not.toHaveClass(/\bopen\b/);
+      expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+      // A normal recipe still opens its logging sheet
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).click();
+      await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    });
+
+    test('saving another recipe keeps the unsaved new recipe', async ({ page }) => {
+      const DRAFT = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, ingredients: [],
+        totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+      await seedRecipes(page, [DRAFT, FINISHED]);
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.fill('#recipe-name-input', 'Soup idea');
+      await page.evaluate(() => closeModal('recipe-edit-modal'));
+      const autosaved = () => page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft') || 'null'));
+
+      await page.locator('.recipe-card', { hasText: 'Family chilli' }).getByRole('button', { name: 'Edit' }).click();
+      await expect(page.locator('#recipe-clear-draft-btn')).toBeHidden();
+      await page.fill('#recipe-name-input', 'Family chilli v2');
+      await page.click('#save-recipe-btn');
+      await expect(page.locator('#toast')).toHaveText('Recipe saved!');
+      expect(await autosaved()).toMatchObject({ name: 'Soup idea' });
+
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).click();
+      await page.click('#save-draft-btn');
+      await expect(page.locator('#toast')).toHaveText('Saved as draft');
+      expect(await autosaved()).toMatchObject({ name: 'Soup idea' });
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(page.locator('#recipe-name-input')).toHaveValue('Soup idea');
+    });
+
+    test('an empty-pan weight typed on its own is kept', async ({ page }) => {
+      await openView(page, 'Recipes');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await page.locator('[onclick="toggleRecipePanCalc()"]').click();
+      await page.fill('#recipe-pan-empty', '700');
+      await page.reload();
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft')))).toMatchObject({ panEmpty: '700' });
+      await openView(page, 'Recipes');
+      await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+      await expect(page.locator('#recipe-pan-empty')).toHaveValue('700');
+      await expect(page.locator('#recipe-pan-empty')).toBeVisible();
+    });
+
+    // ─── Drafts and two-way sync, against a stand-in sync server (page.route) ───
+    // It answers like sync-server/server.py: GET gives the data and its revision (or
+    // "unchanged"), PUT needs the revision it started from, and a recipe an upload
+    // leaves out without a deletion marker is put back.
+    async function stubSyncServer(page) {
+      const srv = { data: null, rev: 0, puts: [] };
+      await page.route('**/stub-sync/sync/state**', async route => {
+        const req = route.request();
+        const json = body => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+        if (req.method() === 'GET') {
+          const asked = new URL(req.url()).searchParams.get('rev');
+          if (srv.data && asked === String(srv.rev)) return json({ rev: String(srv.rev), unchanged: true });
+          return json({ rev: String(srv.rev), data: srv.data || {} });
+        }
+        const { baseRev, data } = JSON.parse(req.postData());
+        if (baseRev !== String(srv.rev)) return route.fulfill({ status: 409, contentType: 'application/json', body: '{}' });
+        srv.puts.push(data);
+        const marked = (data._deleted && data._deleted.recipes) || {};
+        let restored = 0;
+        for (const r of (srv.data && srv.data.recipes) || []) {
+          if (!data.recipes.some(x => x.id === r.id) && !marked[r.id]) { data.recipes.push(r); restored++; }
+        }
+        const seq = ((srv.data && srv.data._sync && srv.data._sync.seq) || 0) + 1;
+        data._sync = Object.assign({}, data._sync, { id: 'stub-server', seq });
+        srv.data = data;
+        srv.rev++;
+        return json({ rev: String(srv.rev), id: 'stub-server', seq, restored });
+      });
+      return srv;
+    }
+    const settleSync = page => page.waitForFunction(() => !syncInFlight && !syncTimer, null, { timeout: 15000 });
+    async function syncOnce(page) {
+      await settleSync(page);
+      await page.evaluate(() => syncNow());
+      await settleSync(page);
+    }
+    async function seedSynced(page, recipes) {
+      await page.evaluate(r => {
+        localStorage.setItem('mt_recipes', JSON.stringify(r));
+        localStorage.setItem('syncServerUrl', location.origin + '/stub-sync');
+      }, recipes);
+      await page.reload();
+      await settleSync(page); // the app syncs as it opens
+      await openView(page, 'Recipes');
+    }
+    const DRAFT_SYNC = { id: 'dr1', name: 'Half-built stew', draft: true, totalWeight: 0, savedAt: '2026-12-01T10:00:00.000Z',
+      ingredients: [{ name: 'Carrot', weight: 200, kcal: 41, protein: 1, carbs: 10, fat: 0 }],
+      totalNutrition: { kcal: 82, protein: 2, carbs: 20, fat: 0 } };
+
+    test('a draft deleted with the bin is deleted everywhere by two-way sync and does not come back', async ({ page }) => {
+      const srv = await stubSyncServer(page);
+      await seedSynced(page, [DRAFT_SYNC, FINISHED]);
+      await syncOnce(page);
+      expect(srv.data.recipes.map(r => r.id).sort()).toEqual(['dr1', 'fin1']);
+
+      page.once('dialog', d => d.accept());
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).locator('[title="Delete draft"]').click();
+      await expect(page.locator('#toast')).toHaveText('Draft deleted');
+      // Noted as a delete-button deletion, like every other recipe deletion
+      expect(await page.evaluate(() => Object.keys(LS.get(SYNC_BASE_KEY).ui.recipes))).toEqual(['dr1']);
+
+      await syncOnce(page);
+      expect(srv.data._deleted.recipes.dr1).toMatchObject({ ui: 1 });
+      expect(srv.data.recipes.map(r => r.id)).toEqual(['fin1']);
+      expect((await stored(page)).map(r => r.id)).toEqual(['fin1']);
+
+      // Later syncs (one after reopening the app) leave it deleted
+      await page.reload();
+      await settleSync(page);
+      await syncOnce(page);
+      expect((await stored(page)).map(r => r.id)).toEqual(['fin1']);
+      expect(srv.data.recipes.map(r => r.id)).toEqual(['fin1']);
+      await openView(page, 'Recipes');
+      await expect(page.locator('.recipe-card', { hasText: 'Half-built stew' })).toHaveCount(0);
+    });
+
+    test('typing in a reopened draft uploads once when typing stops, not on every key', async ({ page }) => {
+      const srv = await stubSyncServer(page);
+      await seedSynced(page, [DRAFT_SYNC, FINISHED]);
+      await syncOnce(page);
+      const before = srv.puts.length;
+      await page.locator('.recipe-card', { hasText: 'Half-built stew' }).getByRole('button', { name: 'Edit' }).click();
+      await page.locator('#recipe-name-input').press('End');
+      await page.locator('#recipe-name-input').pressSequentially(' with leeks', { delay: 80 });
+      // Every key autosaved into the draft's own record...
+      expect((await stored(page)).find(r => r.id === 'dr1').name).toBe('Half-built stew with leeks');
+      // ...but nothing was uploaded while typing
+      expect(srv.puts.length).toBe(before);
+      await settleSync(page);
+      expect(srv.puts.length).toBe(before + 1);
+      // The upload carries the edit like any other recipe edit
+      expect(srv.data.recipes.find(r => r.id === 'dr1')).toMatchObject({ name: 'Half-built stew with leeks', draft: true });
+    });
   });
 
   test('quick add logs an entry that shows on Today and survives a reload', async ({ page }) => {
@@ -445,6 +818,162 @@ test.describe('returning user', () => {
     await page.fill('#search-input', code);
     await page.press('#search-input', 'Enter');
     await expect(page.locator('#search-results .result-item').first()).toContainText('Smoke test beans');
+  });
+
+  // A pack can carry a QR code or a shipping code beside its barcode; the product barcode must win
+  test('a photo with several codes uses the product barcode', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'reading logic, checked on one device');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const out = {};
+      // Stand-in for the phone's own detector (Linux Chromium has none): reports what it was asked for, in this order
+      let asked = [], codes = [];
+      window.BarcodeDetector = class {
+        static getSupportedFormats() { return Promise.resolve(['ean_13', 'code_128', 'qr_code']); }
+        constructor(o) { asked = o.formats; }
+        detect() { return Promise.resolve(codes.filter(c => asked.includes(c.format))); }
+      };
+      const QR = { rawValue: 'https://brand.example/win?id=1', format: 'qr_code' };
+      const SHIP = { rawValue: 'SHIP-0042', format: 'code_128' };
+      const EAN = { rawValue: '5000112637922', format: 'ean_13' };
+      codes = [QR, EAN]; out.qrThenEan = await decodeBarcodeFromImage(file);
+      out.askedForQr = asked.includes('qr_code');
+      codes = [SHIP, EAN]; out.otherThenEan = await decodeBarcodeFromImage(file);
+      codes = [SHIP]; out.otherOnly = await decodeBarcodeFromImage(file);
+      delete window.BarcodeDetector;
+      // ZXing: the first pass finds another code; later passes must still find the product barcode
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState;
+      let calls = 0;
+      proto.decodeWithState = function (b) { return calls++ === 0 ? { getText: () => 'SHIP-0042' } : real.call(this, b); };
+      out.zxingOtherFirst = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = () => ({ getText: () => 'SHIP-0042' });
+      out.zxingOtherOnly = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = real;
+      out.zxingPlain = await decodeBarcodeFromImage(file);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      qrThenEan: '5000112637922', askedForQr: false, otherThenEan: '5000112637922', otherOnly: 'SHIP-0042',
+      zxingOtherFirst: '5000112637922', zxingOtherOnly: 'SHIP-0042', zxingPlain: '5000112637922',
+    });
+  });
+
+  test('a barcode number typed with spaces is looked up, and a mistyped one is pointed out', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'search logic, checked on one device');
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await page.reload();
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    const results = page.locator('#search-results');
+    const warning = "That barcode number doesn't look right, check the digits";
+    for (const typed of ['5 000112 637922', '5000112-637922']) {
+      await page.fill('#search-input', typed);
+      await page.press('#search-input', 'Enter');
+      await expect(results.locator('.result-item').first()).toContainText('Smoke test beans');
+      await expect(results).not.toContainText(warning);
+    }
+    await page.fill('#search-input', '5000112637923'); // last digit wrong
+    await page.press('#search-input', 'Enter');
+    await expect(results.locator(':scope > *').first()).toHaveText(warning);
+    await expect(results).toContainText('No results found'); // the normal results still follow
+  });
+
+  // Reading a photo runs on the page itself, so a photo with no readable code must not hold the phone for long
+  test('reading a barcode photo is capped in time and work, and tidies up after itself', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'touch-device limits, checked on one phone');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState, realNow = Date.now;
+      const canvases = [], realCreate = document.createElement.bind(document);
+      document.createElement = (tag, ...a) => { const el = realCreate(tag, ...a); if (/^canvas$/i.test(tag)) canvases.push(el); return el; };
+      const run = async (msPerPass, answer) => {
+        let calls = 0, fake = 0;
+        const base = realNow();
+        Date.now = () => base + fake;
+        proto.decodeWithState = function () { calls++; fake += msPerPass; const t = answer(calls); if (t) return { getText: () => t }; throw new Error('none'); };
+        try { return { result: await decodeBarcodeFromImage(file), calls }; }
+        finally { Date.now = realNow; proto.decodeWithState = real; }
+      };
+      const out = {};
+      out.allPasses = await run(0, () => null);           // no time passes: every pass a phone is given
+      out.slowPasses = await run(1500, () => null);       // each pass takes 1.5 s: stops after about 4 s
+      // A read waiting for its confirming pass may run past 4 s
+      out.waiting = await run(900, n => (n === 4 || n === 6) ? '5000112637922' : null);
+      document.createElement = realCreate;
+      out.canvasesReleased = canvases.length > 0 && canvases.every(c => c.width === 0 && c.height === 0);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      allPasses: { result: null, calls: 7 }, // all 7 distinct passes for this picture when there is time
+      slowPasses: { result: null, calls: 3 },
+      waiting: { result: '5000112637922', calls: 6 },
+      canvasesReleased: true,
+    });
+
+    // A large diagonal barcode in a 12 MP phone photo is only read by the last (45°, 2400 px) pass: a phone
+    // must still get to it when it has time (clock frozen here so a slow test machine can't hit the limit)
+    const diagonal = await page.evaluate(async b64 => {
+      const img = new Image();
+      img.src = 'data:image/jpeg;base64,' + b64; await img.decode();
+      const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 4000, 3000);
+      x.translate(2000, 1500); x.rotate(Math.PI / 4); x.drawImage(img, -700, -525, 1400, 1050);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      const realNow = Date.now, base = realNow();
+      Date.now = () => base;
+      try { return await decodeBarcodeFromImage(new File([blob], 'IMG_0001.jpg', { type: 'image/jpeg' })); }
+      finally { Date.now = realNow; }
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(diagonal, 'diagonal barcode in a 12 MP photo on a phone').toBe('5000112637922');
+
+    // Once the food's sheet opens, the "Found …, looking it up…" line is cleared
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Barcode from Image/ }).click(),
+    ]);
+    await chooser.setFiles(BARCODE_PHOTO);
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/, { timeout: 20_000 });
+    await expect(page.locator('#scan-status')).toHaveText('');
+  });
+
+  // Copying from Excel, Word or some web pages puts the text and a picture of it on the clipboard
+  test('pasting text is never taken for a barcode picture', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'paste handling, checked on one device');
+    await openView(page, 'Log Food');
+    const paste = (id, withText, withImage) => page.evaluate(async ([id, withText, withImage]) => {
+      const dt = new DataTransfer();
+      if (withText) dt.setData('text/plain', 'chicken breast');
+      if (withImage) {
+        const blob = await new Promise(r => { const c = document.createElement('canvas'); c.width = 200; c.height = 40; c.toBlob(r, 'image/png'); });
+        dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+      }
+      const el = document.getElementById(id);
+      el.focus();
+      document.getElementById('toast').textContent = '';
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, [id, withText, withImage]);
+    expect(await paste('ocr-paste-input', true, true), 'text + picture into the label text box').toBe(false);
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    expect(await paste('search-input', true, true), 'text + picture into Search').toBe(false);
+    expect(await paste('search-input', true, false), 'text only').toBe(false);
+    await expect(page.locator('#toast')).toHaveText('');
+    // A picture on its own is still read as a barcode
+    expect(await paste('search-input', false, true), 'picture only').toBe(true);
+    await expect(page.locator('#toast')).toContainText(/barcode/i);
   });
 
   test('export then import on a wiped device restores the log', async ({ page }, testInfo) => {

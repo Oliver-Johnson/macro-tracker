@@ -1683,6 +1683,7 @@
         <div style="display:flex;align-items:center;gap:5px;"><div style="width:18px;height:2px;border-top:1.5px dashed #6c63ff;"></div>Kcal target</div>
         <div id="trends-legend-avg" style="display:flex;align-items:center;gap:5px;"><div style="width:16px;height:2px;background:var(--kcal);border-radius:2px;"></div>7-day avg kcal</div>
         <div id="trends-legend-weekly" style="display:none;align-items:center;gap:5px;">Each bar is a week's daily average</div>
+        <div id="trends-legend-today" style="flex-basis:100%;">Today joins the 7-day average tomorrow.</div>
       </div>
     </div>
 
@@ -3200,7 +3201,8 @@ function toggleScan() {
 }
 
 // ─── Barcode from an image (desktops without a camera, screenshots, saved photos) ───
-const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code'];
+// No QR codes: on a pack they are links, never the product's barcode
+const BARCODE_FORMATS = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf'];
 // [rotation°, long side in px, tryHarder]. Quick passes first; the slower tryHarder passes catch
 // sideways, blurry and diagonal barcodes. 3000px keeps small barcodes in big phone photos readable.
 const IMAGE_SCAN_PASSES = [
@@ -3218,7 +3220,8 @@ function loadImageFile(file) {
   });
 }
 
-// Returns the barcode text, or null if none could be read
+// Returns the barcode text, or null if none could be read. A valid product barcode (EAN/UPC/GTIN) wins over
+// any other code in the picture; another code is only returned when no product barcode is found.
 async function decodeBarcodeFromImage(file) {
   const img = await loadImageFile(file);
   if ('BarcodeDetector' in window) {
@@ -3229,13 +3232,14 @@ async function decodeBarcodeFromImage(file) {
       const formats = BARCODE_FORMATS.filter(f => supported.includes(f));
       if (formats.length) {
         const found = await orTimeout(new BarcodeDetector({ formats }).detect(img), []);
-        if (found.length) return found[0].rawValue;
+        const best = found.find(f => isValidGtin(f.rawValue)) || found[0];
+        if (best) return best.rawValue;
       }
     } catch(e) {}
   }
   if (typeof ZXing === 'undefined') throw new Error('Barcode reader not loaded. Check your connection and try again.');
   const F = ZXing.BarcodeFormat;
-  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF, F.QR_CODE];
+  const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF];
   const readers = [false, true].map(tryHarder => {
     const hints = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, formats]]);
     if (tryHarder) hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
@@ -3247,33 +3251,49 @@ async function decodeBarcodeFromImage(file) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const w = img.naturalWidth, h = img.naturalHeight, longSide = Math.max(w, h);
   const tried = new Set(), seen = {}, started = Date.now();
-  for (const [angle, size, tryHarder] of IMAGE_SCAN_PASSES) {
-    const scale = Math.min(1, size / longSide);
-    const key = `${angle}/${scale}/${tryHarder}`;
-    if (tried.has(key) || Date.now() - started > 10000) continue; // small images repeat sizes
-    tried.add(key);
-    const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
-    const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
-    canvas.width = Math.round(sw * cos + sh * sin);
-    canvas.height = Math.round(sw * sin + sh * cos);
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
-    ctx.rotate(rad);
-    ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    try {
-      const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
-      const text = readers[+tryHarder].decodeWithState(bitmap).getText();
-      // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
-      if (!tryHarder) return text;
-      seen[text] = (seen[text] || 0) + 1;
-      if (seen[text] >= 2) return text;
-    } catch(e) {} // nothing found at this size/angle
-    await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+  let other = null; // first accepted read that is not a product barcode, used only if none turns up
+  // The work runs on the page itself, so keep it short: reading stops after about 4 s unless a read is
+  // waiting for its confirming pass (10 s at most). Every pass stays in the list: on a slow phone the time
+  // limit stops before the heaviest ones anyway, and a fast phone needs the last (45° 2400 px) to read a
+  // large diagonal barcode
+  const passes = IMAGE_SCAN_PASSES;
+  try {
+    for (const [angle, size, tryHarder] of passes) {
+      const elapsed = Date.now() - started;
+      if (elapsed > 10000 || (elapsed > 4000 && !Object.values(seen).includes(1))) break;
+      const scale = Math.min(1, size / longSide);
+      const key = `${angle}/${scale}/${tryHarder}`;
+      if (tried.has(key)) continue; // small images repeat sizes
+      tried.add(key);
+      const sw = w * scale, sh = h * scale, rad = angle * Math.PI / 180;
+      const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+      canvas.width = Math.round(sw * cos + sh * sin);
+      canvas.height = Math.round(sw * sin + sh * cos);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(1, 0, 0, 1, canvas.width / 2, canvas.height / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(img, -sw / 2, -sh / 2, sw, sh);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      try {
+        const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(canvas)));
+        const text = readers[+tryHarder].decodeWithState(bitmap).getText();
+        // tryHarder can misread blurry or partial codes, so its reads need a second pass to agree
+        if (tryHarder) seen[text] = (seen[text] || 0) + 1;
+        if (!tryHarder || seen[text] >= 2) {
+          if (isValidGtin(text)) return text;
+          if (other === null) other = text; // keep looking for the product barcode
+        }
+      } catch(e) {} // nothing found at this size/angle
+      await new Promise(r => setTimeout(r)); // let the status text repaint between passes
+    }
+  } finally {
+    canvas.width = canvas.height = 0; // hand the canvas memory back now (iOS Safari otherwise keeps it)
   }
-  const reads = Object.keys(seen);
-  return reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
+  const reads = Object.keys(seen), gtins = reads.filter(isValidGtin);
+  if (gtins.length === 1) return gtins[0];
+  if (other !== null) return other;
+  return !gtins.length && reads.length === 1 ? reads[0] : null; // two different reads means at least one is wrong
 }
 
 // Reads and looks up a barcode image, reporting progress through say(). Returns the food or null.
@@ -3302,7 +3322,10 @@ async function scanBarcodeImage(file, resume = scanActive) {
   const statusEl = document.getElementById('scan-status');
   const onScanTab = document.getElementById('log-scan').style.display !== 'none';
   const food = await lookupBarcodeImage(file, msg => onScanTab ? (statusEl.textContent = msg) : toast(msg));
-  if (food) showWeightModal(food, resume);
+  if (food) {
+    showWeightModal(food, resume);
+    if (onScanTab) statusEl.textContent = ''; // don't leave "Found …, looking it up…" behind
+  }
 }
 
 async function pickIngredientBarcodeImage() {
@@ -3350,6 +3373,10 @@ function firstImageFile(files) {
     else toast('Drop a photo or screenshot of a barcode');
   });
   document.addEventListener('paste', e => {
+    // Text pasted into a text box always goes in, even when the clipboard also holds a picture
+    // of it (as Excel, Word and some web pages put there)
+    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName) &&
+        e.clipboardData && e.clipboardData.getData('text/plain')) return;
     const handler = barcodeImageHandler();
     const file = handler && firstImageFile(e.clipboardData && e.clipboardData.files);
     if (!file) return; // let text pastes through
@@ -3561,13 +3588,18 @@ async function doSearch() {
     .filter(f => f.name.toLowerCase().includes(ql))
     .map(f => ({ ...f, _saved: true }));
 
-  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly
-  const byBarcode = isValidGtin(q) ? await lookupBarcode(q) : null;
+  // A barcode number typed in (e.g. read off the packet on a desktop) is looked up directly,
+  // also when typed with the spaces or hyphens printed on the pack ("5 000112 637922")
+  const digits = /^[\d\s-]+$/.test(q) ? q.replace(/[\s-]/g, '') : q;
+  const byBarcode = isValidGtin(digits) ? await lookupBarcode(digits) : null;
+  // (8 digits starting 0 or 1 may be a short US UPC-E code, which has its own check, so no warning for those)
+  const badBarcode = /^([2-9]\d{7}|\d{12,14})$/.test(digits) && !isValidGtin(digits)
+    ? '<div class="empty-state" style="padding:8px 0;">That barcode number doesn\'t look right, check the digits</div>' : '';
   const results = byBarcode ? [] : await searchOFF(q);
   const all = [...(byBarcode ? [{ ...byBarcode, _barcode: true }] : []), ...generics, ...customs, ...results];
 
-  if (!all.length) { el.innerHTML = '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
-  el.innerHTML = all.slice(0, 25).map((r, i) => `
+  if (!all.length) { el.innerHTML = badBarcode + '<div class="empty-state">No results found.<br><br><span style="color:var(--accent2);cursor:pointer;" onclick="switchLogTab(\'manual\',document.querySelector(\'.tab:nth-child(3)\'))">+ Add it manually</span></div>'; return; }
+  el.innerHTML = badBarcode + all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._barcode ? ' <span class="tag tag-generic">Barcode</span>' : ''}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
       <div class="result-macros">${r.kcal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g (per 100g)</div>
@@ -3732,7 +3764,7 @@ function renderRecipes() {
           </div>
           <div style="display:flex;gap:4px;">
             <button class="btn-icon" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:12px;padding:4px 8px;">Edit</button>
-            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${i})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
+            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${esc(JSON.stringify(String(r.id)))})" style="color:var(--danger,#e05252);font-size:14px;padding:4px 8px;" title="Delete draft">🗑</button>
           </div>
         </div>
       </div>`;
@@ -3749,12 +3781,16 @@ function renderRecipes() {
   }).join('');
 }
 
-function deleteDraftRecipe(i) {
+function deleteDraftRecipe(id) {
+  const r = getRecipes().find(x => x.id === id && x.draft === true);
+  if (r && (r.ingredients || []).length &&
+      !confirm(`Delete the draft "${r.name}" and its ${r.ingredients.length} ingredient${r.ingredients.length === 1 ? '' : 's'}? This can't be undone.`)) return;
+  // Look it up again by id (another tab may have changed the list meanwhile) and only ever delete a draft
   const recipes = getRecipes();
-  const r = recipes[i];
-  if (!r) return;
-  syncNoteDeleted('recipes', r.id != null ? r.id : 'n:' + r.name);
-  recipes.splice(i, 1);
+  const idx = recipes.findIndex(x => x.id === id && x.draft === true);
+  if (idx < 0) { renderRecipes(); toast('That draft was already deleted or finished elsewhere. Nothing was deleted.'); return; }
+  syncNoteDeleted('recipes', recipes[idx].id != null ? recipes[idx].id : 'n:' + recipes[idx].name);
+  recipes.splice(idx, 1);
   LS.set('mt_recipes', recipes);
   renderRecipes();
   toast('Draft deleted');
@@ -3762,6 +3798,8 @@ function deleteDraftRecipe(i) {
 
 function showRecipeOptions(i) {
   const r = getRecipes()[i];
+  if (!r) return;
+  if (!(r.totalWeight > 0)) { toast(`"${r.name}" has no total cooked weight yet. Tap Edit and add it before logging.`); return; }
   pendingRecipeForLog = r;
   document.getElementById('recipe-log-title').textContent = r.name;
   document.getElementById('recipe-log-info').textContent = `Total: ${r.totalWeight}g · ${Math.round(r.totalNutrition.kcal)} kcal`;
@@ -3792,7 +3830,8 @@ function confirmLogRecipe() {
 }
 
 function recipeNutritionForWeight(recipe, weightEaten) {
-  const factor = weightEaten / recipe.totalWeight;
+  // No cooked weight (a draft, or bad data): zeros rather than blank or NaN values
+  const factor = recipe.totalWeight > 0 ? (weightEaten / recipe.totalWeight) || 0 : 0;
   return {
     kcal: r1(recipe.totalNutrition.kcal * factor),
     protein: r1(recipe.totalNutrition.protein * factor),
@@ -3812,8 +3851,7 @@ function openCreateRecipe() {
       editingRecipeIngredients = draft.ingredients || [];
       document.getElementById('recipe-name-input').value = draft.name || '';
       document.getElementById('recipe-total-weight').value = draft.totalWeight || '';
-      document.getElementById('recipe-pan-empty').value = draft.panEmpty || '';
-      document.getElementById('recipe-pan-full').value = draft.panPlusFood || '';
+      setRecipePanFields(draft.panEmpty, draft.panPlusFood);
       calcRecipePanWeight();
       document.getElementById('recipe-clear-draft-btn').style.display = '';
     } catch(e) {
@@ -3846,6 +3884,9 @@ function openEditRecipe(i) {
   document.getElementById('recipe-edit-title').textContent = 'Edit Recipe';
   document.getElementById('recipe-name-input').value = r.name;
   document.getElementById('recipe-total-weight').value = r.totalWeight || '';
+  // A draft keeps its pan weights; anything else starts with none (never the previous sheet's)
+  setRecipePanFields(r.draft ? r.panEmpty : null, r.draft ? r.panPlusFood : null);
+  document.getElementById('recipe-clear-draft-btn').style.display = 'none'; // that button belongs to the new-recipe sheet
   renderRecipeIngredients();
   updateRecipeSaveButtons();
   openModal('recipe-edit-modal');
@@ -4089,13 +4130,27 @@ function showIngredientWeight(food) {
   }
 }
 
-// Enter adds the ingredient from anywhere in the sheet: "Add to Recipe" on the weight step, "Add" on the manual form
+// Enter adds the ingredient on the weight step ("Add to Recipe"). On the manual form it moves to the
+// next empty field, and only adds from the last field (weight) once name and calories are filled.
+const MANUAL_ING_FIELDS = ['ing-name', 'ing-kcal', 'ing-prot', 'ing-carb', 'ing-fat', 'ing-weight'];
 document.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.isComposing) return;
+  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; // 229: IME still composing (Safari)
   if (!document.getElementById('ingredient-modal').classList.contains('open')) return;
   if (['BUTTON', 'TEXTAREA', 'A', 'SELECT'].includes(e.target.tagName)) return; // these handle Enter themselves
   if (document.getElementById('ing-weight-final')) { e.preventDefault(); confirmIngredient(); }
-  else if (document.getElementById('ing-name')) { e.preventDefault(); addManualIngredient(); }
+  else if (document.getElementById('ing-name')) {
+    e.preventDefault();
+    const at = MANUAL_ING_FIELDS.indexOf(e.target.id);
+    const field = id => document.getElementById(id);
+    if (at >= 0 && at < MANUAL_ING_FIELDS.length - 1) {
+      const next = MANUAL_ING_FIELDS.slice(at + 1).find(id => !field(id).value.trim()) || MANUAL_ING_FIELDS[MANUAL_ING_FIELDS.length - 1];
+      field(next).focus();
+      return;
+    }
+    if (!field('ing-name').value.trim()) { toast('Enter ingredient name'); field('ing-name').focus(); return; }
+    if (!field('ing-kcal').value.trim()) { toast('Enter calories per 100g'); field('ing-kcal').focus(); return; }
+    addManualIngredient();
+  }
 });
 
 function confirmIngredient() {
@@ -4151,7 +4206,7 @@ function saveRecipe() {
     recipes.push(recipe);
   }
   LS.set('mt_recipes', recipes);
-  localStorage.removeItem('mt_recipe_draft');
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();
@@ -4161,23 +4216,28 @@ function saveRecipe() {
 function updateRecipeSaveButtons() {
   const name = document.getElementById('recipe-name-input').value.trim();
   const hasIngredients = editingRecipeIngredients && editingRecipeIngredients.length > 0;
-  const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value);
-  const hasWeight = !isNaN(totalWeight) && totalWeight > 0;
-  const isValid = hasIngredients && hasWeight;
+  const hasAnything = !!name || hasIngredients || !!document.getElementById('recipe-total-weight').value ||
+    !!document.getElementById('recipe-pan-empty').value || !!document.getElementById('recipe-pan-full').value;
+  // Save Recipe is always there (its messages say what is missing). Save as Draft only for a new recipe
+  // or an existing draft, never for a finished recipe, which must not be turned back into a draft.
+  const canDraft = !editingRecipe || !!editingRecipe.draft;
 
   const saveBtn = document.getElementById('save-recipe-btn');
   const draftBtn = document.getElementById('save-draft-btn');
-  if (saveBtn) saveBtn.style.display = isValid ? '' : 'none';
-  if (draftBtn) draftBtn.style.display = (!isValid && name) ? '' : 'none';
+  if (saveBtn) saveBtn.style.display = '';
+  if (draftBtn) draftBtn.style.display = (canDraft && hasAnything) ? '' : 'none';
 }
 
-function saveRecipeAsDraft() {
-  const name = document.getElementById('recipe-name-input').value.trim();
-  if (!name) { toast('Add a recipe name first'); return; }
+// autosave: called while a saved draft is being edited; writes quietly and keeps the sheet open
+function saveRecipeAsDraft(autosave) {
+  if (editingRecipe && !editingRecipe.draft) return; // a finished recipe is never turned back into a draft
+  const name = document.getElementById('recipe-name-input').value.trim() || 'Untitled recipe';
 
   const recipes = getRecipes();
   const draftId = editingRecipe ? editingRecipe.id : uid();
   const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value) || 0;
+  const panEmpty = parseFloat(document.getElementById('recipe-pan-empty').value);
+  const panPlusFood = parseFloat(document.getElementById('recipe-pan-full').value);
 
   // Compute partial nutrition for any ingredients already added
   const totalNutrition = editingRecipeIngredients.reduce((acc, ing) => {
@@ -4195,13 +4255,21 @@ function saveRecipeAsDraft() {
     draft: true,
     savedAt: new Date().toISOString()
   };
+  if (!isNaN(panEmpty)) draft.panEmpty = panEmpty;
+  if (!isNaN(panPlusFood)) draft.panPlusFood = panPlusFood;
 
   const existingIdx = recipes.findIndex(r => r.id === draftId);
+  // Finished meanwhile (another tab): leave the finished recipe alone
+  if (existingIdx >= 0 && !recipes[existingIdx].draft) {
+    if (!autosave) toast('This recipe was finished elsewhere, so it was not saved as a draft');
+    return;
+  }
   if (existingIdx >= 0) recipes[existingIdx] = draft;
   else recipes.push(draft);
 
   LS.set('mt_recipes', recipes);
-  localStorage.removeItem('mt_recipe_draft');
+  if (autosave) { editingRecipe = draft; renderRecipes(); return; }
+  if (!editingRecipe) localStorage.removeItem('mt_recipe_draft'); // only a new recipe's own autosave
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   closeModal('recipe-edit-modal');
   renderRecipes();
@@ -6153,8 +6221,10 @@ function prefillManualForm(nutrition) {
 // ─── Recipe draft autosave ───
 function saveRecipeDraft() {
   if (editingRecipe) {
+    // A saved draft is written straight back to its own record; a finished recipe is never autosaved
+    if (editingRecipe.draft) saveRecipeAsDraft(true);
     updateRecipeSaveButtons();
-    return; // Only autosave for new recipes, but still update buttons for edits
+    return;
   }
   const draft = {
     name: document.getElementById('recipe-name-input').value,
@@ -6207,9 +6277,20 @@ function calcRecipePanWeight() {
   const empty = parseFloat(document.getElementById('recipe-pan-empty').value) || 0;
   const full = parseFloat(document.getElementById('recipe-pan-full').value) || 0;
   const net = full - empty;
-  if (net > 0) {
-    document.getElementById('recipe-total-weight').value = net;
-    saveRecipeDraft();
+  if (net > 0) document.getElementById('recipe-total-weight').value = net;
+  saveRecipeDraft(); // keep an empty-pan weight typed on its own too
+}
+
+// Fills the recipe sheet's pan weights (blank when missing) and opens the calculator when there are any,
+// since opening it by hand clears both fields
+function setRecipePanFields(panEmpty, panPlusFood) {
+  const e = panEmpty == null ? '' : String(panEmpty);
+  const f = panPlusFood == null ? '' : String(panPlusFood);
+  document.getElementById('recipe-pan-empty').value = e;
+  document.getElementById('recipe-pan-full').value = f;
+  if (e || f) {
+    document.getElementById('recipe-pan-calc').style.display = '';
+    document.getElementById('recipe-pan-calc-chevron').textContent = '▼';
   }
 }
 
@@ -6727,7 +6808,7 @@ function getTrendsDays() {
   if (trendsRange === '2w') return 14;
   if (trendsRange === '3m') return 90;
   if (trendsRange === '6m') return 182;
-  if (trendsRange === '1y') return 364;
+  if (trendsRange === '1y') return 365;
   return 30; // 1m default
 }
 
@@ -6766,13 +6847,14 @@ function getTrendsData() {
   const dailyTargets = getDailyTargets();
   const settings = getSettings();
 
-  // Average kcal over the 7 days ending on each date, from at least 3 logged days
+  // Average kcal over the 7 days ending on each date, from at least 3 logged days.
+  // Today is left out until it is over, so a half-logged day doesn't pull the line down every morning.
   const avg7Of = date => {
     const d = new Date(date);
     const vals = [];
     for (let i = 0; i < 7; i++) {
       const k = d.toISOString().slice(0, 10);
-      if (macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
+      if (k !== today && macroMap[k] && macroMap[k].kcal > 0) vals.push(macroMap[k].kcal);
       d.setUTCDate(d.getUTCDate() - 1);
     }
     return vals.length >= 3 ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
@@ -6793,17 +6875,18 @@ function getTrendsData() {
   });
 }
 
-// Longer ranges show one bar per week: the average of the days logged that week,
-// with weeks counted back from today so the last bar ends today
+// Longer ranges show one bar per week: the average of the days logged that week (today only once it is over),
+// with weeks counted back from today so the last bar ends today; a part-week left at the start joins the first week
 function trendsShortDate(dateKey) {
   return new Date(dateKey + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 }
 
 function trendsByWeek(daily) {
-  const weeks = [];
-  for (let end = daily.length; end > 0; end -= 7) {
-    const days = daily.slice(Math.max(0, end - 7), end);
-    const logged = days.filter(d => d.kcal != null && d.kcal > 0);
+  const weeks = [], today = todayKey();
+  for (let end = daily.length, start; end > 0; end = start) {
+    start = end - 14 < 0 ? 0 : end - 7;
+    const days = daily.slice(start, end);
+    const logged = days.filter(d => d.kcal != null && d.kcal > 0 && d.date !== today);
     const weighed = days.filter(d => d.weight != null);
     const mean = (arr, f) => arr.length ? arr.reduce((s, d) => s + (d[f] || 0), 0) / arr.length : null;
     weeks.unshift({
@@ -6844,6 +6927,8 @@ function renderTrends() {
   if (legendAvg) legendAvg.style.display = weekly ? 'none' : 'flex';
   const legendWeekly = document.getElementById('trends-legend-weekly');
   if (legendWeekly) legendWeekly.style.display = weekly ? 'flex' : 'none';
+  const legendToday = document.getElementById('trends-legend-today');
+  if (legendToday) legendToday.textContent = weekly ? 'Paler bars: fewer days logged. Today counts from tomorrow.' : 'Today joins the 7-day average tomorrow.';
   const svg = document.getElementById('trends-svg');
   if (!svg) return;
 
@@ -6928,6 +7013,9 @@ function renderTrends() {
     const ch = cFrac * totalBarH;
     const fh = fFrac * totalBarH;
 
+    // A week's bar is fainter the fewer days were logged (one day 0.4, a full week 0.85)
+    const op = d.weekly ? +(0.4 + 0.45 * (Math.min(d.daysLogged, 7) - 1) / 6).toFixed(2) : 0.85;
+
     // Encode all macro data on each rect for tooltip
     const label = d.weekly ? `Week of ${trendsShortDate(d.date)} · ${d.daysLogged} day${d.daysLogged === 1 ? '' : 's'} logged` : d.date;
     const dataAttrs = `data-date="${label}" data-kcal="${Math.round(d.kcal)}" data-target="${d.target}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
@@ -6935,22 +7023,22 @@ function renderTrends() {
     // Protein (bottom segment)
     if (ph > 0) {
       const segY = baseY - ph;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ph.toFixed(1)}" fill="var(--protein)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Carbs (middle segment)
     if (ch > 0) {
       const segY = baseY - ph - ch;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${ch.toFixed(1)}" fill="var(--carbs)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // Fat (top segment)
     if (fh > 0) {
       const segY = baseY - ph - ch - fh;
       const rx = 2;
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="0.85" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${segY.toFixed(1)}" width="${barW}" height="${fh.toFixed(1)}" rx="${rx}" fill="var(--fat)" opacity="${op}" style="cursor:pointer;"/>`;
     }
     // If none of the macros are available, fall back to a single bar
     if (ph === 0 && ch === 0 && fh === 0 && totalBarH > 0) {
-      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="0.6" style="cursor:pointer;"/>`;
+      out += `<rect ${dataAttrs} class="trends-bar" x="${x.toFixed(1)}" y="${(baseY - totalBarH).toFixed(1)}" width="${barW}" height="${totalBarH.toFixed(1)}" rx="2" fill="#7070a0" opacity="${(op * 0.6 / 0.85).toFixed(2)}" style="cursor:pointer;"/>`;
     }
   });
 
