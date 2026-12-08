@@ -332,13 +332,40 @@
       </div>
     </div>
 
-    <!-- ── v2026-12-01.1 (Logging to the right day) ── -->
+    <!-- ── v2026-12-01.2 (Safer backups) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-01.1</span>
+        <span class="release-version">v2026-12-01.2</span>
         <span class="release-date">1 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Import JSON checks the file first</strong> — picking the wrong file, or a damaged one, now gives a clear message and changes nothing. Before, it said "Import successful" and could leave the app blank</li>
+            <li><strong>See what you are importing</strong> — before anything is replaced, Import lists what the backup holds (for example days of food logs, recipes and saved foods). If the import cannot finish, everything is put back as it was</li>
+            <li><strong>Developer Mode stays on</strong> — importing a backup no longer switches Developer Mode off on this device</li>
+            <li><strong>Damaged saved data</strong> — if some saved data cannot be read, the app still opens, tells you, and offers to export a backup. The unreadable original is kept on the device, never deleted</li>
+            <li><strong>Sync server targets are for today only</strong> — for Developer Mode users with a sync server, the server's targets now apply to the current day and no longer replace the targets in Settings for every later day. Numbers from the server are checked before they are saved</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Fuller backups</strong> — Export JSON now also saves your theme, scanned products, an unsaved recipe draft and AI summaries, plus the date and app version. API keys and sync settings are still left out, and older backups still import</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-01.1 (Logging to the right day) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-01.1</span>
+        <span class="release-date">1 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">
