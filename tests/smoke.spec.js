@@ -1021,3 +1021,205 @@ test.describe('returning user', () => {
     await expectLoggedToday(page, SNACK);
   });
 });
+
+// ─── Visual styles (beta) ────────────────────────────────────────────────────
+
+const STYLES = ['current', 'bold', 'gradient', 'zen', 'soft', 'editorial', 'retro'];
+// Style -> self-hosted font family file prefix (the other styles use system fonts)
+const STYLE_FONT = { gradient: 'manrope', zen: 'inter', bold: 'archivo' };
+
+// A returning user with a chosen style and theme (applied before the page script runs).
+async function seedStyle(page, style, theme = 'dark') {
+  await seedReturningUser(page);
+  await page.addInitScript(([s, t]) => {
+    if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_style')) return;
+    sessionStorage.setItem('mt_test_style', '1');
+    localStorage.setItem('mt_style', s);
+    localStorage.setItem('mt_theme', t);
+  }, [style, theme]);
+}
+
+function luminance([r, g, b]) {
+  const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+function contrast(a, b) {
+  const [l1, l2] = [luminance(a), luminance(b)];
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+test.describe('visual styles', () => {
+  test('no style asks Google for fonts; only Bold, Gradient and Zen download their own', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of STYLES) {
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        const requests = [];
+        p.on('request', r => requests.push(r.url()));
+        await seedStyle(p, style);
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        const own = STYLE_FONT[style];
+        if (own) await expect.poll(() => requests.filter(u => u.includes(`/fonts/${own}-`)).length, { timeout: 8000 }).toBeGreaterThan(0);
+        else await p.waitForTimeout(500);
+        expect(requests.filter(u => /fonts\.(googleapis|gstatic)\.com/.test(u)), 'requests to Google').toEqual([]);
+        const fontFiles = requests.filter(u => /\/fonts\/.*\.woff2/.test(u));
+        expect(fontFiles.every(u => !own || u.includes(`/fonts/${own}-`)), 'only its own family').toBe(true);
+        if (!own) expect(fontFiles, 'a style without a web font downloads none').toEqual([]);
+        await p.close();
+      });
+    }
+  });
+
+  test('the app starts at once even if a font host never answers', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    let hung = 0;
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, () => { hung++; /* never answered */ });
+    await seedStyle(page, 'gradient');
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('nav')).toBeVisible({ timeout: 3000 });
+    expect(await page.evaluate(() => typeof switchView)).toBe('function');
+    expect(hung).toBe(0);
+  });
+
+  test('every style keeps the bottom nav on screen when a browser toolbar shrinks the window', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'phone browser tab behaviour');
+    for (const style of STYLES.filter(s => s !== 'bold')) { // Bold's nav floats (position: fixed) by design
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        // What a phone browser tab reports while its 56px address bar is showing
+        await p.addInitScript(() => Object.defineProperty(window, 'innerHeight', { get: () => document.documentElement.clientHeight - 56 }));
+        await seedStyle(p, style);
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        const m = await p.evaluate(() => ({ visible: innerHeight, nav: document.querySelector('nav').getBoundingClientRect().bottom }));
+        expect(m.nav, `${style}: nav bottom vs visible height`).toBeLessThanOrEqual(m.visible + 1);
+        await p.close();
+      });
+    }
+  });
+
+  test('text and primary buttons reach WCAG AA in every style and theme', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of STYLES) for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light']]) {
+      if (style === 'current') continue; // the default palette is shared with the live app and not changed here
+      await test.step(`${style} ${theme}${theme === 'auto' ? ' (light OS)' : ''}`, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: scheme });
+        await seedStyle(p, style, theme);
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        const c = await p.evaluate(() => {
+          const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const mk = (cls, html = 'Probe') => { const e = document.createElement('div'); e.className = cls; e.innerHTML = html; document.body.appendChild(e); return e; };
+          const btn = document.createElement('button'); btn.className = 'btn btn-primary'; btn.textContent = 'Probe'; document.body.appendChild(btn);
+          const card = mk('card'); const t = document.createElement('div'); t.style.color = 'var(--text)'; t.textContent = 'x'; card.appendChild(t);
+          const m = document.createElement('div'); m.style.color = 'var(--muted)'; m.textContent = 'x'; card.appendChild(m);
+          const bgOf = v => { const e = document.createElement('div'); e.style.background = `var(${v})`; document.body.appendChild(e); const r = getComputedStyle(e).backgroundColor; e.remove(); return rgb(r); };
+          const out = {
+            button: [rgb(getComputedStyle(btn).color), rgb(getComputedStyle(btn).backgroundColor)],
+            cardText: [rgb(getComputedStyle(t).color), rgb(getComputedStyle(card).backgroundColor)],
+            mutedBg2: [rgb(getComputedStyle(m).color), bgOf('--bg2')],
+            mutedBg3: [rgb(getComputedStyle(m).color), bgOf('--bg3')],
+          };
+          btn.remove(); card.remove();
+          return out;
+        });
+        expect(contrast(...c.button), 'primary button label').toBeGreaterThanOrEqual(4.5);
+        if (style !== 'gradient') { // Gradient surfaces are translucent over a gradient, so only its button is checked here
+          expect(contrast(...c.cardText), 'text on a card').toBeGreaterThanOrEqual(4.5);
+          expect(contrast(...c.mutedBg2), 'muted text on card colour').toBeGreaterThanOrEqual(4.5);
+          expect(contrast(...c.mutedBg3), 'muted text on control colour').toBeGreaterThanOrEqual(4.5);
+        }
+        await p.close();
+      });
+    }
+  });
+
+  test('every label drawn on the accent colour reaches WCAG AA in every style and theme', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of STYLES) for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light']]) {
+      if (style === 'current') continue; // the default palette is shared with the live app and not changed here
+      await test.step(`${style} ${theme}`, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: scheme });
+        await seedStyle(p, style, theme);
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        // Render the History pills and the calendar's "today" circle as well as the Ko-fi buttons;
+        // colours are read at once, so stop transitions from reporting a half-way colour
+        await p.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+        await p.evaluate(() => { openHistoryScreen(); showDatePicker(); });
+        const bad = await p.evaluate(() => {
+          const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
+          const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => m - n); return (y + 0.05) / (x + 0.05); };
+          const probe = document.createElement('div'); probe.style.background = 'var(--accent)'; document.body.appendChild(probe);
+          const accent = getComputedStyle(probe).backgroundColor; probe.remove();
+          return [...document.querySelectorAll('body *')].filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+            .filter(e => getComputedStyle(e).backgroundColor === accent)
+            .map(e => ({ text: e.textContent.trim().slice(0, 20), ratio: +ratio(rgb(getComputedStyle(e).color), rgb(accent)).toFixed(2) }))
+            .filter(x => x.ratio < 4.5);
+        });
+        expect(bad, 'labels on the accent colour below 4.5:1').toEqual([]);
+        await p.close();
+      });
+    }
+  });
+
+  test('AI summary headings drawn in the accent colour stay readable in Editorial and Gradient dark', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'not screen-size dependent');
+    for (const style of ['editorial', 'gradient', 'current']) {
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        await p.emulateMedia({ colorScheme: 'dark' });
+        await seedStyle(p, style, 'dark');
+        await p.goto('/');
+        await expect(p.locator('nav')).toBeVisible();
+        // The app's own summary formatters, so the real "Improvements" and "Patterns" headings are measured
+        const m = await p.evaluate(() => {
+          const rgba = s => s.match(/[\d.]+/g).map(Number);
+          const card = document.createElement('div'); card.className = 'card';
+          card.innerHTML = formatAIDailySummary({ headline: 'h', improvements: ['x'] }) + formatAIWeeklySummary({ headline: 'h', patterns: ['x'] });
+          document.body.appendChild(card);
+          const headings = [...card.querySelectorAll('div')].filter(e => /^(↑ Improvements|Patterns)$/.test(e.textContent));
+          const probe = document.createElement('div'); probe.style.background = 'var(--accent)'; document.body.appendChild(probe);
+          const out = {
+            n: headings.length,
+            colours: headings.map(e => rgba(getComputedStyle(e).color).slice(0, 3)),
+            accent: rgba(getComputedStyle(probe).backgroundColor).slice(0, 3),
+            card: rgba(getComputedStyle(card).backgroundColor),
+            // Gradient's card is translucent: every colour stop of the gradient behind it is a possible backdrop
+            stops: (getComputedStyle(document.getElementById('app')).backgroundImage.match(/rgb\([^)]*\)/g) || []).map(s => rgba(s).slice(0, 3)),
+          };
+          probe.remove(); card.remove();
+          return out;
+        });
+        expect(m.n, 'summary headings found').toBe(2);
+        if (style === 'current') {
+          for (const c of m.colours) expect(c, 'Current keeps the plain accent colour').toEqual(m.accent);
+        } else {
+          const a = m.card[3] === undefined ? 1 : m.card[3];
+          const backdrops = a === 1 ? [m.card.slice(0, 3)] : m.stops.map(s => s.map((v, i) => v * (1 - a) + m.card[i] * a));
+          expect(backdrops.length).toBeGreaterThan(0);
+          for (const c of m.colours) for (const bg of backdrops) expect(contrast(c, bg), 'heading on card').toBeGreaterThanOrEqual(4.5);
+        }
+        await p.close();
+      });
+    }
+  });
+
+  test('Bold style tiles fit a 320px phone with three-digit gram values', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-narrow-320', 'only the narrowest phone');
+    await seedStyle(page, 'bold');
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('mt_test_bigday')) return;
+      sessionStorage.setItem('mt_test_bigday', '1');
+      const d = new Date().toLocaleDateString('en-CA');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: d, entries: [{ id: 'big', name: 'Big meal', meal: 'Lunch', kcal: 1234.5, protein: 184.5, carbs: 284.5, fat: 184.5, weight: 400 }] }]));
+    });
+    await page.goto('/');
+    await expect(page.locator('.bp.f .bp-num')).toContainText('184.5');
+    await expectNoHorizontalOverflow(page);
+  });
+});
