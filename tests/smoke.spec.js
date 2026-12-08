@@ -2259,3 +2259,166 @@ test.describe('hostile stored values', () => {
     expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
   });
 });
+
+// ─── Storage full, tour clean-up, Clear All Data ─────────────────────────────
+
+test.describe('storage full, tour clean-up and Clear All Data', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  test('when storage is full, adding a food says so, keeps what was typed and claims nothing', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await page.fill('#manual-name', 'Full storage soup');
+    await page.fill('#manual-kcal', '80');
+    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.fill('#weight-input', '250');
+    await page.evaluate(() => {
+      window.realSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); };
+    });
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+
+    const notice = page.locator('#storage-full-notice');
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('storage is full');
+    await expect(notice).toContainText('Export a backup');
+    await expect(page.locator('#toast')).not.toContainText('Added');
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#weight-input')).toHaveValue('250');
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(0);
+
+    // Once there is room again, the same form saves.
+    await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    await expect(page.locator('#toast')).toHaveText('Added Full storage soup');
+    expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.weight])).toEqual([['Full storage soup', 250]]);
+  });
+
+  test('a reload mid-tour removes only the demo records, not an entry added during the tour', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Start Tour' }).click();
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    await page.evaluate(() => {
+      document.getElementById('qa-name').value = 'Real toast';
+      document.getElementById('qa-kcal').value = '150';
+      confirmQuickAdd();
+    });
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(s.mt_water_log).toBeUndefined();
+    expect(JSON.parse(s.mt_logs).flatMap(d => d.entries.map(e => e.name))).toEqual(['Real toast']);
+    await expect(page.locator('#food-log-list .log-entry')).toHaveCount(1);
+    await expect(page.locator('#food-log-list')).toContainText('Real toast');
+  });
+
+  test('Clear All Data removes every app key and the saved keys, and starts afresh', async ({ page }) => {
+    await seedWith(page, {
+      mt_logs: [dayWith('2026-11-30', 500)], mt_weight_log: [{ date: '2026-11-30', weight: 80 }],
+      mt_water_log: { '2026-11-30': 750 }, mt_exercise_log: [], mt_if_log: [], mt_daily_targets: {},
+      mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret' }, mt_ai_daily_summary: {},
+      mt_display_prefs: { adminMode: true }, mt_corrupt_mt_recipes: 'damaged', mt_onboarding_offered: '1'
+    });
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('mt_test_more')) return;
+      sessionStorage.setItem('mt_test_more', '1');
+      localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9/never');
+      localStorage.setItem('syncApiKey', 'sync-secret');
+      localStorage.setItem('mt_theme', 'light');
+      localStorage.setItem('another_site_key', 'keep me');
+    });
+    await page.goto('/');
+    await openDataSection(page);
+    const messages = [];
+    const syncCalls = [];
+    page.on('dialog', d => { messages.push(d.message()); d.accept(); });
+    page.on('request', r => { if (r.url().includes('/sync/')) syncCalls.push(r.url()); });
+    await Promise.all([
+      page.waitForEvent('load'),
+      page.getByRole('button', { name: 'Clear All Data' }).click(),
+    ]);
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain('AI API key');
+    expect(messages[0]).toContain('sync server address and key');
+    expect(messages[0]).toContain('Export JSON');
+
+    // A new user again: the targets wizard is offered, and only non-personal keys survive.
+    await expect(page.locator('#onboarding-backdrop')).toHaveClass(/\bopen\b/);
+    const left = await allStorage(page);
+    expect(left.another_site_key).toBe('keep me');
+    expect(left.mt_theme).toBe('light');
+    const appKeys = Object.keys(left).filter(k => k.startsWith('mt_') || k.startsWith('sync'));
+    // Today's default targets and the wizard flag are written afresh by start-up.
+    expect(appKeys.filter(k => !['mt_theme', 'mt_tour_complete', 'mt_daily_targets', 'mt_onboarding_offered'].includes(k))).toEqual([]);
+    await expect(page.locator('#kcal-val')).toHaveText('0');
+    expect(syncCalls).toEqual([]);
+  });
+
+  // Water logged before the tour is the user's own, and the tour adds 1,500 ml to today's.
+  async function tourWithRealWater(page) {
+    await seedWith(page, { mt_logs: [] });
+    await page.goto('/');
+    const water = await page.evaluate(() => {
+      const w = JSON.stringify({ '2026-11-30': 750, [todayKey()]: 500 });
+      localStorage.setItem('mt_water_log', w);
+      tourStart();
+      return w;
+    });
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    return water;
+  }
+
+  test('a tab still running an older version puts the real water back, not deletes it', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    // What versions up to 2026-12-01.3 do when their tab is hidden or closed during a tour.
+    await page.evaluate(() => {
+      ['mt_logs', 'mt_weight_log', 'mt_water_log'].forEach(k => {
+        const backup = localStorage.getItem('mt_tour_backup_' + k);
+        if (backup) { localStorage.setItem(k, backup); localStorage.removeItem('mt_tour_backup_' + k); }
+        else localStorage.removeItem(k);
+      });
+      localStorage.removeItem('mt_tour_demo_active');
+    });
+    const s = await allStorage(page);
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+  });
+
+  test('a tour clean-up that could not be saved is retried later without taking the water off twice', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'mt_logs') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        return real.call(this, k, v);
+      };
+      tourFinish();
+    });
+    expect(await page.evaluate(() => localStorage.getItem('mt_tour_demo_active'))).not.toBeNull();
+    await page.reload();
+    await expect(page.locator('#view-today')).toHaveClass(/\bactive\b/);
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+  });
+
+  test('Restore pre-tour backup during the tour removes only the tour examples', async ({ page }) => {
+    const water = await tourWithRealWater(page);
+    await page.evaluate(() => restoreTourBackup());
+    const s = await allStorage(page);
+    expect(s.mt_tour_demo_active).toBeUndefined();
+    expect(s.mt_water_log).toBe(water);
+    expect(s.mt_logs).toBe('[]');
+    expect(s.mt_weight_log).toBeUndefined();
+  });
+});

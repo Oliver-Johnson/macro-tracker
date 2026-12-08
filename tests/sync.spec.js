@@ -497,8 +497,19 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect(count()).toBe(left);
   expect(await entries(desk)).toHaveLength(left);
 
-  // 10. Clear All Data on a synced device: the next sync brings it all back
-  await desk.evaluate(() => clearData());
+  // 10. Clear All Data on a synced device deletes nothing on the server. It also forgets the
+  // sync address and key (master #23); once they are entered again, the log comes back
+  await Promise.all([desk.waitForEvent('load'), desk.evaluate(() => { clearData(); })]);
+  expect(await desk.evaluate(() => [localStorage.getItem('syncServerUrl'), localStorage.getItem('syncApiKey')])).toEqual([null, null]);
+  expect(await entries(desk)).toHaveLength(0);
+  expect(count()).toBe(left);
+  await desk.evaluate(({ url, key }) => {
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('syncServerUrl', url);
+    if (key) localStorage.setItem('syncApiKey', key);
+  }, { url: server.url, key: server.key });
+  await desk.reload();
+  await settle(desk);
   await sync(desk);
   expect(await entries(desk)).toHaveLength(left);
   expect(count()).toBe(left);
