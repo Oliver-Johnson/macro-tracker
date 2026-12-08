@@ -1942,6 +1942,9 @@ test.describe('backups and damaged data', () => {
     const after = await allStorage(page);
     expect([after.mt_last_export || null, after.mt_persist_asked || null]).toEqual(prefs);
     for (const k of ['mt_last_export', 'mt_persist_asked']) { delete after[k]; delete before[k]; }
+    // Beta: the made-up sync address here cannot be reached, and whether beta has noted that yet
+    // (mt_sync_failing) depends on timing
+    delete after.mt_sync_failing; delete before.mt_sync_failing;
     // Beta: on a synced device the import also tells the next two-way sync to merge, not delete
     expect(after).toEqual({ ...before, mt_sync_base: JSON.stringify({ importKeep: true }) });
     await expect(page.locator('#data-problem-notice')).toBeHidden();
