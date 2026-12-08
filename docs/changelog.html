@@ -8,8 +8,9 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --accent: #6c63ff;
+      --accent: #675eff;
       --accent-light: #9c94ff;
+      --link: #594cff;
       --bg: #fafafa;
       --surface: #ffffff;
       --border: #e5e7eb;
@@ -25,6 +26,7 @@
         --border: #2e2e3e;
         --text: #e8e8f0;
         --muted: #9090b0;
+        --link: #9c94ff;
       }
     }
 
@@ -35,7 +37,8 @@
       line-height: 1.6;
     }
 
-    a { color: var(--accent); text-decoration: none; }
+    a { color: var(--link); text-decoration: none; }
+    p a, li a { text-decoration: underline; }
     a:hover { text-decoration: underline; }
 
     header {
@@ -55,7 +58,7 @@
       background: var(--accent); color: #fff;
       display: flex; align-items: center; justify-content: center; font-size: 18px;
     }
-    .logo-text h1 { font-size: 16px; font-weight: 700; }
+    .logo-text .logo-name { font-size: 16px; font-weight: 700; }
     .logo-text p { font-size: 12px; color: var(--muted); }
 
     .header-cta {
@@ -64,6 +67,8 @@
       font-size: 13px; font-weight: 600;
     }
     .header-cta:hover { opacity: 0.85; text-decoration: none; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--surface); color: var(--text); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
 
     .container {
       max-width: 720px;
@@ -197,7 +202,7 @@
       flex-direction: column;
       gap: 6px;
     }
-    footer a { color: var(--accent-light); }
+    footer a { color: var(--link); }
 
     @media (max-width: 480px) {
       .container { padding: 32px 16px 64px; }
@@ -205,32 +210,55 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <header>
     <div class="logo">
       <div class="logo-icon">&#9679;</div>
       <div class="logo-text">
-        <h1>Macrolog</h1>
+        <div class="logo-name">Macrolog</div>
         <p>Nutrition PWA</p>
       </div>
     </div>
     <a class="header-cta" href="https://macroslog.co.uk/">Open App &rarr;</a>
   </header>
 
-  <div class="container">
+  <main id="main" class="container">
 
     <a class="back-link" href="index.html">&larr; Documentation</a>
 
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
-    <!-- ── v2026-12-03.2 (Keyboard and screen readers) ── -->
+    <!-- ── v2026-12-03.3 (Easier to see) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-03.2</span>
+        <span class="release-version">v2026-12-03.3</span>
         <span class="release-date">3 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Easier to read in both themes</strong> — small grey text, the buttons, and in the Light theme the calorie ring, the protein, carbs and fat figures, the highlighted menu item and the bars are now dark or bright enough to read comfortably. Dark looks almost the same as before; in Light these colours are deeper shades of the same colours (carbs an olive yellow, fat a brown-orange), and the outlines of fields are easier to see in both themes</li>
+            <li><strong>Text follows your device's text size</strong> — if you have made text larger in your browser or phone settings, Macrolog now follows it. At the normal size nothing moves. At larger sizes the screens re-flow instead of being cut off (the bottom menu wraps onto more rows and messages and sheet buttons stay above it; the meal table and macro bars wrap)</li>
+            <li><strong>Smallest figures made bigger</strong> — the "109/150g" figures beside the macro bars, each entry's macro line, "kcal" under the ring and the day letters on the Fasting page are now 12px instead of 9 to 11px, and the captions under the Today boxes 10.5px instead of 10px</li>
+            <li><strong>Charts you can read without seeing them</strong> — Trends, Macro History and the weight chart on Today now have a short written summary for screen readers and a "Show as table" button that lists every day's numbers, which also works with a keyboard. Carbs are striped and fat is dotted so they can be told apart from protein without colour</li>
+            <li><strong>Reduced motion</strong> — if your device is set to reduce motion, sheets, bars and cards now appear at once instead of sliding, and on this documentation site the page animations and smooth scrolling stop</li>
+            <li><strong>Documentation site</strong> — buttons and links are easier to read, links inside text are underlined, the changelog has a main area and a "Skip to content" link, and headings on the Trends, Install and Appearance pages are in order</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-03.2 (Keyboard and screen readers) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-03.2</span>
+        <span class="release-date">3 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">
@@ -960,7 +988,7 @@
       </div>
     </div>
 
-  </div>
+  </main>
 
   <footer>
     <p>

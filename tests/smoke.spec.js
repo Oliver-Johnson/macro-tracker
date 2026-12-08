@@ -3481,6 +3481,349 @@ test.describe('nothing sits on top of anything else', () => {
   });
 });
 
+// ─── Seeing: colour contrast, text size, charts and motion ───────────────────
+const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+
+test.describe('seeing: contrast', () => {
+  test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok', '--border-ctl'];
+    for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/');
+      await page.evaluate(t => applyTheme(t), theme);
+      const v = await page.evaluate(names => { const s = getComputedStyle(document.documentElement); return Object.fromEntries(names.map(n => [n, s.getPropertyValue(n).trim()])); }, vars);
+      const label = `${theme}/${scheme}`;
+      // Text colours against every surface they are drawn on (4.5:1)
+      const texts = ['--text', '--muted', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok'];
+      const surfaces = ['--bg', '--bg2'];
+      for (const t of texts) for (const s of surfaces) expect(ratio(v[t], v[s]), `${label} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
+      // Muted text and the lilac tab label also sit on the grey button/tab surface
+      for (const t of ['--text', '--muted', '--accent2', '--water']) expect(ratio(v[t], v['--bg3']), `${label} ${t} on --bg3`).toBeGreaterThanOrEqual(4.5);
+      // White button label on the accent
+      expect(ratio('#ffffff', v['--accent']), `${label} white on accent`).toBeGreaterThanOrEqual(4.5);
+      // Field outlines and switch tracks (3:1) and bar fills against their track
+      for (const s of ['--bg', '--bg2']) expect(ratio(v['--border-ctl'], v[s]), `${label} field outline on ${s}`).toBeGreaterThanOrEqual(3);
+      for (const t of ['--protein', '--carbs', '--fat', '--fibre', '--kcal']) expect(ratio(v[t], v['--bg3']), `${label} ${t} bar on its track`).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+// What is wrong with the layout right now: sideways scrolling, text off the screen or cut off by a box,
+// and text drawn over other text. Looks only at the top sheet, or at the active view and the nav.
+const LAYOUT_PROBLEMS = String.raw`
+  () => {
+    const out = [];
+    const vw = document.documentElement.clientWidth;
+    const root = document.querySelector('.modal-backdrop.open .modal, .modal-backdrop.open') || document.querySelector('.view.active') || document.body;
+    const cands = [...document.querySelectorAll('#view-history.open, .modal-backdrop.open, #macro-breakdown-modal, #onboarding-backdrop, #tour-welcome-backdrop.open')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
+    cands.sort((x, y) => (parseInt(getComputedStyle(x).zIndex) || 0) - (parseInt(getComputedStyle(y).zIndex) || 0));
+    const top = cands.length ? cands[cands.length - 1] : null;
+    const scope = top ? [top] : [...document.querySelectorAll('.view.active')];
+    const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'; };
+    // sideways scroll
+    for (const v of (top ? [top, ...top.querySelectorAll('*')] : [...document.querySelectorAll('.view.active')]).filter(e => /view|modal|backdrop|sheet|screen|card/i.test(e.id + ' ' + e.className))) {
+      if (v.scrollWidth > v.clientWidth + 1) out.push('sideways scroll in #' + (v.id || v.className) + ' ' + v.scrollWidth + '>' + v.clientWidth);
+    }
+    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways');
+    const texts = [];
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (!n.nodeValue.trim()) continue;
+      const el = n.parentElement;
+      if (!el || el.closest('script,style,svg,.sr-only,.sr-only-focusable,[hidden]')) continue;
+      if (!vis(el)) continue;
+    const closed = el.closest('details:not([open])'); if (closed && !el.closest('summary')) continue;
+    if (el.closest('.chart-table-scroll')) continue; // a table that scrolls inside its own box
+      // must be inside active scope
+      if (!scope.some(s => s.contains(el)) && !(!top && el.closest('nav'))) continue;
+      let hid = false; for (let p = el; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') { hid = true; break; } }
+      if (hid) continue;
+      const r = document.createRange(); r.selectNodeContents(n);
+      let ell = null; for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).textOverflow === 'ellipsis') { ell = p; break; }
+      const er = ell && ell.getBoundingClientRect();
+      const rects = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5).map(q => ell ? { left: Math.min(q.left, er.right), right: Math.min(q.right, er.right), top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q);
+      if (!rects.length) continue;
+      const box = ell ? { left: Math.min(r.getBoundingClientRect().left, er.right), right: Math.min(r.getBoundingClientRect().right, er.right), top: r.getBoundingClientRect().top, bottom: r.getBoundingClientRect().bottom } : r.getBoundingClientRect();
+      texts.push({ n, el, box, rects });
+    }
+    const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : ''));
+    for (const t of texts) {
+      // outside the screen sideways
+      if (t.box.right > vw + 1 || t.box.left < -1) out.push('off-screen "' + t.n.nodeValue.trim().slice(0, 25) + '" ' + name(t.el));
+      // clipped by an ancestor that clips
+      for (let p = t.el; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
+          const pr = p.getBoundingClientRect();
+          const scrollsY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
+          const scrollsX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll');
+          if (!scrollsX && (t.box.right > pr.right + 1.5 || t.box.left < pr.left - 1.5)) { out.push('clipped sideways "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+          if (!scrollsY && (t.box.bottom > pr.bottom + 1.5 || t.box.top < pr.top - 1.5)) { out.push('clipped vertically "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
+        }
+  
+      }
+    }
+    // overlaps between text of different elements (not nested)
+    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
+      const a = texts[i], b = texts[j];
+      if (a.el === b.el || !!a.el.closest('nav') !== !!b.el.closest('nav')) continue;
+      for (const ra of a.rects) for (const rb of b.rects) {
+        const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (ox > 2 && oy > 2.5) { out.push('overlap "' + a.n.nodeValue.trim().slice(0, 18) + '" / "' + b.n.nodeValue.trim().slice(0, 18) + '"'); }
+      }
+    }
+    return [...new Set(out)];
+  }
+`;
+
+test.describe('seeing: text size', () => {
+  test('text sizes follow the browser\'s font-size setting and are unchanged at the default', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    await page.goto('/');
+    // No font size in the stylesheet or in an inline style is in fixed pixels any more
+    const fixed = await page.evaluate(() => {
+      const out = [];
+      for (const sheet of document.styleSheets) for (const r of sheet.cssRules) {
+        if (r.style && /px/.test(r.style.getPropertyValue('font-size'))) out.push(r.selectorText);
+      }
+      document.querySelectorAll('[style*="font-size"]').forEach(e => { if (/font-size:\s*[\d.]+px/.test(e.getAttribute('style'))) out.push(e.id || e.tagName); });
+      return out;
+    });
+    expect(fixed).toEqual([]);
+    const sizes = () => page.evaluate(() => ({
+      nav: parseFloat(getComputedStyle(document.querySelector('nav button')).fontSize),
+      title: parseFloat(getComputedStyle(document.querySelector('.card-title')).fontSize),
+      bar: parseFloat(getComputedStyle(document.querySelector('.bar-text')).fontSize),
+    }));
+    expect(await sizes()).toEqual({ nav: 10, title: 13, bar: 12 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    expect(await sizes()).toEqual({ nav: 20, title: 26, bar: 24 });
+  });
+
+  test('on a touch screen the fields stay 16px or more at the default and grow with larger text', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'touch screen');
+    await seedA11y(page);
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.getByRole('button', { name: /Manual/ }).click();
+    const px = () => page.locator('#manual-name').evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+    expect(await px()).toBe(16);
+    await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+    expect(await px()).toBeCloseTo(20.8, 1);
+  });
+
+  test('nothing scrolls sideways, is cut off or overlaps at 130% and 160% text on a small phone', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.setTimeout(120_000);
+    await seedA11y(page);
+    const closeAll = () => { document.querySelectorAll('.modal-backdrop.open').forEach(b => closeModal(b.id)); try { closeMacroBreakdown(); } catch (e) {} try { closeHistoryScreen(); } catch (e) {} try { closeTDEEWizard(); } catch (e) {} };
+    const states = {
+      'Today': () => switchView('today', document.querySelectorAll('nav button')[0]),
+      'Log Food, Scan': () => switchView('log', document.querySelectorAll('nav button')[1]),
+      'Log Food, Search': () => switchLogTab('search', document.querySelectorAll('#view-log .tab')[1]),
+      'Log Food, Manual': () => switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2]),
+      'Log Food, Quick Add': () => switchLogTab('quickadd', document.querySelectorAll('#view-log .tab')[3]),
+      'Recipes': () => switchView('recipes', document.querySelectorAll('nav button')[2]),
+      'Settings': () => { switchView('settings', document.querySelectorAll('nav button')[3]); toggleAppearance(); toggleData(); },
+      'Trends': () => switchView('trends', document.querySelectorAll('nav button')[4]),
+      'Trends, table open': () => { switchView('trends', document.querySelectorAll('nav button')[4]); document.querySelector('#trends-table details').open = true; },
+      'Fasting': () => switchView('fasting', document.querySelectorAll('nav button')[5]),
+      'History': () => { switchView('today', document.querySelectorAll('nav button')[0]); openHistoryScreen(); },
+      'Edit targets': () => { openEditTargets(); },
+      'Edit entry': () => { openEditEntry(todayKey(), 0); },
+      'Date picker': () => { showDatePicker(); },
+      'Add food': () => { showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7, fibre: 9, sugar: 1 }); },
+      'New recipe': () => { openCreateRecipe(); },
+      'Weight history': () => { openWeightHistory(); },
+      'Exercise': () => { openExerciseModal(); },
+      'Calories breakdown': () => { showMacroBreakdown('kcal', 'Calories', 'kcal'); },
+      'Targets wizard': () => { openTDEEWizard(); },
+    };
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        for (const [name, run] of Object.entries(states)) {
+          await page.evaluate(closeAll);
+          await page.evaluate(run);
+          await page.waitForTimeout(name === 'History' ? 500 : 120);
+          const problems = await page.evaluate('(' + LAYOUT_PROBLEMS.trim() + ')()');
+          expect(problems, `${name} at ${w}x${h}, text ${scale}%`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  test('a bottom menu that wraps at larger text covers no sheet button, toast or "new version" button', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    await seedA11y(page);
+    await page.goto('/');
+    for (const [w, h] of [[390, 844], [320, 568]]) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const scale of [100, 130, 160]) {
+        await page.evaluate(s => { document.documentElement.style.fontSize = s + '%'; }, scale);
+        await page.waitForTimeout(50);
+        const where = `${w}x${h}, text ${scale}%`;
+        // Toast and "new version" button sit above the menu
+        await page.evaluate(() => { showUpdateNotice(); toast('Saved'); });
+        await page.waitForTimeout(400); // the toast slides up into place
+        const notices = await page.evaluate(() => {
+          const navTop = document.querySelector('nav').getBoundingClientRect().top;
+          const out = ['toast', 'update-notice'].map(id => document.getElementById(id).getBoundingClientRect().bottom - navTop);
+          document.getElementById('update-notice').remove(); placeToast();
+          return out;
+        });
+        expect(Math.max(...notices), `${where}: toast or update button behind the menu`).toBeLessThanOrEqual(0);
+        // The last button of a sheet, scrolled to the bottom, is not under the menu
+        for (const open of [() => openEditTargets(), () => openExerciseModal(), () => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 })]) {
+          const covered = await page.evaluate('(' + open + ')();(' + (() => {
+            const m = [...document.querySelectorAll('.modal-backdrop.open .modal')].pop();
+            m.scrollTop = 1e6;
+            const b = [...m.querySelectorAll('button')].filter(x => x.getClientRects().length).pop();
+            const r = b.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            const res = b.contains(hit) ? '' : b.textContent.trim() + ' under ' + (hit && hit.closest('nav') ? 'the menu' : hit && hit.tagName);
+            document.querySelectorAll('.modal-backdrop.open').forEach(x => closeModal(x.id));
+            return res;
+          }) + ')()');
+          expect(covered, where).toBe('');
+        }
+      }
+    }
+  });
+});
+
+test.describe('seeing: reduced motion', () => {
+  test('with reduced motion asked for, sheets, bars and cards do not animate, but the spinner still turns', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedA11y(page);
+    const motion = () => page.evaluate(() => {
+      document.body.insertAdjacentHTML('beforeend', '<div id="spin-probe" class="spinner"></div>');
+      const dur = s => Math.max(...s.split(',').map(x => parseFloat(x) * (x.trim().endsWith('ms') ? 1 : 1000)));
+      const get = sel => { const cs = getComputedStyle(document.querySelector(sel)); return { transition: dur(cs.transitionDuration), animation: dur(cs.animationDuration), delay: dur(cs.transitionDelay) }; };
+      const out = { history: get('#view-history'), bar: get('.bar-fill'), ring: get('#kcal-ring'), toast: get('#toast'), spinner: get('#spin-probe'), tourCard: get('#tour-tooltip') };
+      document.getElementById('spin-probe').remove();
+      return out;
+    });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    const normal = await motion();
+    expect(normal.history.transition).toBeGreaterThan(100);
+    expect(normal.bar.transition).toBeGreaterThan(100);
+    expect(normal.spinner.animation).toBeGreaterThan(100);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const reduced = await motion();
+    for (const k of ['history', 'bar', 'ring', 'toast']) {
+      expect(reduced[k].transition, `${k} transition`).toBeLessThan(1);
+      expect(reduced[k].delay, `${k} delay`).toBeLessThan(1);
+    }
+    expect(reduced.spinner.animation, 'spinner still turns').toBeGreaterThan(100);
+    // The history sheet still opens and closes
+    await page.evaluate(() => openHistoryScreen());
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#view-history')).toBeVisible();
+    await page.evaluate(() => closeHistoryScreen());
+    await expect(page.locator('#view-history')).toBeHidden();
+  });
+});
+
+test.describe('seeing: charts', () => {
+  async function seedCharts(page) {
+    await seedA11y(page);
+    await page.goto('/');
+    await page.evaluate(() => {
+      const key = back => { const d = new Date(); d.setDate(d.getDate() - back); return d.toLocaleDateString('en-CA'); };
+      const day = (back, kcal, p, c, f) => ({ date: key(back), notes: '', entries: [{ id: 'x' + back, name: 'Meal', meal: 'Lunch', kcal, protein: p, carbs: c, fat: f, weight: 100 }] });
+      localStorage.setItem('mt_logs', JSON.stringify([day(0, 1500, 100, 150, 40), day(1, 2100, 120, 200, 70), day(3, 1800, 90, 180, 60)]));
+      localStorage.setItem('mt_weight_log', JSON.stringify([{ date: key(3), weight: 76.4 }, { date: key(1), weight: 75.8 }, { date: key(0), weight: 75.5 }]));
+    });
+    await page.reload();
+  }
+  const cells = (page, id) => page.locator(`#${id} tbody tr`).evaluateAll(rows => rows.map(r => [...r.children].map(c => c.textContent.trim())));
+
+  test('Trends has a text summary, a table of every day with data, and series that differ by more than colour', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    await openView(page, 'Trends');
+    const svg = page.locator('#trends-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    const label = await svg.getAttribute('aria-label');
+    expect(label).toContain('Average 1800 kcal a day over 3 days with food logged, against a target of 2000');
+    expect(label).toContain('Weight 76.4 kg');
+    expect(label).toContain('to 75.5 kg');
+    // The table is behind a "Show as table" control a keyboard can use
+    const summary = page.locator('#trends-table summary');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#trends-table table')).toBeVisible();
+    const rows = await cells(page, 'trends-table');
+    expect(rows.length).toBe(3); // the three days with food (all three also have a weigh-in)
+    expect(rows.map(r => r.slice(1))).toContainEqual(['2100', '2000', '120', '200', '70', '75.8']);
+    expect(rows.map(r => r.slice(1))).toContainEqual(['1500', '2000', '100', '150', '40', '75.5']);
+    // Carbs and fat bars carry a stripe and a dot pattern on top of their colour; so do the legend swatches
+    expect(await svg.locator('rect[fill="url(#tp-c)"]').count()).toBeGreaterThan(0);
+    expect(await svg.locator('rect[fill="url(#tp-f)"]').count()).toBeGreaterThan(0);
+    expect(await page.locator('.sw-c').count()).toBeGreaterThan(0);
+    // The table stays open when the range changes
+    await page.getByRole('button', { name: '2W' }).click();
+    await expect(page.locator('#trends-table details')).toHaveAttribute('open', '');
+  });
+
+  test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await seedCharts(page);
+    // Weight chart on Today
+    await expect(page.locator('#weight-chart-body svg')).toHaveAttribute('aria-label', /3 weigh-ins: 76.4 kg on .* to 75.5 kg on .*, lowest 75.5, highest 76.4/);
+    await page.locator('#weight-chart-table summary').click();
+    expect(await cells(page, 'weight-chart-table')).toEqual(expect.arrayContaining([[expect.any(String), '76.4'], [expect.any(String), '75.5']]));
+    // Macro History: grams, kcal, percent
+    await page.evaluate(() => openHistoryScreen());
+    const svg = page.locator('#hist-chart-svg');
+    await expect(svg).toHaveAttribute('role', 'img');
+    expect(await svg.getAttribute('aria-label')).toContain('3 days with food logged, average 1800 kcal a day');
+    await page.locator('#hist-table summary').click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['120', '200', '70', '420']);
+    await page.getByRole('button', { name: 'kcal', exact: true }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['480', '800', '630', '2100', '2000']);
+    await expect(page.locator('#hist-table details')).toHaveAttribute('open', '');
+    await page.getByRole('button', { name: '% of Target' }).click();
+    expect((await cells(page, 'hist-table')).map(r => r.slice(1))).toContainEqual(['2100', '2000', '105%']);
+    expect(await svg.locator('rect[fill^="url(#hp-"]').count()).toBeGreaterThan(0);
+  });
+});
+
+test.describe('seeing: docs site', () => {
+  test('with reduced motion asked for, the docs landing page stops its scroll animations and smooth scrolling', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    const state = () => page.evaluate(() => ({ behavior: getComputedStyle(document.documentElement).scrollBehavior, animations: document.getAnimations().length }));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/docs/index.html');
+    expect((await state()).behavior).toBe('smooth');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/docs/index.html');
+    expect(await state()).toEqual({ behavior: 'auto', animations: 0 });
+  });
+
+  test('the changelog has a main area and one top heading, and the feature pages do not skip heading levels', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    await page.goto('/docs/changelog.html');
+    await expect(page.locator('main')).toHaveCount(1);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCount(1);
+    for (const f of ['trends', 'install', 'appearance']) {
+      await page.goto(`/docs/${f}.html`);
+      const levels = await page.locator('h1, h2, h3, h4').evaluateAll(hs => hs.map(h => +h.tagName[1]));
+      levels.forEach((l, i) => { if (i) expect(l, `${f}: heading level ${l} after ${levels[i - 1]}`).toBeLessThanOrEqual(levels[i - 1] + 1); });
+    }
+  });
+});
+
 // ─── A sheet never leaves the app dead ───────────────────────────────────────
 // The page behind an open sheet is inert; if that were ever left behind, no tap would work.
 test.describe('closing a sheet, page or overlay leaves the app working', () => {
