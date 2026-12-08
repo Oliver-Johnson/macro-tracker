@@ -1419,7 +1419,7 @@
       <div class="field">
         <label>Sync Server URL</label>
         <input type="url" id="set-sync-url" placeholder="https://your-tunnel.trycloudflare.com">
-        <input type="password" id="set-sync-key" placeholder="API key (optional)" style="margin-top:6px;">
+        <input type="password" id="set-sync-key" placeholder="API key (SYNC_API_KEY on your server)" style="margin-top:6px;">
       </div>
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
       <button id="settings-sync-to-server-btn" class="btn btn-secondary" style="margin-top:8px;" onclick="syncNow()">Sync now</button>
@@ -4797,7 +4797,7 @@ function syncFoodLog() {
     headers: getSyncHeaders(),
     body: JSON.stringify(data)
   }).then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(res => { if (res) toast('Synced to server'); })
@@ -4830,7 +4830,7 @@ function fetchSyncFoodLog() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -4871,7 +4871,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toast('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toast(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(t => {
@@ -5388,9 +5388,15 @@ function setSyncBadge(state, detail) {
   btn.title = state === 'paused' ? 'Sync is paused: tap to review' : state === 'failed' ? detail : 'Sync with your server';
 }
 
+// The sync server needs a key unless it runs with --no-auth on the same computer
+function syncKeyMessage() {
+  return getSyncKey() ? 'Sync failed — wrong API key' : 'Sync failed — the server needs an API key: enter it in Settings under Sync Server';
+}
+
 // The text of a failed request: the server's own error where it gives one
 async function syncHttpError(res) {
-  if (res.status === 401) return new SyncError('Sync failed — wrong API key');
+  if (res.status === 401) return new SyncError(syncKeyMessage());
+  if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
   if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
   let detail = '';
   try { const j = await res.json(); if (j && typeof j.error === 'string') detail = ': ' + j.error; } catch {}

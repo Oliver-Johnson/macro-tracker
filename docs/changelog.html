@@ -248,6 +248,14 @@
             <li><strong>Edits on two devices</strong> — when the same entry was changed on two devices, the sync message says which version was kept</li>
           </ul>
         </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Sync server needs a key</strong> — the self-hosted sync server now refuses to start without an API key, so nobody else who can reach it can read or change your log. If you run one, make a key with <code>python server.py --new-key</code>, start the server with <code>SYNC_API_KEY</code> set to it, and enter the same key under Settings → Sync Server on every device. Running it with <code>--no-auth</code> still works, but only for the app on that same computer</li>
+            <li><strong>Sync server, other protections</strong> — only Macrolog's own sites and localhost can call the server from a browser, uploads must be sent as JSON, and the server's files and backups can only be read by you. The same protections the live site's server got</li>
+            <li><strong>Missing sync key</strong> — a device with no key saved now says the server needs one and where to enter it, instead of saying the key is wrong</li>
+          </ul>
+        </div>
       </div>
     </div>
 

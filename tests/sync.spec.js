@@ -13,6 +13,9 @@ const SYNC_PORT = Number(process.env.MT_SYNC_PORT || 4391);
 // MT_SYNC_SERVER runs another server.py (for example an older one) instead
 const SERVER_PY = process.env.MT_SYNC_SERVER || path.join(__dirname, '..', 'sync-server', 'server.py');
 const HAS_FLASK = spawnSync(PYTHON, ['-c', 'import flask, flask_cors']).status === 0;
+// The server runs with a key, as real users' servers must, and every device sends it.
+// Each test's server gets its own key.
+const newKey = () => 'test-key-' + Math.random().toString(36).slice(2);
 
 // Runs server.py bound to loopback on SYNC_PORT without editing it
 const RUN_SERVER = [
@@ -26,25 +29,34 @@ const test = base.extend({
   sync: async ({}, use, testInfo) => {
     const home = testInfo.outputPath('home');
     fs.mkdirSync(home, { recursive: true });
+    const key = newKey();
+    const auth = { Authorization: 'Bearer ' + key };
     const proc = spawn(PYTHON, ['-c', RUN_SERVER, SERVER_PY, String(SYNC_PORT)], {
-      env: { ...process.env, HOME: home, SYNC_API_KEY: '', PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore',
+      env: { ...process.env, HOME: home, SYNC_API_KEY: key, PYTHONDONTWRITEBYTECODE: '1' }, stdio: 'ignore',
     });
     const url = `http://127.0.0.1:${SYNC_PORT}`;
     const file = path.join(home, '.claude', 'garmin-tools', 'food_log_export.json');
     for (let i = 0; ; i++) {
-      try { if ((await fetch(url + '/health')).ok) break; } catch {}
+      try { if ((await fetch(url + '/health', { headers: auth })).ok) break; } catch {}
       if (i > 100) throw new Error('the sync server did not start');
       await new Promise(r => setTimeout(r, 100));
     }
     const server = {
-      url, file,
+      url, file, key, auth,
+      contexts: [], // the test's devices, closed when it ends so they can't sync with the next test's server
+      // The server's revision, asked with the key
+      rev: async () => (await (await fetch(url + '/sync/state', { headers: auth })).json()).rev,
       read: () => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null,
       write: data => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data)); },
       remove: () => fs.rmSync(file, { force: true }),
       entries: () => { const d = server.read(); return d && Array.isArray(d.logs) ? d.logs.flatMap(x => x.entries || []) : []; },
     };
     await use(server);
+    for (const ctx of server.contexts) await ctx.close().catch(() => {});
+    // Wait until it has stopped, so the next test can't reach this server on the same port
+    const exited = proc.exitCode !== null || proc.signalCode !== null ? null : new Promise(r => proc.once('exit', r));
     proc.kill();
+    await exited;
   },
 });
 
@@ -89,19 +101,21 @@ function seedUser() {
 // A device: its own browser context, pointed at the sync server. It syncs as the app opens.
 async function device(browser, baseURL, server, { seeded = false, init = null, width = 390, height = 844 } = {}) {
   const ctx = await browser.newContext({ baseURL, viewport: { width, height }, serviceWorkers: 'block' });
+  if (server.contexts) server.contexts.push(ctx);
   await ctx.route(u => u.protocol.startsWith('http') && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', r => r.abort());
   const page = await ctx.newPage();
   page.errors = []; page.dialogs = [];
   page.on('pageerror', e => page.errors.push(e.message));
   page.on('dialog', d => { page.dialogs.push(d.message()); d.accept(); });
-  await page.addInitScript(({ url, init }) => {
+  await page.addInitScript(({ url, key, init }) => {
     if (sessionStorage.getItem('dev-init')) return;
     sessionStorage.setItem('dev-init', '1');
     localStorage.setItem('mt_tour_complete', '1');
     localStorage.setItem('mt_onboarding_offered', '1');
     localStorage.setItem('syncServerUrl', url);
+    if (key) localStorage.setItem('syncApiKey', key);
     if (init) new Function(init)();
-  }, { url: server.url, init });
+  }, { url: server.url, key: server.key, init });
   if (seeded) await page.addInitScript(seedUser);
   await page.addInitScript(() => {
     window.__toasts = [];
@@ -472,9 +486,9 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect(await diff(phone, desk)).toEqual([]);
 
   // 8. Nothing to do: the server is left alone
-  const rev = (await (await fetch(server.url + '/sync/state')).json()).rev;
+  const rev = await server.rev();
   await sync(phone);
-  expect((await (await fetch(server.url + '/sync/state')).json()).rev).toBe(rev);
+  expect(await server.rev()).toBe(rev);
 
   // 9. A wiped device doesn't wipe the server: its log comes back from the server
   const left = count();
@@ -490,13 +504,13 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect(count()).toBe(left);
 
   // 11. Nothing syncs while the tour's demo data is showing
-  const revTour = (await (await fetch(server.url + '/sync/state')).json()).rev;
+  const revTour = await server.rev();
   await desk.evaluate(() => {
     localStorage.setItem(TOUR_DEMO_KEY, '1');
     const logs = getLogs(); logs.push({ date: '2000-01-01', entries: [{ id: 'demo', name: 'Demo', kcal: 1 }] }); LS.set('mt_logs', logs);
   });
   await sync(desk); await sync(desk, true);
-  expect((await (await fetch(server.url + '/sync/state')).json()).rev).toBe(revTour);
+  expect(await server.rev()).toBe(revTour);
   await desk.evaluate(() => { localStorage.removeItem(TOUR_DEMO_KEY); LS.set('mt_logs', getLogs().filter(d => d.date !== '2000-01-01')); });
   await sync(desk);
 
@@ -649,9 +663,46 @@ test('damaged records on the server stop the sync before anything is written (SY
   expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
   noErrors(phone);
   // The server refuses uploads of the wrong shape
-  const rev = (await (await fetch(server.url + '/sync/state')).json()).rev;
-  const put = await fetch(server.url + '/sync/state', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: rev, data: { logs: 'not a list' } }) });
+  const rev = await server.rev();
+  const put = await fetch(server.url + '/sync/state', { method: 'PUT', headers: { ...server.auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ baseRev: rev, data: { logs: 'not a list' } }) });
   expect(put.status).toBe(400);
+});
+
+test('a device without the server\'s key is told so and changes nothing on the server', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  await sync(phone);
+  noErrors(phone);
+  await phone.close(); // so only the device without the key talks to the server from here
+  const before = fs.readFileSync(server.file, 'utf8');
+  // No key saved on this device
+  const desk = await device(browser, baseURL, server, { init: "localStorage.removeItem('syncApiKey');" });
+  expect(await sync(desk)).toMatch(/^Sync failing since .* — the server needs an API key: enter it in Settings under Sync Server$/);
+  expect(await desk.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
+  // Every message says a key is needed, none says it is wrong (the targets check as the app opens too)
+  const told = await toasts(desk);
+  expect(told).toContainEqual(expect.stringMatching(/the server needs an API key/));
+  expect(told).not.toContainEqual(expect.stringMatching(/wrong API key/));
+  // What the device logs while it can't sync stays on it, to be sent later
+  await addEntry(desk, 'no-key-1', '2026-01-02');
+  await settle(desk);
+  // A wrong key
+  await desk.evaluate(() => localStorage.setItem('syncApiKey', 'not-the-key'));
+  expect(await sync(desk)).toMatch(/^Sync failing since .* — wrong API key$/);
+  expect(await toasts(desk)).toContainEqual(expect.stringMatching(/wrong API key/));
+  expect(fs.readFileSync(server.file, 'utf8')).toBe(before);
+  expect(await ids(desk)).toEqual(['no-key-1']);
+  // Entering the key in Settings fixes it
+  await desk.evaluate(({ url, key }) => {
+    document.getElementById('set-sync-url').value = url;
+    document.getElementById('set-sync-key').value = ' ' + key + ' '; // pasted with spaces
+    saveSyncSettings();
+  }, { url: server.url, key: server.key });
+  await settle(desk);
+  expect(await desk.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
+  expect(await ids(desk)).toEqual(server.entries().map(e => e.id).sort());
+  expect(await ids(desk)).toHaveLength(245);
+  expect(server.entries().map(e => e.id)).toContain('no-key-1');
+  noErrors(desk);
 });
 
 test('automatic sync still runs with the cursor in a field (SYNC-11)', async ({ browser, baseURL, sync: server }) => {
