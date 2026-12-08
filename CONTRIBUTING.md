@@ -59,4 +59,5 @@ non-obvious has been done for a specific reason (PWA quirks, iOS Safari workarou
 etc.).
 
 Keep the file self-contained. The only external scripts are ZXing (barcodes) and
-Tesseract.js (label OCR); please don't add more.
+Tesseract.js (label OCR), served from pinned copies in `vendor/` (see `vendor/README.md`);
+please don't add more, and don't load scripts from a CDN.

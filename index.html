@@ -174,6 +174,8 @@
   #toast { width: max-content; max-width: calc(100vw - 32px); white-space: normal; }
   .toast-action { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 700; margin: -8px -8px -8px 10px; padding: 8px; cursor: pointer; }
   #toast.show .toast-action { pointer-events: auto; }
+  /* A new version is ready: small, just above the nav bar, and under any open sheet (so it never covers a sheet's buttons) */
+  #update-notice { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--bg3); color: var(--text); border: 1px solid var(--accent2); border-radius: 20px; padding: 8px 14px; font: inherit; font-size: 13px; cursor: pointer; z-index: 90; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
 
   /* ─── OCR ─── */
   #ocr-status { text-align:center; color:var(--muted); font-size:13px; margin-top:8px; min-height:20px; }
@@ -887,6 +889,7 @@
     .history-body > * { grid-column: 1 / -1; }
     .history-body > .hist-pill-toggle, .history-body > .hist-toggle-row { grid-column: auto; }
     #toast { bottom: 24px; left: calc(50% + var(--sidebar-w) / 2); }
+    #update-notice { bottom: 24px; left: calc(50% + var(--sidebar-w) / 2); }
 
     /* Ko-fi card sits in the empty foot of the sidebar instead of over the content */
     #kofi-overlay { left: 12px; right: auto; bottom: 12px; width: calc(var(--sidebar-w) - 24px); z-index: 8002; }
@@ -1673,7 +1676,7 @@ function syncBarColour() {
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.7</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.8</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -2315,7 +2318,6 @@ function syncBarColour() {
 </div>
 <div id="toast"></div>
 
-<script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
 <script>
 // ═══════════════════════════════════════════════════
 //  GENERIC FOODS DATABASE (~150 whole foods, per 100g)
@@ -2883,6 +2885,7 @@ function switchView(name, btn) {
   // Leaving a screen releases its camera
   if (name !== 'log' && scanActive) stopScan();
   if (name !== 'recipes') stopIngredientScan();
+  if (name !== 'log') stopOcrWorker();
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
@@ -3411,6 +3414,51 @@ function switchLogTab(tab, btn) {
 let currentFacingMode = 'environment';
 let nativeRafId = null; // timer id for the BarcodeDetector read loop
 
+// The barcode library (ZXing) is served from vendor/ and loaded only when it is needed: on
+// browsers without a working built-in detector, or when the built-in one keeps failing.
+const ZXING_SRC = 'vendor/zxing-0.23.0/index.min.js';
+let zxingLoading = null;
+function ensureZXing() {
+  if (typeof ZXing !== 'undefined') return Promise.resolve(true);
+  if (!zxingLoading) {
+    zxingLoading = new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = ZXING_SRC;
+      s.onload = () => resolve(typeof ZXing !== 'undefined');
+      s.onerror = () => { s.remove(); resolve(false); };
+      document.head.appendChild(s);
+    }).then(ok => { if (!ok) zxingLoading = null; return ok; }); // a failed load can be tried again
+  }
+  return zxingLoading;
+}
+const SCANNER_UNAVAILABLE = 'Barcode scanning isn’t available in this browser right now. Check your connection, or use Search or Manual.';
+
+// The built-in detector is used only when it says it reads product barcodes. One that keeps
+// failing (NATIVE_FAILS_MAX reads in a row) is not used again until the app is reopened.
+const RETAIL_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf'];
+const NATIVE_FAILS_MAX = 10;
+let nativeFormatsPromise = null, nativeScanBroken = false;
+function nativeBarcodeFormats() {
+  if (!nativeFormatsPromise) nativeFormatsPromise = (async () => {
+    if (!('BarcodeDetector' in window) || typeof BarcodeDetector.getSupportedFormats !== 'function') return [];
+    try {
+      const supported = await BarcodeDetector.getSupportedFormats();
+      return supported.includes('ean_13') ? RETAIL_FORMATS.filter(f => supported.includes(f)) : [];
+    } catch (e) { return []; }
+  })();
+  return nativeFormatsPromise.then(f => nativeScanBroken ? [] : f);
+}
+
+// Browsers that will need ZXing keep a copy for offline use: a few seconds after start-up the
+// service worker is asked to fetch it in the background. Nobody else downloads it.
+setTimeout(async () => {
+  try {
+    if (!('serviceWorker' in navigator) || (await nativeBarcodeFormats()).length) return;
+    const reg = await navigator.serviceWorker.ready;
+    if (reg.active) reg.active.postMessage({ type: 'cache-library', url: ZXING_SRC });
+  } catch (e) {}
+}, 4000);
+
 // Only product barcodes (EAN-13, EAN-8, UPC-A, UPC-E, and ITF for 14-digit case codes) are read.
 function makeRetailZXingReader() {
   try {
@@ -3466,9 +3514,18 @@ function showCameraError(e) {
   toast('Camera unavailable — check permissions');
 }
 
-async function startScanNative() {
+// The built-in detector failed: stop it and use ZXing instead (startScan now skips the detector)
+function nativeScanFailed() {
+  nativeScanBroken = true;
+  stopScan();
+  startScan();
+}
+
+async function startScanNative(formats) {
   const gen = scanGen;
   const video = document.getElementById('scan-video');
+  let detector;
+  try { detector = new BarcodeDetector({ formats }); } catch (e) { nativeScanFailed(); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } }
@@ -3479,15 +3536,12 @@ async function startScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     if (gen !== scanGen) return; // stopScan() has stopped this stream
     video.play();
-    const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
-    });
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
     setScanButton('Stop Camera');
     // Offscreen canvas for 180° rotated frame (catches upside-down barcodes), tried every third read
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
-    let pass = 0;
+    let pass = 0, fails = 0;
     const tick = async () => {
       if (!scanActive || gen !== scanGen) return;
       try {
@@ -3505,6 +3559,7 @@ async function startScanNative() {
           results = await detector.detect(canvas);
         }
         if (!scanActive || gen !== scanGen) return; // stopped while reading
+        fails = 0;
         if (results.length > 0) {
           stopScan(); // the camera is off while the code is looked up; closing the sheet restarts it
           await handleScannedBarcode(results[0].rawValue);
@@ -3512,20 +3567,29 @@ async function startScanNative() {
           nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
         }
       } catch(e) {
-        if (gen === scanGen) nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
+        if (gen !== scanGen) return;
+        if (++fails >= NATIVE_FAILS_MAX) nativeScanFailed();
+        else nativeRafId = setTimeout(tick, SCAN_INTERVAL_MS);
       }
     };
     nativeRafId = setTimeout(tick, 0);
   } catch(e) {
     if (gen !== scanGen) return;
+    stopScan(); // releases the camera if it was opened
     showCameraError(e);
-    setScanButton('Start Camera');
   }
 }
 
 async function startScanZXing() {
-  if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); scanActive = false; setScanButton('Start Camera'); return; }
   const gen = scanGen;
+  const loaded = await ensureZXing();
+  if (gen !== scanGen) return;
+  if (!loaded) {
+    stopScan();
+    document.getElementById('scan-status').textContent = SCANNER_UNAVAILABLE;
+    toast('Barcode scanner unavailable');
+    return;
+  }
   let reader = null;
   try {
     reader = codeReader = makeRetailZXingReader();
@@ -3545,8 +3609,8 @@ async function startScanZXing() {
     setScanButton('Stop Camera');
   } catch(e) {
     if (gen !== scanGen) return;
+    stopScan(); // releases the camera if it was opened
     showCameraError(e);
-    setScanButton('Start Camera');
   }
 }
 
@@ -3554,10 +3618,13 @@ async function startScan() {
   stopScan();
   scanActive = true;
   document.getElementById('scan-container').style.display = '';
+  const gen = scanGen;
   document.getElementById('scan-status').textContent = 'Starting camera…';
   setScanButton('Stop Camera'); // tapping it while the camera starts cancels the start
-  if ('BarcodeDetector' in window) {
-    await startScanNative();
+  const formats = await nativeBarcodeFormats();
+  if (gen !== scanGen) return;
+  if (formats.length) {
+    await startScanNative(formats);
   } else {
     await startScanZXing();
   }
@@ -3622,7 +3689,8 @@ async function decodeBarcodeFromImage(file) {
       }
     } catch(e) {}
   }
-  if (typeof ZXing === 'undefined') throw new Error('Barcode reader not loaded. Check your connection and try again.');
+  // The reader is loaded from vendor/ when first needed (master #30)
+  if (!(await ensureZXing())) throw new Error('Barcode reader not loaded. Check your connection and try again.');
   const F = ZXing.BarcodeFormat;
   const formats = [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.CODE_93, F.ITF];
   const readers = [false, true].map(tryHarder => {
@@ -4491,11 +4559,27 @@ let ingScanGen = 0;   // bumped by every start and stop, like scanGen
 async function startIngredientScan() {
   stopIngredientScan();
   ingScanActive = true;
-  if ('BarcodeDetector' in window) {
-    await startIngredientScanNative();
+  const gen = ingScanGen;
+  const formats = await nativeBarcodeFormats();
+  if (gen !== ingScanGen) return;
+  if (formats.length) {
+    await startIngredientScanNative(formats);
   } else {
     await startIngredientScanZXing();
   }
+}
+
+// The recipe scanner stops, shows why, and lets go of the camera
+function ingredientScanStopped(msg) {
+  stopIngredientScan();
+  const statusEl = document.getElementById('ing-scan-status');
+  if (statusEl) statusEl.textContent = msg;
+}
+
+function ingredientNativeScanFailed() {
+  nativeScanBroken = true;
+  stopIngredientScan();
+  startIngredientScan();
 }
 
 // A barcode was read: release the camera, look it up and show the weight form, unless the
@@ -4511,9 +4595,11 @@ async function ingredientBarcodeRead(code) {
   else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
 }
 
-async function startIngredientScanNative() {
+async function startIngredientScanNative(formats) {
   const gen = ingScanGen;
   const statusEl = document.getElementById('ing-scan-status');
+  let detector;
+  try { detector = new BarcodeDetector({ formats }); } catch (e) { ingredientNativeScanFailed(); return; }
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
@@ -4527,13 +4613,10 @@ async function startIngredientScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     if (gen !== ingScanGen) return;
     video.play();
-    const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
-    });
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
     const ingCanvas = document.createElement('canvas');
     const ingCtx = ingCanvas.getContext('2d');
-    let pass = 0;
+    let pass = 0, fails = 0;
     const tick = async () => {
       if (!ingScanActive || gen !== ingScanGen) return;
       try {
@@ -4549,18 +4632,29 @@ async function startIngredientScanNative() {
           results = await detector.detect(ingCanvas);
         }
         if (!ingScanActive || gen !== ingScanGen) return;
+        fails = 0;
         if (results.length > 0) await ingredientBarcodeRead(results[0].rawValue);
         else ingRafId = setTimeout(tick, SCAN_INTERVAL_MS);
-      } catch(e) { if (gen === ingScanGen) ingRafId = setTimeout(tick, SCAN_INTERVAL_MS); }
+      } catch(e) {
+        if (gen !== ingScanGen) return;
+        if (++fails >= NATIVE_FAILS_MAX) ingredientNativeScanFailed();
+        else ingRafId = setTimeout(tick, SCAN_INTERVAL_MS);
+      }
     };
     ingRafId = setTimeout(tick, 0);
-  } catch(e) { if (gen === ingScanGen) showIngredientCameraError(e); }
+  } catch(e) {
+    if (gen !== ingScanGen) return;
+    ingredientScanStopped('Camera error: ' + e.message);
+    showIngredientCameraError(e);
+  }
 }
 
 async function startIngredientScanZXing() {
-  if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
   const gen = ingScanGen;
   const statusEl = document.getElementById('ing-scan-status');
+  const loaded = await ensureZXing();
+  if (gen !== ingScanGen) return;
+  if (!loaded) { ingredientScanStopped(SCANNER_UNAVAILABLE); toast('Barcode scanner unavailable'); return; }
   let reader = null;
   try {
     reader = ingCodeReader = makeRetailZXingReader();
@@ -4574,7 +4668,11 @@ async function startIngredientScanZXing() {
     const video = document.getElementById('ing-scan-video');
     ingStream = video && video.srcObject;
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
-  } catch(e) { if (gen === ingScanGen) showIngredientCameraError(e); }
+  } catch(e) {
+    if (gen !== ingScanGen) return;
+    ingredientScanStopped('Camera error: ' + e.message);
+    showIngredientCameraError(e);
+  }
 }
 
 function showIngredientCameraError(e) {
@@ -4582,7 +4680,7 @@ function showIngredientCameraError(e) {
   if (isNoCameraError(e) && box && statusEl) {
     box.style.display = 'none';
     statusEl.textContent = 'No camera found. Use "Barcode from Image" below instead.';
-  } else toast('Camera error: ' + e.message);
+  } else toast('Camera unavailable — check permissions');
 }
 
 function stopIngredientScan() {
@@ -5599,7 +5697,16 @@ function syncFoodLog() {
       if (r.ok) { toastLater('Synced to server'); return; }
       if (r.status === 401) { toastLater(syncKeyMessage()); return; }
       let msg = '';
-      try { const body = await r.json(); if (body && typeof body.error === 'string') msg = body.error.trim().slice(0, 200); } catch (e) {}
+      // The server's reason: a JSON "error" field, or else a plain-text reply (an HTML error
+      // page is not shown). It is shown as text only, on one line, cut to 200 characters.
+      try {
+        const text = await r.text();
+        let body = null;
+        try { body = JSON.parse(text); } catch (e) {}
+        if (body && typeof body === 'object') { if (typeof body.error === 'string') msg = body.error; }
+        else if (!/^\s*</.test(text)) msg = text;
+        msg = msg.replace(/\s+/g, ' ').trim().slice(0, 200);
+      } catch (e) {}
       toastLater(msg ? 'Sync failed: ' + msg : `Sync failed — the server refused the upload (error ${r.status})`);
     })
     .catch(() => toastLater('Sync failed — server offline?'));
@@ -6980,20 +7087,30 @@ function debounceSearch() {
 // ═══════════════════════════════════════════════════
 //  PWA / SERVICE WORKER
 // ═══════════════════════════════════════════════════
-// The page reloads at most once, and only when a newer version takes over: two reloads at once
-// can cut each other off and freeze the app.
+// The page never reloads by itself. When the service worker in charge is a newer version than
+// this page (a new version was published while the app was open), a small notice offers to
+// update; otherwise the new version simply loads the next time the app is opened. The first
+// install does nothing visible: its worker is the same version as the page.
 let swReloading = false;
-function reloadOnce() {
-  if (swReloading) return;
-  swReloading = true;
-  window.location.reload();
+function showUpdateNotice() {
+  if (document.getElementById('update-notice')) return;
+  const b = document.createElement('button');
+  b.id = 'update-notice';
+  b.textContent = 'A new version is ready. Tap to update.';
+  b.onclick = () => {
+    if (swReloading) return; // one reload only
+    swReloading = true;
+    window.location.reload();
+  };
+  document.body.appendChild(b);
 }
 
 if ('serviceWorker' in navigator) {
+  let swLastCheck = Date.now();
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
     // A new worker that replaces a version from before December 2026 waits until a page of this
-    // version asks it to take over (see sw.js). This page asks, after a moment that lets open
-    // pages of the older version finish their own reload first.
+    // version asks it to take over (see sw.js). This page never reloads by itself, so it asks,
+    // after a moment that lets open pages of the older version finish their own reload first.
     const askToTakeOver = w => {
       if (!w) return;
       const ask = () => {
@@ -7004,21 +7121,27 @@ if ('serviceWorker' in navigator) {
     };
     askToTakeOver(registration.waiting || registration.installing);
     registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
+    // An app left open for a long time looks for a new version when it comes back to the front
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - swLastCheck < 30 * 60 * 1000) return;
+      swLastCheck = Date.now();
+      registration.update().catch(() => {});
+    });
   }).catch(e => console.warn('SW reg failed', e));
 
-  // When a new worker takes over, ask its version: reload once if it is newer than this page.
-  // Nothing happens on a first install or when this page is already the new version.
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  const askWorkerVersion = () => {
     const c = navigator.serviceWorker.controller;
     if (c) c.postMessage({ type: 'version' });
-  });
+  };
   navigator.serviceWorker.addEventListener('message', e => {
     if (!e.data || e.data.type !== 'version') return;
     // The beta build stamps the worker as 'beta-YYYY-MM-DD.N'
     const worker = parseAppVersion('Version ' + String(e.data.version).replace(/^beta-/, ''));
-    const page = parseAppVersion(document.documentElement.innerHTML);
-    if (worker && page && isNewerVersion(worker, page)) reloadOnce();
+    const page = parseAppVersion(document.getElementById('app-version').textContent);
+    if (worker && page && isNewerVersion(worker, page)) showUpdateNotice();
   });
+  navigator.serviceWorker.addEventListener('controllerchange', askWorkerVersion);
+  askWorkerVersion();
 }
 
 function parseAppVersion(html) {
@@ -7055,8 +7178,7 @@ async function checkForUpdate() {
       // Also trigger SW update so the new SW is installed
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update();
-      // A new worker reloads the page once when it takes over; reload here only if there is none
-      if (!reg || !(reg.installing || reg.waiting)) setTimeout(reloadOnce, 1500);
+      setTimeout(() => window.location.reload(), 1500);
     } else {
       toast(`Already up to date (${remote.raw})`);
     }
@@ -7143,15 +7265,18 @@ if (!startupStep('first-run tour', checkFirstRunTour)) setTimeout(checkOnboardin
 // ═══════════════════════════════════════════════════
 
 let tesseractLoaded = false;
+// Tesseract, its worker, engine and English data are all served from vendor/ (nothing from a CDN)
+const TESSERACT_DIR = 'vendor/tesseract-5.1.1/';
+const tesseractFile = name => new URL(TESSERACT_DIR + name, window.location.href).href;
 
 async function ensureTesseract() {
   if (tesseractLoaded) return;
   if (window.Tesseract) { tesseractLoaded = true; return; }
   await new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.src = TESSERACT_DIR + 'tesseract.min.js';
     s.onload = () => { tesseractLoaded = true; resolve(); };
-    s.onerror = reject;
+    s.onerror = () => { s.remove(); reject(new Error('the label reader couldn’t load. Check your connection.')); };
     document.head.appendChild(s);
   });
 }
@@ -7172,35 +7297,71 @@ function setOcrProgress(ratio) {
   }
 }
 
+// One label reader is kept while Log Food is on screen, so later scans start at once. It is shut
+// down when a scan fails, on leaving Log Food, and after OCR_IDLE_MS without a scan. (Not when the
+// app is hidden: taking the photo hides it.)
+const OCR_IDLE_MS = 3 * 60 * 1000;
+let ocrWorkerPromise = null, ocrIdleTimer = null;
+let ocrGen = 0; // bumped by stopOcrWorker: a scan that was running then says nothing
+function ocrLogger(m) {
+  const p = typeof m.progress === 'number' ? m.progress : 0;
+  // Loading steps fill the bar in turn (the first use downloads about 4.5 MB)
+  if (m.status === 'loading tesseract core') { setOcrStatus('Loading label reader…'); setOcrProgress(0.05 + 0.45 * p); }
+  else if (m.status === 'loading language traineddata') { setOcrStatus('Loading label reader… (English data)'); setOcrProgress(0.5 + 0.4 * p); }
+  else if (m.status === 'initializing api' || m.status === 'initializing tesseract') { setOcrStatus('Starting label reader…'); setOcrProgress(0.95); }
+  else if (m.status === 'recognizing text') { setOcrStatus('Scanning… ' + Math.round(p * 100) + '%'); setOcrProgress(p); }
+}
+function getOcrWorker() {
+  if (!ocrWorkerPromise) {
+    ocrWorkerPromise = (async () => {
+      await ensureTesseract();
+      const worker = await Tesseract.createWorker('eng', 1, {
+        workerPath: tesseractFile('worker.min.js'),
+        corePath: tesseractFile('core'),
+        langPath: tesseractFile('lang'),
+        logger: ocrLogger,
+        errorHandler: () => {} // failures still reach runOcr; without this the library also throws them
+      });
+      // PSM 6 (single block) — forces row-by-row reading, which keeps labels and values on
+      // the same line for multi-column tables
+      await worker.setParameters({ tessedit_pageseg_mode: '6' });
+      return worker;
+    })();
+    ocrWorkerPromise.catch(() => {});
+  }
+  return ocrWorkerPromise;
+}
+function stopOcrWorker() {
+  ocrGen++;
+  clearTimeout(ocrIdleTimer);
+  const p = ocrWorkerPromise;
+  ocrWorkerPromise = null;
+  if (p) p.then(w => w.terminate()).catch(() => {});
+}
+
 async function runOcr(file) {
-  setOcrStatus('Loading OCR engine…');
+  const gen = ocrGen;
+  clearTimeout(ocrIdleTimer);
+  setOcrStatus('Loading label reader…');
   setOcrProgress(0);
   try {
-    await ensureTesseract();
-    // Use worker API to set PSM 6 (single block) — forces row-by-row reading
-    // which keeps labels and values on the same line for multi-column tables
-    const worker = await Tesseract.createWorker('eng', 1, {
-      logger: m => {
-        if (m.status === 'recognizing text') {
-          setOcrStatus('Scanning… ' + Math.round(m.progress * 100) + '%');
-          setOcrProgress(m.progress);
-        } else if (m.status === 'loading tesseract core' || m.status === 'initializing tesseract') {
-          setOcrStatus('Loading…');
-        }
-      }
-    });
-    await worker.setParameters({ tessedit_pageseg_mode: '6' });
+    const worker = await getOcrWorker();
+    if (gen !== ocrGen) return;
     const result = await worker.recognize(file);
-    await worker.terminate();
+    if (gen !== ocrGen) return;
+    ocrIdleTimer = setTimeout(stopOcrWorker, OCR_IDLE_MS);
     setOcrProgress(null);
+    setOcrStatus('');
     const rawText = result.data.text;
     document.getElementById('ocr-raw-text').value = rawText;
     document.getElementById('ocr-raw-output').style.display = 'block';
     const nutrition = parseNutritionTable(rawText);
     prefillManualForm(nutrition);
   } catch(e) {
+    if (gen !== ocrGen) { setOcrProgress(null); return; } // the user left; nothing to report
+    stopOcrWorker();
     setOcrProgress(null);
-    setOcrStatus('OCR failed: ' + e.message);
+    setOcrStatus('Label scan failed: ' + String(e && e.message ? e.message : e).replace(/^(Error:\s*)+/, ''));
     console.error('OCR error', e);
   }
 }
