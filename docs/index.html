@@ -1230,14 +1230,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-10-08.1 &middot; 8 Oct 2026</div>
+            <div class="version-badge">Beta &middot; 2 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one drops the wearable sync promise from the Exercise card, reads barcodes from photos and screenshots for computers without a camera, gives laptops and desktops a layout of their own across Today, Log Food, Settings and Fasting, lets you add recipe ingredients with the Enter key, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
+              Every release is driven by real use. This one makes two-way sync on the beta safe when the server's data is lost or restored, or a backup is imported. The one before dropped the wearable sync promise from the Exercise card, reads barcodes from photos and screenshots for computers without a camera, gives laptops and desktops a layout of their own across Today, Log Food, Settings and Fasting, lets you add recipe ingredients with the Enter key, keeps your custom foods list to foods you added, makes the chart dates readable again, and helps new users set their own targets.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1246,6 +1246,27 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fixed: Two-way sync never deletes by accident">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/>
+                  <path d="M18 2v4h-4M6 22v-4h4"/>
+                </svg>
+              </div>
+
+              <h3>Two-way sync keeps your log safe</h3>
+
+              <p class="t-body">
+                On the beta, two-way sync now only removes something from your other devices when you delete it. If your sync server's data is lost or restored from an older backup, or you import a backup, your devices merge their records back in and delete nothing.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Anything that goes missing on one device without being deleted comes back from your sync server. If a sync would remove records that no delete button removed, it pauses and lists them, and you can keep this device's data and upload it, delete them, or decide later. The sync server also keeps recent copies of your data so a mistake can be undone.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Removed: Wearable sync note">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
