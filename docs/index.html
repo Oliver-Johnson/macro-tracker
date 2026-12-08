@@ -1234,14 +1234,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-12-01.7 &middot; 2 Dec 2026</div>
+            <div class="version-badge">v2026-12-01.8 &middot; 2 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. This one adds Undo after a delete, makes the Android Back button close what is open instead of leaving the app, and turns the camera off when you leave the scanner. The update before made food search kinder to the free databases behind it, and the one before that made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
+              Every release is driven by real use. This one stops the app reloading itself by surprise, opens it quickly on a weak signal and from any link when offline, and makes barcode scanning work on more phones and offline. The update before added Undo after a delete, made the Android Back button close what is open instead of leaving the app, and turned the camera off when you leave the scanner. The one before that made food search kinder to the free databases behind it, and the one before that made the numbers add up: edited weights, Frequent foods, sodium, kJ-only products, recipes and the targets wizard all now give the figures you would expect. The one before that made sure the app tells you when your device is full instead of pretending to save, and earlier ones showed saved values as plain text, made backups safer and made sure everything you log lands on the right day.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1250,6 +1250,27 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="Fix: Offline and scanner">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>No surprise reloads, and a scanner that works in more places</h3>
+
+              <p class="t-body">
+                The app no longer reloads itself while you are using it. When a new version is ready, a small notice near the bottom of the screen says "A new version is ready. Tap to update." and nothing changes until you tap it. On a weak signal the app opens from its saved copy after about two and a half seconds, and offline it opens from any link.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  The barcode and label readers are now part of Macrolog instead of being downloaded from other websites, and are loaded only when needed. On iPhone and Firefox the barcode reader is saved for offline use soon after the app opens; the label reader is saved the first time you use it. Phones whose built-in barcode reader does not work now switch to Macrolog's own, or say plainly that scanning is not available and suggest Search or Manual. Error pages from the site or a food database are no longer saved. Label scans show progress while the reader loads and later ones start straight away, the app downloads itself twice instead of four times on a first visit or update, and Sync to Server shows your server's reason when it refuses an upload.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Fix: Undo, Back button and camera">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">

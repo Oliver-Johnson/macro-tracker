@@ -507,7 +507,7 @@ test.describe('updates', () => {
     expect(await kept(again)).toEqual(before);
   });
 
-  test('the next update after this version reloads the open app once, by itself', async () => {
+  test('the next update after this version offers a button and reloads only when it is tapped', async () => {
     const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
     const bump = f => fs.readFileSync(path.join(ROOT, f), 'utf8').split(CURRENT).join(next);
     const page = await context.newPage();
@@ -520,17 +520,24 @@ test.describe('updates', () => {
 
     serve.files = { page: bump('index.html'), sw: bump('sw.js') };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
-    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
     await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
+    expect(loads).toBe(0); // nothing reloads by itself
+    expect(await version(page)).toBe(CURRENT);
+
+    await page.locator('#update-notice').click();
+    await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
+    await page.waitForTimeout(2000);
     expect(loads).toBe(1);
+    await expect(page.locator('#update-notice')).toHaveCount(0);
     const now = await storage(page);
     expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
   });
 
-  // GitHub Pages' cache can serve the old page after the new worker. The page then reloads once
-  // for the newer worker, gets the old page again, and must stop there rather than loop.
-  test('an old copy of the page under a newer worker reloads once, not in a loop', async () => {
+  // GitHub Pages' cache can serve the old page after the new worker. The page offers the update,
+  // reloads once when it is tapped, gets the old page again, and never reloads by itself.
+  test('an old copy of the page under a newer worker reloads only when tapped, never in a loop', async () => {
     const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
     const page = await context.newPage();
     await page.goto('/');
@@ -541,12 +548,15 @@ test.describe('updates', () => {
 
     serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
+    await page.waitForTimeout(4000);
+    expect(loads).toBe(0);
+    await page.locator('#update-notice').click();
     await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
     await page.waitForLoadState();
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
     await page.waitForTimeout(5000);
-    // (not inCharge: asking the version here would make this old page reload again, as it should)
-    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, await caches.keys()])).toEqual([false, ['macro-tracker-' + next]]);
+    expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, (await caches.keys()).filter(k => !k.includes('-lib-'))])).toEqual([false, ['macro-tracker-' + next]]);
     expect(loads).toBe(1);
     expect(await version(page)).toBe(CURRENT);
   });
@@ -2113,6 +2123,33 @@ test.describe('two tabs, undo and the back button', () => {
     await expect(page.locator('#toast')).toContainText('Sync failed');
     await expect(page.locator('#toast')).toContainText('500');
   });
+
+  // The sync server (#29) refuses some uploads with a plain-text reason rather than JSON
+  test('a refused sync shows the server\'s plain-text reason as text, trimmed and cut short', async ({ page }) => {
+    await seedWith(page, {});
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    let reply;
+    await page.route('http://sync.test/**', route => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
+      return route.fulfill({ status: reply.status, contentType: 'text/plain', headers: cors, body: reply.body });
+    });
+    await page.goto('/');
+    const sync = () => page.evaluate(() => { document.getElementById('toast').textContent = ''; syncFoodLog(); });
+    reply = { status: 413, body: '  Upload too large:\n the limit is 5 MB  \n' };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed: Upload too large: the limit is 5 MB');
+    reply = { status: 400, body: 'Bad <b>request</b> ' + 'x'.repeat(400) };
+    await sync();
+    await expect(page.locator('#toast')).toContainText('Sync failed: Bad <b>request</b> xxx');
+    expect(await page.locator('#toast b').count()).toBe(0); // shown as text, never as markup
+    expect((await page.locator('#toast').textContent()).length).toBe('Sync failed: '.length + 200);
+    reply = { status: 413, body: '' };
+    await sync();
+    await expect(page.locator('#toast')).toHaveText('Sync failed — the server refused the upload (error 413)');
+  });
 });
 
 test.describe('targets wizard on a later day', () => {
@@ -2170,7 +2207,14 @@ test.describe('camera', () => {
       window.__detects = 0;
       window.__streams = [];
       // Stand-in for the platform detector (headless Chromium has none); __code is "in view"
-      window.BarcodeDetector = class { detect() { window.__detects++; return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []); } };
+      window.BarcodeDetector = class {
+        static getSupportedFormats() { return Promise.resolve(window.__formats || ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code']); }
+        detect() {
+          window.__detects++;
+          if (window.__detectFails) return Promise.reject(new DOMException('Barcode detection service unavailable.', 'NotSupportedError'));
+          return Promise.resolve(window.__code ? [{ rawValue: window.__code }] : []);
+        }
+      };
       const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
       navigator.mediaDevices.getUserMedia = async c => {
         if (window.__slowCamera) await new Promise(r => setTimeout(r, 400));
@@ -2281,5 +2325,150 @@ test.describe('camera', () => {
     await page.evaluate(() => { window.__code = '5000169005743'; });
     await expect(page.locator('#ing-weight-final')).toBeVisible();
     expect(await live(page)).toBe(0);
+  });
+
+  const UNAVAILABLE = 'Barcode scanning isn’t available in this browser right now. Check your connection, or use Search or Manual.';
+
+  test('a built-in detector that keeps failing hands over to the bundled reader, or says scanning is unavailable', async () => {
+    await page.goto('/');
+    expect(await page.evaluate(() => typeof ZXing)).toBe('undefined'); // not loaded at start-up
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { window.__detectFails = true; });
+    const btn = page.locator('[onclick="toggleScan()"]');
+    await btn.click();
+    // About ten failed reads, then the bundled reader (from vendor/) takes over with its own camera
+    await expect.poll(() => page.evaluate(() => typeof ZXing)).toBe('object');
+    await expect(page.locator('#scan-status')).toHaveText('Point camera at a barcode');
+    await expect.poll(() => live(page)).toBe(1);
+    expect(await page.evaluate(() => window.__streams.length)).toBe(2);
+    await btn.click();
+    expect(await live(page)).toBe(0);
+
+    // The bundled reader cannot be loaded either: a plain message, camera off, ready to try again
+    await page.route('**/vendor/zxing-0.23.0/**', route => route.abort());
+    await page.reload();
+    await openView(page, 'Log Food');
+    await page.evaluate(() => { window.__detectFails = true; });
+    await btn.click();
+    await expect(page.locator('#scan-status')).toHaveText(UNAVAILABLE);
+    expect(await live(page)).toBe(0);
+    await expect(btn).toHaveText('Start Camera');
+    expect(await page.evaluate(() => scanActive)).toBe(false);
+    // Same for the recipe ingredient scanner (the detector is already known to fail)
+    await openView(page, 'Recipes');
+    await page.getByRole('button', { name: '+ New' }).click();
+    await page.getByRole('button', { name: '+ Scan' }).click();
+    await expect(page.locator('#ing-scan-status')).toHaveText(UNAVAILABLE);
+    expect(await live(page)).toBe(0);
+  });
+
+  test('with no built-in detector the bundled reader scans a barcode, and nothing comes from another site', async () => {
+    const elsewhere = [];
+    page.on('request', r => { const u = new URL(r.url()); if (u.hostname !== '127.0.0.1' && !u.hostname.endsWith('openfoodfacts.org')) elsewhere.push(r.url()); });
+    await page.addInitScript(() => {
+      delete window.BarcodeDetector;
+      // The camera shows an EAN-13 barcode (5000169005743), drawn on a canvas
+      const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+      const R = L.map(c => c.replace(/./g, b => b === '0' ? '1' : '0'));
+      const G = R.map(c => [...c].reverse().join(''));
+      const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+      const d = '5000169005743'.split('').map(Number);
+      let bits = '101';
+      for (let i = 1; i <= 6; i++) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+      bits += '01010';
+      for (let i = 7; i <= 12; i++) bits += R[d[i]];
+      bits += '101';
+      navigator.mediaDevices.getUserMedia = async () => {
+        const c = document.createElement('canvas'); c.width = 640; c.height = 360;
+        const ctx = c.getContext('2d');
+        const draw = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 640, 360); ctx.fillStyle = '#000';
+          [...bits].forEach((b, i) => { if (b === '1') ctx.fillRect(130 + i * 4, 80, 4, 200); }); };
+        draw(); setInterval(draw, 100);
+        const s = c.captureStream(10); window.__streams.push(s); return s;
+      };
+    });
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('[onclick="toggleScan()"]').click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/, { timeout: 10000 });
+    await expect(page.locator('#weight-modal')).toContainText('Test beans');
+    expect(await page.evaluate(() => [...document.scripts].map(s => s.src).filter(Boolean))).toEqual([expect.stringMatching(/\/vendor\/zxing-0\.23\.0\/index\.min\.js$/)]);
+    expect(elsewhere).toEqual([]);
+  });
+});
+
+// The service worker, in a browser that allows it (the normal fixture blocks it)
+test.describe('offline and updates', () => {
+  let browser, context, errors;
+  test.beforeEach(async ({ playwright, browserName, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT || browserName !== 'chromium', 'one engine is enough for these');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
+    browser = await playwright.chromium.launch();
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, serviceWorkers: 'allow' });
+    errors = [];
+    context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+  });
+  test.afterEach(async () => {
+    if (!browser) return;
+    await browser.close();
+    browser = null;
+    expect(errors, 'uncaught errors on the page').toEqual([]);
+  });
+  const version = p => p.locator('#app-version').textContent();
+
+  test('the first visit never reloads itself, and the app then opens offline from any app address', async () => {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    const v = await version(page);
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Skip Tutorial' }).click();
+    await page.locator('#ob-weight').fill('82');
+    await page.waitForFunction(() => navigator.serviceWorker.controller); // installed and in charge
+    await page.waitForTimeout(500);
+    expect(loads).toBe(1);
+    await expect(page.locator('#ob-weight')).toHaveValue('82');
+    await expect(page.locator('#update-notice')).toHaveCount(0);
+    const keys = await page.evaluate(async () => (await caches.open((await caches.keys()).find(k => /^macro-tracker-\d/.test(k)))).keys().then(r => r.map(x => new URL(x.url).pathname)));
+    expect(keys).toContain('/');
+    expect(keys).not.toContain('/index.html'); // the page is stored once
+
+    // Offline. setOffline alone does not reach the service worker's own requests in every
+    // Playwright/Chromium pair (with CI's 1.56.1 the worker still reached the server, so
+    // /no-such-page got the server's 404 page), so every request is also refused here.
+    await context.setOffline(true);
+    await context.route('**/*', route => route.abort('internetdisconnected'));
+    for (const path of ['/', '/?x=1', '/index.html?utm_source=x', '/no-such-page']) {
+      const p = await context.newPage();
+      await p.goto(path);
+      await expect(p.locator('#app-version'), `${path} opened ${p.url()} "${await p.title()}"`).toHaveText(v, { timeout: 5000 });
+      await p.close();
+    }
+  });
+
+  test('a stalled connection opens the stored app after about 2.5 s, and an error page never replaces it', async () => {
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    const v = await version(page);
+    let mode = 'stall';
+    await context.route(url => url.pathname === '/', async route => {
+      if (!route.request().serviceWorker()) return route.continue();
+      if (mode === 'stall') { await new Promise(r => setTimeout(r, 8000)); return route.abort('timedout').catch(() => {}); }
+      return route.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service Unavailable</h1>' });
+    });
+    const t = Date.now();
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const took = Date.now() - t;
+    expect(took).toBeGreaterThan(2000);
+    expect(took).toBeLessThan(5000);
+    expect(await version(page)).toBe(v);
+    mode = '503';
+    await page.goto('/?after=503');
+    expect(await version(page)).toBe(v);
+    expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
   });
 });
