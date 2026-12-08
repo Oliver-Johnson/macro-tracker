@@ -40,6 +40,8 @@
     --fibre: #1ABC9C;
     --sugar-warn: #f59e0b;
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    /* The colour of the page's top edge: the phone's status bar copies it (see syncBarColour). Gradient overrides it. */
+    --bar-bg: var(--bg);
   }
   html.theme-light {
     --bg: #f5f5f7;
@@ -613,7 +615,10 @@
   html.style-gradient .water-btn, html.style-editorial .water-btn { color: var(--kcal); }
   html.style-gradient.theme-dark #water-display { color: #40c0f8 !important; }
   @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto #water-display { color: #40c0f8 !important; } }
-  html.style-gradient #app { background: linear-gradient(165deg,#2b2260 0%,#1e2a55 40%,#123f4d 100%); }
+  html.style-gradient { --bar-bg:#2b2260; }
+  html.style-gradient.theme-light { --bar-bg:#b8aaff; }
+  @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --bar-bg:#b8aaff; } }
+  html.style-gradient #app { background: linear-gradient(165deg,var(--bar-bg) 0%,#1e2a55 40%,#123f4d 100%); }
   html.style-gradient .card, html.style-gradient .water-card, html.style-gradient .exercise-card {
     background: rgba(255,255,255,.06);
     border: 1px solid rgba(255,255,255,.12);
@@ -622,7 +627,7 @@
   html.style-gradient body { font-family: 'Manrope',-apple-system,sans-serif; }
   html.style-gradient.theme-light #app,
   html.style-gradient.theme-light body {
-    background: linear-gradient(165deg, #b8aaff 0%, #a8c0ff 50%, #8ee0d8 100%);
+    background: linear-gradient(165deg, var(--bar-bg) 0%, #a8c0ff 50%, #8ee0d8 100%);
   }
   html.style-gradient.theme-light .card,
   html.style-gradient.theme-light .water-card,
@@ -657,7 +662,7 @@
   @media (prefers-color-scheme: light) {
     html.style-gradient.theme-auto #app,
     html.style-gradient.theme-auto body {
-      background: linear-gradient(165deg, #b8aaff 0%, #a8c0ff 50%, #8ee0d8 100%);
+      background: linear-gradient(165deg, var(--bar-bg) 0%, #a8c0ff 50%, #8ee0d8 100%);
     }
     html.style-gradient.theme-auto .card,
     html.style-gradient.theme-auto .water-card,
@@ -974,6 +979,35 @@
     html.style-bold #view-today, html.style-bold .view { padding-bottom: 40px; }
   }
 </style>
+<script>
+// Runs before the page is drawn: puts the saved style and theme on <html> and colours the phone's
+// status bar to match, so a slow load never shows the default look first. Anything missing,
+// unreadable or unknown falls back to the default. applyStyle/applyTheme below use the same checks.
+var MT_STYLES = ['current','bold','gradient','zen','soft','editorial','retro'], MT_THEMES = ['dark','light','auto'];
+function syncBarColour() {
+  try {
+    var c = getComputedStyle(document.documentElement).getPropertyValue('--bar-bg').trim();
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (c && m) m.setAttribute('content', c);
+  } catch (e) {}
+}
+(function () {
+  var style = 'current', theme = 'dark';
+  try {
+    var s = localStorage.getItem('mt_style'), t = localStorage.getItem('mt_theme');
+    if (MT_STYLES.indexOf(s) > -1) style = s;
+    if (MT_THEMES.indexOf(t) > -1) theme = t;
+  } catch (e) {}
+  var cl = document.documentElement.classList;
+  cl.add('theme-' + theme);
+  if (style !== 'current') cl.add('style-' + style);
+  syncBarColour();
+  try { // Auto follows the device: the bar changes when the device switches between light and dark
+    var mq = window.matchMedia('(prefers-color-scheme: light)');
+    if (mq.addEventListener) mq.addEventListener('change', syncBarColour); else if (mq.addListener) mq.addListener(syncBarColour);
+  } catch (e) {}
+})();
+</script>
 </head>
 <body>
 <div id="app">
@@ -5741,13 +5775,37 @@ new MutationObserver(function() {
   document.body.classList.toggle('modal-open', hasModal);
 }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class', 'style', 'open'] });
 
-// Hide Bold nav when a text field is focused (keyboard open)
-document.addEventListener('focusin', e => {
-  if (e.target.matches('input, textarea, select')) document.body.classList.add('keyboard-open');
-});
-document.addEventListener('focusout', e => {
-  if (e.target.matches('input, textarea, select')) document.body.classList.remove('keyboard-open');
-});
+// Hide Bold nav only while the on-screen keyboard is really up: a field you type in has focus AND the
+// visible area is much shorter than the page. Switches, checkboxes, buttons, selects and sliders never count.
+const KEYBOARD_MIN_SHRINK = 120; // px; a browser toolbar sliding away is about 56
+let kbBaseHeight = 0, kbBaseWidth = 0;
+function isTextEntry(el) {
+  if (!el || !el.matches) return false;
+  if (el.matches('textarea') || el.isContentEditable) return true;
+  return el.matches('input') && ['text','search','number','email','tel','url','password',''].includes((el.getAttribute('type') || '').toLowerCase());
+}
+// Pure decision, so it can be tested with made-up sizes. vv is null where visualViewport is missing.
+function keyboardIsUp(textFocused, baseHeight, innerHeight, vv) {
+  if (!textFocused) return false;
+  if (!vv) return true; // no way to measure: fall back to "typing in a field means a keyboard"
+  const visible = Math.min(innerHeight, vv.height * (vv.scale || 1)); // zooming in is not a keyboard
+  return baseHeight - visible >= KEYBOARD_MIN_SHRINK;
+}
+function updateKeyboardState() {
+  const vv = window.visualViewport || null;
+  const textFocused = isTextEntry(document.activeElement);
+  // Remember the full height while no field is being typed in, and again after a rotation
+  if (!textFocused || kbBaseWidth !== window.innerWidth) { kbBaseHeight = window.innerHeight; kbBaseWidth = window.innerWidth; }
+  // Where the whole window shrinks for the keyboard (older Android, some WebViews), a rotation while it
+  // is up reads a short height; take the full height as soon as the keyboard closes, so it is seen next time
+  else if (window.innerHeight > kbBaseHeight) kbBaseHeight = window.innerHeight;
+  document.body.classList.toggle('keyboard-open', keyboardIsUp(textFocused, kbBaseHeight, window.innerHeight, vv));
+}
+document.addEventListener('focusin', () => setTimeout(updateKeyboardState, 0));
+document.addEventListener('focusout', () => setTimeout(updateKeyboardState, 0));
+window.addEventListener('resize', updateKeyboardState);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', updateKeyboardState);
+updateKeyboardState();
 
 // ═══════════════════════════════════════════════════
 //  UTILITIES
@@ -6337,6 +6395,7 @@ function toggleSavedFoods() {
 
 // ─── Theme (dark / light / auto) ───
 function applyTheme(theme) {
+  if (MT_THEMES.indexOf(theme) < 0) theme = 'dark';
   document.documentElement.classList.remove('theme-dark', 'theme-light', 'theme-auto');
   document.documentElement.classList.add('theme-' + (theme || 'dark'));
   ['dark','light','auto'].forEach(t => {
@@ -6345,6 +6404,7 @@ function applyTheme(theme) {
     if (btn) btn.style.flex = '1';
     if (btn) btn.style.fontSize = '13px';
   });
+  syncBarColour();
 }
 function setTheme(theme) {
   localStorage.setItem('mt_theme', theme);
@@ -6354,7 +6414,7 @@ applyTheme(localStorage.getItem('mt_theme') || 'dark');
 
 // ─── Visual style (current / bold / gradient / zen / soft / editorial / retro) ───
 function applyStyle(style) {
-  style = style || 'current';
+  if (MT_STYLES.indexOf(style) < 0) style = 'current';
   document.documentElement.classList.remove('style-bold','style-gradient','style-zen','style-soft','style-editorial','style-retro');
   if (style !== 'current') document.documentElement.classList.add('style-' + style);
   ['current','bold','gradient','zen','soft','editorial','retro'].forEach(s => {
@@ -6368,19 +6428,7 @@ function applyStyle(style) {
   if (fontFamily && document.fonts && document.fonts.load) {
     setTimeout(() => { try { fontFamily[1].forEach(w => document.fonts.load(w + ' 16px ' + fontFamily[0]).catch(() => {})); } catch (e) {} }, 2000);
   }
-  const themeColorMap = {
-    'current': '#0f0f13',
-    'bold': '#0d0d0d',
-    'soft': '#1c1424',
-    'editorial': '#f5f0e8',
-    'zen': '#1a1a22',
-    'gradient': '#2b2260',
-    'retro': '#0a0a0a'
-  };
-  const tc = themeColorMap[style] || '#0f0f13';
-  let tcMeta = document.querySelector('meta[name="theme-color"]');
-  if (!tcMeta) { tcMeta = document.createElement('meta'); tcMeta.name = 'theme-color'; document.head.appendChild(tcMeta); }
-  tcMeta.content = tc;
+  syncBarColour();
 }
 function setStyle(style) {
   localStorage.setItem('mt_style', style);
