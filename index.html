@@ -854,19 +854,19 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="manual-kcal" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="manual-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="manual-protein" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="manual-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="manual-carbs" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="manual-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="manual-fat" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="manual-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -916,19 +916,19 @@
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Calories (kcal)</label>
-          <input type="number" id="qa-kcal" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="qa-kcal" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Protein (g)</label>
-          <input type="number" id="qa-protein" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="qa-protein" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Carbohydrates (g)</label>
-          <input type="number" id="qa-carbs" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="qa-carbs" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border);">
           <label style="font-size:14px; font-weight:600; color:var(--text);">Total Fat (g)</label>
-          <input type="number" id="qa-fat" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
+          <input type="number" id="qa-fat" min="0" placeholder="Required" style="width:96px; text-align:right; background:transparent; border:none; outline:none; font-size:14px; color:var(--text); -moz-appearance:textfield; appearance:textfield;">
         </div>
 
         <button type="button" onclick="var s=this.nextElementSibling;var open=!s.classList.contains('hidden');s.classList.toggle('hidden',open);this.querySelector('span.chevron').style.transform=open?'':'rotate(180deg)';" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:8px 0; background:none; border:none; cursor:pointer; font-size:11px; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase;">
@@ -1034,7 +1034,7 @@
       <div class="card-title">Daily Targets</div>
       <div class="field">
         <label>Calories (kcal)</label>
-        <input type="number" id="set-kcal" placeholder="2350">
+        <input type="number" id="set-kcal" placeholder="2500">
       </div>
       <div class="field-row">
         <div class="field">
@@ -1270,7 +1270,7 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.4</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.5</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -1708,7 +1708,7 @@
       <button class="meal-pill" onclick="selectEditMeal('Snacks',this)">Snacks</button>
     </div>
     <div class="field"><label>Name</label><input type="text" id="edit-name"></div>
-    <div class="field"><label>Weight (g)</label><input type="number" id="edit-weight" min="1"></div>
+    <div class="field"><label>Weight (g)</label><input type="number" id="edit-weight" min="1" oninput="rescaleEditEntry()"></div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
       <div class="field" style="margin-bottom:0;"><label>Calories</label><input type="number" id="edit-kcal" min="0" step="0.1"></div>
       <div class="field" style="margin-bottom:0;"><label>Protein (g)</label><input type="number" id="edit-protein" min="0" step="0.1"></div>
@@ -1726,10 +1726,16 @@
     <button class="modal-close" onclick="closeModal('recipe-log-modal')">✕</button>
     <div class="modal-title" id="recipe-log-title">Log Recipe</div>
     <div id="recipe-log-info" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
+    <div class="meal-pills" id="recipe-meal-pills">
+      <button class="meal-pill" onclick="selectRecipeMeal('Breakfast',this)">Breakfast</button>
+      <button class="meal-pill" onclick="selectRecipeMeal('Lunch',this)">Lunch</button>
+      <button class="meal-pill" onclick="selectRecipeMeal('Dinner',this)">Dinner</button>
+      <button class="meal-pill" onclick="selectRecipeMeal('Snacks',this)">Snacks</button>
+    </div>
     <div class="portion-btns">
-      <button class="portion-btn" onclick="setPortionFraction(1)">1 portion</button>
-      <button class="portion-btn" onclick="setPortionFraction(0.5)">½ portion</button>
-      <button class="portion-btn" onclick="setPortionFraction(0.25)">¼ portion</button>
+      <button class="portion-btn" onclick="setPortionFraction(1)">Whole recipe</button>
+      <button class="portion-btn" onclick="setPortionFraction(0.5)">Half</button>
+      <button class="portion-btn" onclick="setPortionFraction(0.25)">Quarter</button>
     </div>
     <div class="field">
       <label>Or custom weight (grams)</label>
@@ -1758,7 +1764,11 @@
     </div>
     <div class="field">
       <label>Total cooked weight (grams)</label>
-      <input type="number" id="recipe-total-weight" placeholder="e.g. 800" oninput="saveRecipeDraft()">
+      <input type="number" id="recipe-total-weight" placeholder="e.g. 800" min="0" oninput="saveRecipeDraft()">
+    </div>
+    <div class="field">
+      <label>Servings (optional)</label>
+      <input type="number" id="recipe-servings" placeholder="e.g. 4" min="1" step="1" oninput="saveRecipeDraft()">
     </div>
     <div style="margin-bottom:12px;">
       <button type="button" onclick="toggleRecipePanCalc()" style="background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:0;display:flex;align-items:center;gap:4px;">
@@ -1780,6 +1790,7 @@
     <div id="recipe-nutrition-preview" style="font-size:12px; color:var(--muted); margin-bottom:12px;"></div>
     <button class="btn btn-primary" onclick="saveRecipe()">Save Recipe</button>
     <button id="recipe-clear-draft-btn" class="btn btn-secondary" style="margin-top:8px;display:none;" onclick="clearRecipeDraft()">Clear draft</button>
+    <button id="recipe-delete-btn" class="btn btn-secondary" style="margin-top:8px;display:none;color:var(--danger);" onclick="deleteRecipe()">Delete recipe</button>
   </div>
 </div>
 
@@ -2148,6 +2159,31 @@ function readNumber(v, min = -Infinity, max = Infinity) {
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
 
+// A number typed into a form field: null when the field is blank, NaN when it is negative.
+function typedNumber(id) {
+  const v = document.getElementById(id).value;
+  if (!String(v).trim()) return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : NaN;
+}
+// True (and says so) when any of these fields holds a negative number.
+function refuseNegative(ids) {
+  if (!ids.some(id => Number.isNaN(typedNumber(id)))) return false;
+  toast('Numbers can\'t be negative');
+  return true;
+}
+
+// Sodium is stored in grams. Manual and Quick Add used to store the milligrams as typed, so a
+// value that is impossible as grams (saltier than pure salt, which is 40% sodium) is read as mg.
+// forGrams: the food weight the value is for (100 for a saved food's per-100 g figure); without
+// one, more than 100 g of sodium is taken as milligrams. Stored records are never rewritten.
+function sodiumGrams(v, forGrams) {
+  const n = readNumber(v, 0);
+  if (n === null) return 0;
+  const w = readNumber(forGrams, 0);
+  return n > (w ? w * 0.4 : 100) ? n / 1000 : n;
+}
+
 // ═══════════════════════════════════════════════════
 //  DISPLAY PREFERENCES (tab/section visibility + admin)
 // ═══════════════════════════════════════════════════
@@ -2288,8 +2324,10 @@ function populateDisplayPrefToggles() {
   });
 }
 
+// The targets used until the user sets their own.
+const DEFAULT_SETTINGS = { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60, waterTarget: 2000 };
 function getSettings() {
-  return withDefaults(LS.get('mt_settings', {}), { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60 });
+  return withDefaults(LS.get('mt_settings', {}), DEFAULT_SETTINGS);
 }
 function getLogs() { return LS.get('mt_logs', []); }
 function getRecipes() { return LS.get('mt_recipes', []); }
@@ -2637,7 +2675,7 @@ function openEditEntry(dateKey, idx) {
     const hit = Object.entries(cache).find(([, f]) => f.name === e.name);
     if (hit) barcode = hit[0];
   }
-  editEntryRef = { dateKey, idx, barcode };
+  editEntryRef = { dateKey, idx, barcode, entry: { ...e } };
   selectedEditMeal = e.meal || 'Breakfast';
   document.querySelectorAll('#edit-meal-pills .meal-pill').forEach(b => {
     b.classList.toggle('active', b.textContent === selectedEditMeal);
@@ -2652,15 +2690,49 @@ function openEditEntry(dateKey, idx) {
   openModal('edit-entry-modal');
 }
 
+// Changing the weight rescales the four figures from the entry as it was opened (per 100 g when
+// known, else in proportion). Only a weight change does this, so figures typed afterwards stay.
+const EDIT_MACROS = { kcal: 'per100kcal', protein: 'per100protein', carbs: 'per100carbs', fat: 'per100fat' };
+function rescaleEditEntry() {
+  if (!editEntryRef) return;
+  const e = editEntryRef.entry;
+  const w = typedNumber('edit-weight');
+  const oldW = readNumber(e.weight, 0);
+  if (!(w > 0)) return;
+  for (const [k, per100] of Object.entries(EDIT_MACROS)) {
+    const basis = readNumber(e[per100], 0);
+    // The per 100 g figure only while the entry still matches it (not after a figure was edited by hand)
+    const fits = basis !== null && (!oldW || Math.abs(basis * oldW / 100 - num(e[k])) < 0.1);
+    let v;
+    if (fits) v = basis * w / 100;
+    else if (oldW) v = num(e[k]) * w / oldW;
+    else continue; // no weight to scale from (Quick Add)
+    document.getElementById('edit-' + k).value = r1(v);
+  }
+}
+
 function confirmEditEntry() {
   if (!editEntryRef) return;
+  // A negative figure is refused, unless it is one the entry already held (so it can still be edited)
+  const o = editEntryRef.entry;
+  const asOpened = k => document.getElementById('edit-' + k).value === String(k === 'weight' ? (o.weight || '') : r1(o[k]));
+  if (refuseNegative(['weight', 'kcal', 'protein', 'carbs', 'fat'].filter(k => !asOpened(k)).map(k => 'edit-' + k))) return false;
   const { dateKey, idx } = editEntryRef;
   const newDateKey = document.getElementById('edit-date').value || dateKey;
   const day = getDayLog(dateKey);
   const e = day.entries[idx];
   e.meal = selectedEditMeal;
   e.name = document.getElementById('edit-name').value.trim() || e.name;
+  const oldWeight = readNumber(e.weight, 0);
   e.weight = parseFloat(document.getElementById('edit-weight').value) || e.weight;
+  // Fibre, sugar, sodium and the other extras are not on the form: scale them with the weight
+  if (oldWeight && e.weight > 0 && e.weight !== oldWeight) {
+    const f = e.weight / oldWeight;
+    for (const k of ['fibre', 'sugar', 'satFat', 'sodium', 'potassium', 'cholesterol']) {
+      const v = readNumber(e[k], 0);
+      if (v) e[k] = Math.round(v * f * 1000) / 1000;
+    }
+  }
   e.kcal = parseFloat(document.getElementById('edit-kcal').value) || 0;
   e.protein = parseFloat(document.getElementById('edit-protein').value) || 0;
   e.carbs = parseFloat(document.getElementById('edit-carbs').value) || 0;
@@ -3006,14 +3078,24 @@ async function fetchOFFBarcode(barcode) {
       fibre:  parseFloat(n['fiber_100g']) || parseFloat(n['fibers_100g']) || 0,
       sugar:  parseFloat(n['sugars_100g']) || 0,
       sodium: parseFloat(n['sodium_100g']) || 0,
-      kcal:   parseFloat(n['energy-kcal_100g']) || 0,
+      kcal:   offKcal(n),
       protein:parseFloat(n['proteins_100g']) || 0,
       carbs:  parseFloat(n['carbohydrates_100g']) || 0,
       fat:    parseFloat(n['fat_100g']) || 0,
       name:   p.product_name_en || p.product_name_gb || p.product_name || null,
-      defaultWeight: parseFloat(p.serving_quantity) || parseFloat(p.product_quantity) || null,
+      defaultWeight: parseFloat(p.serving_quantity) || null, // never the whole pack; the caller falls back to 100 g
     };
   } catch(e) { return null; }
+}
+
+// Calories per 100 g from Open Food Facts: kcal, else kJ / 4.184, else 4/4/9 from the macros.
+function offKcal(n) {
+  const kcal = parseFloat(n['energy-kcal_100g']);
+  if (kcal > 0) return kcal;
+  const kj = parseFloat(n['energy-kj_100g']) || parseFloat(n['energy_100g']); // energy_100g is in kJ
+  if (kj > 0) return r1(kj / 4.184);
+  const g = k => Math.max(0, parseFloat(n[k]) || 0);
+  return r1(4 * g('proteins_100g') + 4 * g('carbohydrates_100g') + 9 * g('fat_100g'));
 }
 
 function mergeOFFInto(base, off) {
@@ -3060,8 +3142,10 @@ async function lookupBarcode(barcode) {
       barcode
     };
     enrichFromSeed(food);
-    // Check custom foods by name
-    const byName = customs.find(f => f.name.toLowerCase() === food.name.toLowerCase());
+    // A saved food with the same name and no barcode yet (for example one typed in by hand) is this
+    // product; one with its own barcode is a different product. Unnamed products never match.
+    const key = (off.name || '').trim().toLowerCase();
+    const byName = key && key !== 'unknown' ? customs.find(f => !f.barcode && String(f.name || '').trim().toLowerCase() === key) : null;
     if (byName) {
       byName.barcode = barcode;
       mergeOFFInto(byName, food);
@@ -3088,7 +3172,7 @@ function offProductToFood(p) {
   const n = p.nutriments || {};
   return {
     name: p.product_name,
-    kcal: parseFloat(n['energy-kcal_100g']) || 0,
+    kcal: offKcal(n),
     protein: parseFloat(n['proteins_100g']) || 0,
     carbs: parseFloat(n['carbohydrates_100g']) || 0,
     fat: parseFloat(n['fat_100g']) || 0,
@@ -3212,6 +3296,7 @@ function pickSearchResult(i) {
 function getManualFood() {
   const name = document.getElementById('manual-name').value.trim();
   if (!name) { toast('Enter a food name'); return null; }
+  if (refuseNegative(['manual-kcal','manual-protein','manual-carbs','manual-fat','manual-fibre','manual-sugar','manual-satfat','manual-sodium','manual-potassium','manual-cholesterol'])) return null;
   return {
     name,
     kcal: parseFloat(document.getElementById('manual-kcal').value) || 0,
@@ -3221,7 +3306,7 @@ function getManualFood() {
     fibre: parseFloat(document.getElementById('manual-fibre').value) || 0,
     sugar: parseFloat(document.getElementById('manual-sugar').value) || 0,
     satFat: parseFloat(document.getElementById('manual-satfat').value) || 0,
-    sodium: parseFloat(document.getElementById('manual-sodium').value) || 0,
+    sodium: (parseFloat(document.getElementById('manual-sodium').value) || 0) / 1000, // typed in mg, stored in g
     potassium: parseFloat(document.getElementById('manual-potassium').value) || 0,
     cholesterol: parseFloat(document.getElementById('manual-cholesterol').value) || 0
   };
@@ -3281,10 +3366,11 @@ function showWeightModal(food, keepScanning) {
   const extras = [];
   if (food.fibre) extras.push(`Fibre ${r1(food.fibre)}g`);
   if (food.sugar) extras.push(`Sugar ${r1(food.sugar)}g`);
-  if (food.sodium) extras.push(`Na ${r1(food.sodium*1000)}mg`);
+  if (food.sodium) extras.push(`Na ${r1(sodiumGrams(food.sodium, 100)*1000)}mg`);
   if (extras.length) macroText += ' · ' + extras.join(' · ');
   document.getElementById('weight-modal-macros').textContent = macroText;
-  const missingData = (!food.kcal || food.kcal === 0) && (!food.protein || food.protein === 0);
+  // No calories on record: either nothing at all, or macros without the energy figure
+  const missingData = !(num(food.kcal) > 0);
   document.getElementById('weight-modal-warning').style.display = missingData ? '' : 'none';
   document.getElementById('weight-input').value = food.defaultWeight || 100;
   // Set default meal based on time
@@ -3309,7 +3395,7 @@ function confirmLogFood() {
     fat: r1(f.fat * factor),
     fibre: r1(((f.fibre||0) || FIBRE_LOOKUP[(f.name||'').toLowerCase()] || 0) * factor),
     sugar: r1((f.sugar||0) * factor),
-    sodium: r1((f.sodium||0) * factor),
+    sodium: r1(sodiumGrams(f.sodium, 100) * factor * 1000) / 1000,
     per100kcal: f.kcal,
     per100protein: f.protein,
     per100carbs: f.carbs,
@@ -3365,19 +3451,38 @@ function renderRecipes() {
   }).join('');
 }
 
+// A recipe's optional servings count (a whole number, at least 1 g each), or null.
+function recipeServings(r) {
+  const n = readNumber(r && r.servings, 1);
+  return n !== null && Number.isInteger(n) && n <= num(r.totalWeight) ? n : null;
+}
+
+let selectedRecipeMeal = 'Breakfast';
+function selectRecipeMeal(meal, btn) {
+  selectedRecipeMeal = meal;
+  document.querySelectorAll('#recipe-meal-pills .meal-pill').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
 function showRecipeOptions(i) {
   const r = getRecipes()[i];
   pendingRecipeForLog = r;
+  const servings = recipeServings(r);
   document.getElementById('recipe-log-title').textContent = r.name;
-  document.getElementById('recipe-log-info').textContent = `Total: ${r.totalWeight}g · ${Math.round(r.totalNutrition.kcal)} kcal`;
-  document.getElementById('recipe-weight-input').value = r.totalWeight;
-  document.querySelectorAll('.portion-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('recipe-log-info').textContent = `Total: ${num(r.totalWeight)}g · ${Math.round(num(r.totalNutrition.kcal))} kcal` +
+    (servings ? ` · ${servings} servings of ${r1(r.totalWeight / servings)}g` : '');
+  const labels = servings ? ['1 serving', '½ serving', '¼ serving'] : ['Whole recipe', 'Half', 'Quarter'];
+  document.querySelectorAll('#recipe-log-modal .portion-btn').forEach((b, j) => { b.textContent = labels[j]; b.classList.remove('active'); });
+  document.getElementById('recipe-weight-input').value = servings ? r1(r.totalWeight / servings) : r.totalWeight;
+  selectedRecipeMeal = defaultMeal();
+  document.querySelectorAll('#recipe-meal-pills .meal-pill').forEach(b => b.classList.toggle('active', b.textContent === selectedRecipeMeal));
   openModal('recipe-log-modal');
 }
 
 function setPortionFraction(frac) {
   const r = pendingRecipeForLog;
-  document.getElementById('recipe-weight-input').value = r1(r.totalWeight * frac);
+  const servings = recipeServings(r);
+  document.getElementById('recipe-weight-input').value = r1(r.totalWeight / (servings || 1) * frac);
   document.querySelectorAll('.portion-btn').forEach(b => b.classList.remove('active'));
   event.target.classList.add('active');
 }
@@ -3391,25 +3496,44 @@ function confirmLogRecipe() {
   if (!w || w <= 0) { toast('Enter a valid weight'); return; }
   const r = pendingRecipeForLog;
   const n = recipeNutritionForWeight(r, w);
-  if (!addEntryToLog({ id: uid(), name: r.name, weight: w, ...n })) return;
+  if (!addEntryToLog({ id: uid(), name: r.name, weight: w, meal: selectedRecipeMeal, ...n })) return;
   closeModal('recipe-log-modal');
   toast(`Added ${r.name}`);
 }
 
 function recipeNutritionForWeight(recipe, weightEaten) {
   const factor = weightEaten / recipe.totalWeight;
+  const t = recipe.totalNutrition;
+  // Recipes saved before fibre, sugar and sodium were totalled get them from their ingredients
+  const x = t.fibre === undefined ? recipeTotals(recipe.ingredients || []) : t;
   return {
-    kcal: r1(recipe.totalNutrition.kcal * factor),
-    protein: r1(recipe.totalNutrition.protein * factor),
-    carbs: r1(recipe.totalNutrition.carbs * factor),
-    fat: r1(recipe.totalNutrition.fat * factor)
+    kcal: r1(t.kcal * factor),
+    protein: r1(t.protein * factor),
+    carbs: r1(t.carbs * factor),
+    fat: r1(t.fat * factor),
+    fibre: r1(num(x.fibre) * factor),
+    sugar: r1(num(x.sugar) * factor),
+    sodium: Math.round(num(x.sodium) * factor * 1000) / 1000
   };
+}
+
+// Totals for a list of ingredients (each has per-100 g figures and a weight). Sodium in grams.
+function recipeTotals(ings) {
+  return ings.reduce((acc, ing) => {
+    const f = num(ing.weight) / 100;
+    return { kcal: acc.kcal + num(ing.kcal) * f, protein: acc.protein + num(ing.protein) * f,
+             carbs: acc.carbs + num(ing.carbs) * f, fat: acc.fat + num(ing.fat) * f,
+             fibre: acc.fibre + num(ing.fibre) * f, sugar: acc.sugar + num(ing.sugar) * f,
+             sodium: acc.sodium + sodiumGrams(ing.sodium, 100) * f };
+  }, { kcal:0, protein:0, carbs:0, fat:0, fibre:0, sugar:0, sodium:0 });
 }
 
 // ─── Create/Edit recipe ───
 function openCreateRecipe() {
   editingRecipe = null;
   document.getElementById('recipe-edit-title').textContent = 'New Recipe';
+  document.getElementById('recipe-delete-btn').style.display = 'none';
+  document.getElementById('recipe-servings').value = '';
   const draftRaw = localStorage.getItem('mt_recipe_draft');
   if (draftRaw) {
     try {
@@ -3419,6 +3543,7 @@ function openCreateRecipe() {
       document.getElementById('recipe-total-weight').value = draft.totalWeight || '';
       document.getElementById('recipe-pan-empty').value = draft.panEmpty || '';
       document.getElementById('recipe-pan-full').value = draft.panPlusFood || '';
+      document.getElementById('recipe-servings').value = draft.servings || '';
       calcRecipePanWeight();
       document.getElementById('recipe-clear-draft-btn').style.display = '';
     } catch(e) {
@@ -3450,8 +3575,28 @@ function openEditRecipe(i) {
   document.getElementById('recipe-edit-title').textContent = 'Edit Recipe';
   document.getElementById('recipe-name-input').value = r.name;
   document.getElementById('recipe-total-weight').value = r.totalWeight || '';
+  document.getElementById('recipe-servings').value = recipeServings(r) || '';
+  // The pan fields and "Clear draft" belong to a new recipe's draft, not to this one
+  document.getElementById('recipe-pan-empty').value = '';
+  document.getElementById('recipe-pan-full').value = '';
+  document.getElementById('recipe-clear-draft-btn').style.display = 'none';
+  document.getElementById('recipe-delete-btn').style.display = '';
   renderRecipeIngredients();
   openModal('recipe-edit-modal');
+}
+
+function deleteRecipe() {
+  if (!editingRecipe) return;
+  if (!confirm(`Delete the recipe "${editingRecipe.name}"?\n\nFood you have already logged from it stays in your log.`)) return;
+  // Exactly one recipe goes, even if older recipes have no id
+  const recipes = getRecipes();
+  const i = recipes.findIndex(r => r.id === editingRecipe.id && r.name === editingRecipe.name);
+  if (i >= 0) recipes.splice(i, 1);
+  if (!LS.set('mt_recipes', recipes)) return;
+  editingRecipe = null;
+  closeModal('recipe-edit-modal');
+  renderRecipes();
+  toast('Recipe deleted');
 }
 
 function renderRecipeIngredients() {
@@ -3486,11 +3631,7 @@ function updateIngredientWeight(i, val) {
 }
 
 function updateRecipePreview() {
-  const totals = editingRecipeIngredients.reduce((acc, ing) => {
-    const f = ing.weight / 100;
-    return { kcal: acc.kcal + ing.kcal * f, protein: acc.protein + ing.protein * f,
-             carbs: acc.carbs + ing.carbs * f, fat: acc.fat + ing.fat * f };
-  }, { kcal:0, protein:0, carbs:0, fat:0 });
+  const totals = recipeTotals(editingRecipeIngredients);
   document.getElementById('recipe-nutrition-preview').textContent =
     `Recipe totals: ${Math.round(totals.kcal)} kcal · P ${r1(totals.protein)}g · C ${r1(totals.carbs)}g · F ${r1(totals.fat)}g`;
 }
@@ -3616,12 +3757,12 @@ function addRecipeIngredient(mode) {
     content.innerHTML = `
       <div class="field"><label>Name</label><input type="text" id="ing-name" placeholder="Ingredient name"></div>
       <div class="field-row-4">
-        <div class="field"><label>Kcal/100g</label><input type="number" id="ing-kcal" placeholder="0"></div>
-        <div class="field"><label>Protein</label><input type="number" id="ing-prot" placeholder="0"></div>
-        <div class="field"><label>Carbs</label><input type="number" id="ing-carb" placeholder="0"></div>
-        <div class="field"><label>Fat</label><input type="number" id="ing-fat" placeholder="0"></div>
+        <div class="field"><label>Kcal/100g</label><input type="number" id="ing-kcal" placeholder="0" min="0"></div>
+        <div class="field"><label>Protein</label><input type="number" id="ing-prot" placeholder="0" min="0"></div>
+        <div class="field"><label>Carbs</label><input type="number" id="ing-carb" placeholder="0" min="0"></div>
+        <div class="field"><label>Fat</label><input type="number" id="ing-fat" placeholder="0" min="0"></div>
       </div>
-      <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight" placeholder="100"></div>
+      <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight" placeholder="100" min="0"></div>
       <button class="btn btn-primary" onclick="addManualIngredient()">Add</button>`;
     openModal('ingredient-modal');
     return;
@@ -3687,6 +3828,7 @@ function confirmIngredient() {
 function addManualIngredient() {
   const name = document.getElementById('ing-name').value.trim();
   if (!name) { toast('Enter ingredient name'); return; }
+  if (refuseNegative(['ing-kcal','ing-prot','ing-carb','ing-fat','ing-weight'])) return;
   const w = parseFloat(document.getElementById('ing-weight').value) || 100;
   editingRecipeIngredients.push({
     name, weight: w,
@@ -3706,12 +3848,11 @@ function saveRecipe() {
   if (!editingRecipeIngredients.length) { toast('Add at least one ingredient'); return; }
   const totalWeight = parseFloat(document.getElementById('recipe-total-weight').value);
   if (!totalWeight || totalWeight <= 0) { toast('Enter total cooked weight'); return; }
+  const servings = typedNumber('recipe-servings');
+  if (servings !== null && !(Number.isInteger(servings) && servings >= 1)) { toast('Servings must be a whole number'); return; }
+  if (servings > totalWeight) { toast('That is less than 1 g per serving'); return; }
 
-  const totalNutrition = editingRecipeIngredients.reduce((acc, ing) => {
-    const f = ing.weight / 100;
-    return { kcal: acc.kcal + ing.kcal * f, protein: acc.protein + ing.protein * f,
-             carbs: acc.carbs + ing.carbs * f, fat: acc.fat + ing.fat * f };
-  }, { kcal:0, protein:0, carbs:0, fat:0 });
+  const totalNutrition = recipeTotals(editingRecipeIngredients);
 
   const recipes = getRecipes();
   const recipe = {
@@ -3719,6 +3860,7 @@ function saveRecipe() {
     name, totalWeight, totalNutrition,
     ingredients: editingRecipeIngredients.slice()
   };
+  if (servings) recipe.servings = servings;
 
   if (editingRecipe) {
     const idx = recipes.findIndex(r => r.id === editingRecipe.id);
@@ -3750,9 +3892,9 @@ function renderSettings() {
   document.getElementById('set-protein').value = s.protein;
   document.getElementById('set-carbs').value = s.carbs;
   document.getElementById('set-fat').value = s.fat;
-  document.getElementById('set-fibre').value = s.fibre || 30;
-  document.getElementById('set-sugar-limit').value = s.sugarLimit || 60;
-  document.getElementById('set-water').value = s.waterTarget || 2000;
+  document.getElementById('set-fibre').value = s.fibre || DEFAULT_SETTINGS.fibre;
+  document.getElementById('set-sugar-limit').value = s.sugarLimit || DEFAULT_SETTINGS.sugarLimit;
+  document.getElementById('set-water').value = s.waterTarget || DEFAULT_SETTINGS.waterTarget;
   document.getElementById('set-sync-url').value = localStorage.getItem('syncServerUrl') || '';
   document.getElementById('set-sync-key').value = localStorage.getItem('syncApiKey') || '';
   const aiCfg = LS.get('mt_ai_settings', {});
@@ -3784,15 +3926,16 @@ function renderSettings() {
 
 function saveSettings() {
   const existing = getSettings();
-  const s = {
-    kcal: parseFloat(document.getElementById('set-kcal').value) || 2350,
-    protein: parseFloat(document.getElementById('set-protein').value) || 140,
-    carbs: parseFloat(document.getElementById('set-carbs').value) || 240,
-    fat: parseFloat(document.getElementById('set-fat').value) || 65,
-    fibre: parseFloat(document.getElementById('set-fibre').value) || 30,
-    sugarLimit: parseFloat(document.getElementById('set-sugar-limit').value) || 60,
-    waterTarget: parseFloat(document.getElementById('set-water').value) || 2000
-  };
+  // A blank field keeps the previous value; zero or negative targets are refused.
+  const fields = { kcal: 'set-kcal', protein: 'set-protein', carbs: 'set-carbs', fat: 'set-fat',
+    fibre: 'set-fibre', sugarLimit: 'set-sugar-limit', waterTarget: 'set-water' };
+  const s = { ...existing };
+  for (const [key, id] of Object.entries(fields)) {
+    const v = typedNumber(id);
+    if (v === null) continue;
+    if (!(v > 0)) { toast('Targets must be more than 0'); return; }
+    s[key] = v;
+  }
   if (!LS.set('mt_settings', s)) return;
   const daily = getDailyTargets();
   daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre };
@@ -4596,8 +4739,9 @@ function toast(msg) {
 function getWeightLog() { return LS.get('mt_weight_log', []); }
 
 function logWeightToday(val) {
+  if (!String(val).trim()) return;
   const w = parseFloat(val);
-  if (!w || w < 20 || w > 300) return;
+  if (!w || w < 20 || w > 300) { toast('Enter a weight between 20 and 300 kg'); return; }
   const log = getWeightLog();
   const idx = log.findIndex(e => e.date === viewingDate);
   if (idx >= 0) log[idx].weight = w;
@@ -4756,10 +4900,12 @@ function pickFrequentFood(i) {
   const per100protein = f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein);
   const per100carbs = f.per100carbs ?? (f.weight ? r1(f.carbs * 100 / f.weight) : f.carbs);
   const per100fat = f.per100fat ?? (f.weight ? r1(f.fat * 100 / f.weight) : f.fat);
+  // Fibre, sugar and sodium on an entry are for its weight: turn them back into per 100 g too
+  const per100 = v => f.weight ? num(v) * 100 / f.weight : num(v);
   showWeightModal({
     name: f.name, barcode: f.barcode,
     kcal: per100kcal, protein: per100protein, carbs: per100carbs, fat: per100fat,
-    fibre: f.fibre, sugar: f.sugar, sodium: f.sodium,
+    fibre: per100(f.fibre), sugar: per100(f.sugar), sodium: per100(sodiumGrams(f.sodium, f.weight)),
     defaultWeight: f.weight || f.defaultWeight || 100
   });
 }
@@ -4768,6 +4914,7 @@ function pickFrequentFood(i) {
 //  QUICK ADD
 // ═══════════════════════════════════════════════════
 function confirmQuickAdd() {
+  if (refuseNegative(['qa-kcal','qa-protein','qa-carbs','qa-fat','qa-fibre','qa-sugar','qa-satfat','qa-sodium','qa-potassium','qa-cholesterol'])) return;
   const kcal = parseFloat(document.getElementById('qa-kcal').value) || 0;
   const protein = parseFloat(document.getElementById('qa-protein').value) || 0;
   const carbs = parseFloat(document.getElementById('qa-carbs').value) || 0;
@@ -4777,7 +4924,7 @@ function confirmQuickAdd() {
   const fibre = parseFloat(document.getElementById('qa-fibre').value) || 0;
   const sugar = parseFloat(document.getElementById('qa-sugar').value) || 0;
   const satFat = parseFloat(document.getElementById('qa-satfat').value) || 0;
-  const sodium = parseFloat(document.getElementById('qa-sodium').value) || 0;
+  const sodium = (parseFloat(document.getElementById('qa-sodium').value) || 0) / 1000; // typed in mg, stored in g
   const potassium = parseFloat(document.getElementById('qa-potassium').value) || 0;
   const cholesterol = parseFloat(document.getElementById('qa-cholesterol').value) || 0;
   if (!addEntryToLog({ id: uid(), name, meal: selectedQAMeal, kcal, protein, carbs, fat, fibre, sugar, satFat, sodium, potassium, cholesterol, weight: null, barcode: null })) return;
@@ -5065,23 +5212,34 @@ function parseNutritionTable(text) {
     { key: 'fat',     regex: /\bfat[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
     { key: 'fibre',   regex: /fib(?:re|er)[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
     { key: 'sugar',   regex: /sugars?[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
-    { key: 'sodium',  regex: /(?:salt|sodium)[^\d]*(\d+(?:[.,]\d+)?)\s*[g9¢]?(?!\s*%)/i },
+    // Filled into the Sodium (mg) field: salt in g is 40% sodium; sodium may be given in g or mg
+    // The whole number is taken (never "2" out of "20%")
+    { key: 'sodium',  regex: /(salt|sodium)[^\d]*(\d+(?:[.,]\d+)?)(?!\d|[.,]\d)\s*(mg|[g9¢])?(?!\s*%)/i, value: m => {
+      const unit = (m[3] || '').toLowerCase();
+      // "1,200 mg" has a thousands comma; anywhere else a comma is a decimal point
+      const v = parseFloat(unit === 'mg' && /^\d{1,3},\d{3}$/.test(m[2]) ? m[2].replace(',', '') : m[2].replace(',', '.'));
+      if (/salt/i.test(m[1])) return r1(v * 400);
+      if (unit === 'mg') return v;
+      if (unit) return r1(v * 1000);
+      // No unit: UK labels give sodium in grams with a decimal point (0.4), US labels whole milligrams (35)
+      return /[.,]/.test(m[2]) && v <= 40 ? r1(v * 1000) : v;
+    } },
   ];
 
   // Full-text pass
-  for (const { key, regex } of patterns) {
+  for (const { key, regex, value } of patterns) {
     if (nutrition[key] === null) {
       const m = full.match(regex);
-      if (m) nutrition[key] = parseFloat(m[1].replace(',', '.'));
+      if (m) nutrition[key] = value ? value(m) : parseFloat(m[1].replace(',', '.'));
     }
   }
 
   // Line-by-line pass — catches labels and their first value on same line
   for (const line of lines) {
-    for (const { key, regex } of patterns) {
+    for (const { key, regex, value } of patterns) {
       if (nutrition[key] === null) {
         const m = line.match(regex);
-        if (m) nutrition[key] = parseFloat(m[1].replace(',', '.'));
+        if (m) nutrition[key] = value ? value(m) : parseFloat(m[1].replace(',', '.'));
       }
     }
   }
@@ -5128,7 +5286,8 @@ function saveRecipeDraft() {
     totalWeight: document.getElementById('recipe-total-weight').value,
     ingredients: editingRecipeIngredients.slice(),
     panEmpty: document.getElementById('recipe-pan-empty').value,
-    panPlusFood: document.getElementById('recipe-pan-full').value
+    panPlusFood: document.getElementById('recipe-pan-full').value,
+    servings: document.getElementById('recipe-servings').value
   };
   // A safety net while typing; the recipe itself is checked when it is saved.
   if (!LS.setText('mt_recipe_draft', JSON.stringify(draft), true)) return;
@@ -5140,6 +5299,7 @@ function clearRecipeDraft() {
   editingRecipeIngredients = [];
   document.getElementById('recipe-name-input').value = '';
   document.getElementById('recipe-total-weight').value = '';
+  document.getElementById('recipe-servings').value = '';
   document.getElementById('recipe-clear-draft-btn').style.display = 'none';
   renderRecipeIngredients();
   toast('Draft cleared');
@@ -5175,7 +5335,7 @@ function calcRecipePanWeight() {
   const full = parseFloat(document.getElementById('recipe-pan-full').value) || 0;
   const net = full - empty;
   if (net > 0) {
-    document.getElementById('recipe-total-weight').value = net;
+    document.getElementById('recipe-total-weight').value = r1(net);
     saveRecipeDraft();
   }
 }
@@ -5184,7 +5344,7 @@ function calcPanWeight() {
   const empty = parseFloat(document.getElementById('pan-empty').value) || 0;
   const full = parseFloat(document.getElementById('pan-full').value) || 0;
   const net = full - empty;
-  if (net > 0) document.getElementById('weight-input').value = net;
+  if (net > 0) document.getElementById('weight-input').value = r1(net);
 }
 
 // ─── Saved foods toggle ───
@@ -5314,7 +5474,7 @@ function getHistData() {
       kcal:    acc.kcal    + (parseFloat(e.kcal)     || 0),
       fibre:   acc.fibre   + (parseFloat(e.fibre)    || 0),
       sugar:   acc.sugar   + (parseFloat(e.sugar)    || 0),
-      sodium:  acc.sodium  + (parseFloat(e.sodium)   || 0),
+      sodium:  acc.sodium  + sodiumGrams(e.sodium, e.weight),
     }), { protein:0, carbs:0, fat:0, kcal:0, fibre:0, sugar:0, sodium:0 });
     const targets = getTargetsForDate(dateKey);
     return { dateKey, totals, targets, hasData: entries.length > 0 };
@@ -5585,7 +5745,7 @@ function showMacroBreakdown(macroKey, displayName, unit) {
     .map(e => ({
       name: e.name || 'Unknown',
       meal: e.meal || '',
-      value: parseFloat(e[macroKey]) || 0
+      value: macroKey === 'sodium' ? sodiumGrams(e.sodium, e.weight) : (parseFloat(e[macroKey]) || 0)
     }))
     .filter(e => e.value > 0)
     .sort((a, b) => b.value - a.value);
@@ -6033,6 +6193,8 @@ let obGoalAdj = -300;
 let obSex = 'male';
 let obDietType = 'standard';
 
+const OB_MIN_KCAL = 1200; // lowest calorie target the wizard sets (or maintenance, if lower)
+const OB_MAX_ADJ = 1000;  // largest custom surplus or deficit, kcal a day
 const OB_DIETS = {
   standard:    { p: 0.25, c: 0.45, f: 0.30 },
   high_protein:{ p: 0.35, c: 0.35, f: 0.30 },
@@ -6115,7 +6277,7 @@ function obNext(step) {
     const w = parseFloat(document.getElementById('ob-weight').value);
     const h = parseFloat(document.getElementById('ob-height').value);
     const a = parseFloat(document.getElementById('ob-age').value);
-    if (!w || !h || !a || w < 30 || h < 100 || a < 10) { toast('Fill in all body stats'); return; }
+    if (!w || !h || !a || w < 30 || h < 100 || a < 10 || w > 300 || h > 250 || a > 100) { toast('Fill in all body stats'); return; }
   }
   document.getElementById('ob-step-' + step).classList.remove('active');
   document.getElementById('ob-step-' + (step + 1)).classList.add('active');
@@ -6137,7 +6299,7 @@ function obSelectActivity(el) {
 }
 
 function obSelectGoal(el) {
-  document.querySelectorAll('.goal-option').forEach(o => o.classList.remove('selected'));
+  document.querySelectorAll('.goal-option[data-adj]').forEach(o => o.classList.remove('selected'));
   el.classList.add('selected');
   const customRow = document.getElementById('ob-custom-adj-row');
   if (el.dataset.adj === 'custom') {
@@ -6172,13 +6334,27 @@ function obCalc() {
   const a = parseFloat(document.getElementById('ob-age').value) || 25;
   const bmr = 10 * w + 6.25 * h - 5 * a + (obSex === 'female' ? -161 : 5);
   const tdee = bmr * obActivityMult;
-  const kcal = Math.round(tdee + obGoalAdj);
+  // A custom change is limited to ±1000 kcal, and the target never goes below 1200 kcal or the
+  // person's own maintenance (TDEE), whichever is lower.
+  const adj = Math.max(-OB_MAX_ADJ, Math.min(OB_MAX_ADJ, obGoalAdj));
+  const wanted = Math.round(tdee + adj);
+  const floor = Math.round(Math.min(OB_MIN_KCAL, tdee));
+  const kcal = Math.max(wanted, floor);
   const d = OB_DIETS[obDietType] || OB_DIETS.standard;
-  const protein = Math.round(kcal * d.p / 4);
-  const fat     = Math.round(kcal * d.f / 9);
+  const protein = Math.max(0, Math.round(kcal * d.p / 4));
+  const fat     = Math.max(0, Math.round(kcal * d.f / 9));
   const carbs   = Math.max(0, Math.round(kcal * d.c / 4));
   const fibre = 30;
-  return { kcal, protein, carbs, fat, fibre, weight: w, bmr: Math.round(bmr), tdee: Math.round(tdee) };
+  return { kcal, protein, carbs, fat, fibre, weight: w, bmr: Math.round(bmr), tdee: Math.round(tdee),
+    adjLimited: adj !== obGoalAdj, floored: kcal > wanted };
+}
+
+// Plain-words notes for the preview when the wizard changed what was asked for.
+function obLimitNotes(c) {
+  const notes = [];
+  if (c.adjLimited) notes.push(`Your custom change is limited to ${OB_MAX_ADJ} kcal a day either way.`);
+  if (c.floored) notes.push(`Target raised to ${c.kcal} kcal: the wizard won't set a target below ${OB_MIN_KCAL} kcal, or below your maintenance if that is lower.`);
+  return notes.map(n => `<div class="ob-limit-note" style="margin-top:8px;color:var(--text);">${esc(n)}</div>`).join('');
 }
 
 function obUpdatePreview() {
@@ -6194,17 +6370,18 @@ function obUpdatePreview() {
       <div><span style="color:var(--carbs);">Carbs</span> <b>${c.carbs}g</b></div>
       <div><span style="color:var(--fat);">Fat</span> <b>${c.fat}g</b></div>
       <div><span style="color:var(--fibre);">Fibre</span> <b>${c.fibre}g</b></div>
-    </div>`;
+    </div>${obLimitNotes(c)}`;
 }
 
 function obFinish() {
   const c = obCalc();
-  // Save settings
-  const s = { kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat, fibre: c.fibre };
-  if (!LS.set('mt_settings', s)) return; // the wizard stays open
+  if (!(c.kcal > 0)) { toast('Check your body stats'); return; }
+  // Save settings over the existing ones, so the water target, sugar limit and the rest stay
+  const t = { kcal: c.kcal, protein: c.protein, carbs: c.carbs, fat: c.fat, fibre: c.fibre };
+  if (!LS.set('mt_settings', { ...LS.get('mt_settings', {}), ...t })) return; // the wizard stays open
   // Save today's targets
   const daily = getDailyTargets();
-  daily[todayKey()] = { ...s };
+  daily[todayKey()] = { ...t };
   if (!LS.set('mt_daily_targets', daily)) return;
   // Save first weight entry
   const wLog = getWeightLog();
@@ -6230,7 +6407,7 @@ function getWaterFor(dateKey) {
 
 function getWaterTarget() {
   const s = getSettings();
-  return s.waterTarget || 2000;
+  return s.waterTarget || DEFAULT_SETTINGS.waterTarget;
 }
 
 function addWater(ml) {
