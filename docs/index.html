@@ -1241,7 +1241,7 @@
             </h2>
 
             <p class="t-body">
-              Every release is driven by real use. The beta now has two-way sync that is safe when the server's data is lost or restored, barcodes read from photos and screenshots, a layout for laptops and desktops and a choice of visual styles. It also fixes recipes, Trends, custom foods, chart dates and the first-run tour, helps new users set their own targets, and no longer promises wearable sync. Each card below says what changed.
+              Every release is driven by real use. The beta now has two-way sync that is safe when the server's data is lost or restored, barcodes read from photos and screenshots, a layout for laptops and desktops and a choice of visual styles. It also fixes recipes, Trends, custom foods, chart dates and the first-run tour, helps new users set their own targets, and no longer promises wearable sync. Updates now reload the app once, with no frozen screen. Each card below says what changed.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1309,6 +1309,27 @@
               <div class="wipe-card__detail">
                 <p>
                   Anything that goes missing on one device without being deleted comes back from your sync server. If a sync would remove records that no delete button removed, it pauses and lists them, and you can keep this device's data and upload it, delete them, or decide later. When sync fails, the Sync button on Today says so. The sync server also keeps recent copies of your data so a mistake can be undone. It now needs an API key: if you run your own, start it with a key and enter the same key under Settings → Sync Server on each device.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Fix: Smoother updates">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
+                  <path d="M9 12l2 2 4-4"/>
+                </svg>
+              </div>
+
+              <h3>Updates no longer freeze the app</h3>
+
+              <p class="t-body">
+                If the app was open when an update arrived, it reloaded itself twice at once, and it could freeze on the screen it was showing until you closed it, or open slowly next time. Now an update reloads the app once and it opens straight away afterwards. Your first visit no longer reloads at all.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Your saved food, weights and settings were never at risk: they stayed exactly as they were in every case we tried.
                 </p>
               </div>
             </article>

@@ -1669,7 +1669,7 @@ function syncBarColour() {
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-10-08.1</div>
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.0</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
@@ -6015,22 +6015,45 @@ function debounceSearch() {
 // ═══════════════════════════════════════════════════
 //  PWA / SERVICE WORKER
 // ═══════════════════════════════════════════════════
+// The page reloads at most once, and only when a newer version takes over: two reloads at once
+// can cut each other off and freeze the app.
+let swReloading = false;
+function reloadOnce() {
+  if (swReloading) return;
+  swReloading = true;
+  window.location.reload();
+}
+
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js', { scope: './' }).then(registration => {
-    // Listen for a new SW installing — when it activates, reload to get fresh cache
-    registration.addEventListener('updatefound', () => {
-      const newWorker = registration.installing;
-      newWorker.addEventListener('statechange', () => {
-        if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-          // New version available — reload to activate
-          window.location.reload();
-        }
-      });
-    });
+    // A new worker that replaces a version from before December 2026 waits until a page of this
+    // version asks it to take over (see sw.js). This page asks, after a moment that lets open
+    // pages of the older version finish their own reload first.
+    const askToTakeOver = w => {
+      if (!w) return;
+      const ask = () => {
+        if (w.state === 'installed') setTimeout(() => { if (w.state === 'installed') w.postMessage({ type: 'take-over' }); }, 3000);
+      };
+      ask();
+      w.addEventListener('statechange', ask);
+    };
+    askToTakeOver(registration.waiting || registration.installing);
+    registration.addEventListener('updatefound', () => askToTakeOver(registration.installing));
   }).catch(e => console.warn('SW reg failed', e));
 
-  // Auto-reload when a new SW takes control
-  navigator.serviceWorker.addEventListener('controllerchange', () => { window.location.href = window.location.href; });
+  // When a new worker takes over, ask its version: reload once if it is newer than this page.
+  // Nothing happens on a first install or when this page is already the new version.
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const c = navigator.serviceWorker.controller;
+    if (c) c.postMessage({ type: 'version' });
+  });
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'version') return;
+    // The beta build stamps the worker as 'beta-YYYY-MM-DD.N'
+    const worker = parseAppVersion('Version ' + String(e.data.version).replace(/^beta-/, ''));
+    const page = parseAppVersion(document.documentElement.innerHTML);
+    if (worker && page && isNewerVersion(worker, page)) reloadOnce();
+  });
 }
 
 function parseAppVersion(html) {
@@ -6067,7 +6090,8 @@ async function checkForUpdate() {
       // Also trigger SW update so the new SW is installed
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update();
-      setTimeout(() => window.location.reload(), 1500);
+      // A new worker reloads the page once when it takes over; reload here only if there is none
+      if (!reg || !(reg.installing || reg.waiting)) setTimeout(reloadOnce, 1500);
     } else {
       toast(`Already up to date (${remote.raw})`);
     }
