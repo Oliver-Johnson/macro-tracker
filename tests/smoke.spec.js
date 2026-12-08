@@ -4176,3 +4176,284 @@ test.describe('speed: storage meter', () => {
     await expect(line).toContainText('(9%). At the rate you\'ve been logging, there\'s room for about 6 more years.');
   });
 });
+
+// ─── A computer: mouse, wheel, keyboard, printing ────────────────────────────
+
+test.describe('on a computer', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  const desktopOnly = testInfo => test.skip(testInfo.project.name !== 'desktop-chrome', 'mouse and keyboard on a wide screen');
+  const food = name => ({ id: 'id-' + name, name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 });
+  const names = async page => (await stored(page, 'mt_logs'))[0].entries.map(e => e.name);
+  const row = (page, name) => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+  const seedDay = page => page.addInitScript(() => {
+    if (sessionStorage.getItem('mt_test_seeded')) return;
+    sessionStorage.setItem('mt_test_seeded', '1');
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    localStorage.setItem('mt_tour_complete', '1');
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('mt_settings', JSON.stringify({ kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30, sugarLimit: 60 }));
+    const f = n => ({ id: 'id-' + n, name: n, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 });
+    localStorage.setItem('mt_logs', JSON.stringify([{ date: today, notes: '', entries: ['Apple', 'Bread', 'Cheese', 'Dates'].map(f) }]));
+    localStorage.setItem('mt_exercise_log', JSON.stringify([{ id: 'x1', date: today, name: 'Run', duration_min: 10, kcal_burned: 100 }]));
+    localStorage.setItem('mt_custom_foods', JSON.stringify([{ id: 'c1', name: 'Typed bar', kcal: 400, protein: 5, carbs: 50, fat: 20, barcode: '5000112637922' }]));
+  });
+
+  test('a double-click on Delete removes one food; Undo puts back every delete made while it shows', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    await row(page, 'Apple').getByTitle('Delete').dblclick();
+    expect(await names(page)).toEqual(['Bread', 'Cheese', 'Dates']);
+    await row(page, 'Cheese').getByTitle('Delete').click();
+    await expect(page.locator('#toast')).toContainText('Deleted 2');
+    await page.locator('#toast .toast-action').click();
+    expect(await names(page)).toEqual(['Apple', 'Bread', 'Cheese', 'Dates']);
+    await expect(page.locator('#toast')).toHaveText('Restored');
+    // A delete after the Undo has gone starts afresh
+    await row(page, 'Dates').getByTitle('Delete').click();
+    await expect(page.locator('#toast')).toHaveText(/^DeletedUndo$/);
+  });
+
+  test('the mouse wheel over a number field scrolls the page and never changes the number', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await seedDay(page);
+    await page.goto('/');
+    await openView(page, 'Settings');
+    await page.locator('#set-kcal').click();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => page.locator('#view-settings').evaluate(v => v.scrollTop)).toBeGreaterThan(0);
+    await expect(page.locator('#set-kcal')).toHaveValue('2000');
+    await expect(page.locator('#set-kcal')).toBeFocused();
+  });
+
+  test('the menu shows the page chosen, closing Macro History or a sheet first', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    await page.locator('#dashboard-card').click({ position: { x: 8, y: 8 } });
+    await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
+    await navButton(page, 'Trends').click();
+    await expect(page.locator('#view-history')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#view-trends')).toHaveClass(/\bactive\b/);
+    await openView(page, 'Today');
+    await page.evaluate(() => openExerciseModal());
+    await expect(page.locator('#exercise-modal')).toHaveClass(/\bopen\b/);
+    await navButton(page, 'Settings').click();
+    await expect(page.locator('#exercise-modal')).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#view-settings')).toHaveClass(/\bactive\b/);
+    await expect.poll(() => page.evaluate(() => [overlayStack.length, historyDepth])).toEqual([0, 0]);
+  });
+
+  test('Enter in a target saves it; leaving with unsaved targets says so and offers Save', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    await openView(page, 'Settings');
+    await page.fill('#set-kcal', '2100');
+    await page.locator('#set-kcal').press('Enter');
+    await expect(page.locator('#toast')).toHaveText('Targets saved!');
+    expect((await stored(page, 'mt_settings')).kcal).toBe(2100);
+    // Leaving unchanged says nothing
+    await openView(page, 'Trends');
+    await expect(page.locator('#toast')).not.toContainText('not saved');
+    await openView(page, 'Settings');
+    await page.fill('#set-kcal', '2345');
+    await openView(page, 'Trends');
+    await expect(page.locator('#toast')).toContainText('Targets not saved');
+    expect((await stored(page, 'mt_settings')).kcal).toBe(2100); // nothing saved silently
+    await page.locator('#toast .toast-action').click();
+    expect((await stored(page, 'mt_settings')).kcal).toBe(2345);
+    // Back on Settings (its fields filled again from storage) before pressing Save: Save still
+    // stores what was typed, and never says "saved" over the old values
+    await openView(page, 'Settings');
+    await page.fill('#set-kcal', '2222');
+    await openView(page, 'Trends');
+    await openView(page, 'Settings');
+    await expect(page.locator('#set-kcal')).toHaveValue('2345');
+    await page.locator('#toast .toast-action').click();
+    await expect(page.locator('#toast')).toHaveText('Targets saved!');
+    expect((await stored(page, 'mt_settings')).kcal).toBe(2222);
+    await expect(page.locator('#set-kcal')).toHaveValue('2222');
+  });
+
+  test('with no camera, Log Food says so and a barcode can be typed', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await page.addInitScript(() => {
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+    });
+    await seedDay(page);
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#log-scan').getByRole('button', { name: 'Start Camera' }).click();
+    await expect(page.locator('#scan-status')).toContainText('No camera found');
+    await expect(page.locator('#toast')).toHaveText('No camera found');
+    await page.fill('#barcode-input', '12');
+    await page.locator('#barcode-input').press('Enter');
+    await expect(page.locator('#toast')).toContainText('Enter the 8 to 14 digits');
+    await page.fill('#barcode-input', '5000112637922');
+    await page.locator('#barcode-entry').getByRole('button', { name: 'Look up' }).click();
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#weight-modal')).toContainText('Typed bar');
+    await expect(page.locator('#weight-input')).toBeFocused(); // a mouse user can type the grams at once
+  });
+
+  test('sheets open with the cursor in their main field with a mouse, and not on a touch screen', async ({ page }, testInfo) => {
+    test.skip(!['desktop-chrome', DAY_PROJECT].includes(testInfo.project.name), 'one computer and one phone');
+    const mouse = testInfo.project.name === 'desktop-chrome';
+    await seedDay(page);
+    await page.goto('/');
+    const field = () => page.evaluate(() => document.activeElement.id);
+    await row(page, 'Bread').getByTitle('Edit').click();
+    await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
+    if (mouse) {
+      await expect.poll(field).toBe('edit-weight');
+      await page.keyboard.type('150');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('#edit-entry-modal')).not.toHaveClass(/\bopen\b/);
+      expect((await stored(page, 'mt_logs'))[0].entries[1].weight).toBe(150);
+      await page.evaluate(() => openExerciseModal());
+      await expect.poll(field).toBe('ex-name');
+      await page.keyboard.press('Escape');
+    } else {
+      await page.waitForTimeout(100);
+      expect(await page.evaluate(() => /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName))).toBe(false);
+      // The phone's Log Food is unchanged: no barcode box while the camera may work
+      expect(await page.evaluate(() => getComputedStyle(document.getElementById('barcode-entry')).display)).toBe('none');
+    }
+  });
+
+  test('printing gives the whole page in black on white, without the menu or buttons', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await seedDay(page);
+    await page.goto('/');
+    await page.evaluate(() => document.documentElement.classList.add('theme-dark'));
+    await page.emulateMedia({ media: 'print' });
+    const m = await page.evaluate(() => ({
+      nav: getComputedStyle(document.querySelector('nav')).display,
+      button: getComputedStyle(document.querySelector('#food-log-list button')).display,
+      color: getComputedStyle(document.querySelector('.log-name')).color,
+      bg: getComputedStyle(document.body).backgroundColor,
+      tall: document.documentElement.scrollHeight > innerHeight,
+    }));
+    expect(m).toEqual({ nav: 'none', button: 'none', color: 'rgb(0, 0, 0)', bg: 'rgb(255, 255, 255)', tall: true });
+    // Macro History open: that is what prints
+    await page.emulateMedia({ media: 'screen' });
+    await page.locator('#dashboard-card').click({ position: { x: 8, y: 8 } });
+    await page.emulateMedia({ media: 'print' });
+    expect(await page.evaluate(() => [getComputedStyle(document.getElementById('app')).display, getComputedStyle(document.getElementById('view-history')).position]))
+      .toEqual(['none', 'static']);
+  });
+
+  test('the tour shows and points at what each step describes, in words for the device', async ({ page }, testInfo) => {
+    test.skip(!['desktop-chrome', DAY_PROJECT].includes(testInfo.project.name), 'one computer and one phone');
+    const mouse = testInfo.project.name === 'desktop-chrome';
+    await page.goto('/');
+    await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Start Tour' }).click();
+    const seen = {};
+    for (let i = 0; i < 11; i++) {
+      await page.waitForTimeout(150);
+      const s = await page.evaluate(() => {
+        const step = TOUR_STEPS[tourStep], t = step.getTarget(), r = t && t.getBoundingClientRect();
+        return {
+          title: document.getElementById('tour-tt-title').textContent, body: document.getElementById('tour-tt-body').textContent,
+          view: document.querySelector('.view.active').id, want: step.view,
+          onScreen: !t || (r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 1),
+        };
+      });
+      seen[s.title] = s;
+      if (s.want) expect(s.view, s.title).toBe('view-' + s.want);
+      expect(s.onScreen, s.title + ': the highlighted part is on screen').toBe(true);
+      if (i === 10) break;
+      await page.locator('#tour-next-btn').click();
+    }
+    expect(seen['Log Food — Search'].onScreen).toBe(true);
+    expect(seen['Saved Foods'].view).toBe('view-settings');
+    const words = Object.values(seen).map(s => s.title + ' ' + s.body).join(' ');
+    if (mouse) { expect(words).not.toMatch(/\btap\b/i); expect(words).toContain('Click this card'); expect(seen['Install Macrolog']).toBeTruthy(); }
+    else { expect(words).not.toMatch(/\bclick\b/i); expect(words).toContain('Tap this card'); }
+  });
+
+  test('"Skip to menu" is first in the Tab order and takes focus to the menu', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    await page.keyboard.press('Tab');
+    const skip = page.getByRole('button', { name: 'Skip to menu' });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(navButton(page, 'Today')).toBeFocused();
+  });
+
+  test('controls respond to the pointer, and the calorie card\'s numbers can be selected', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    const border = loc => loc.evaluate(e => getComputedStyle(e).borderTopColor);
+    const btn = page.getByRole('button', { name: '📅 History' });
+    const before = await border(btn);
+    await btn.hover();
+    expect(await border(btn)).not.toBe(before);
+    // Drag across the numbers: they are selected and Macro History stays shut
+    const box = await page.locator('#kcal-remaining').boundingBox();
+    await page.mouse.move(box.x - 30, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width + 2, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toContain('1600');
+    await expect(page.locator('#view-history')).not.toHaveClass(/\bopen\b/);
+  });
+
+  test('chart text is at least 11px in a 1024 wide window', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await seedDay(page);
+    await page.goto('/');
+    const smallest = sel => page.evaluate(sel => {
+      const svg = document.querySelector(sel), k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+      return Math.min(...Array.from(svg.querySelectorAll('text')).map(t => parseFloat(t.getAttribute('font-size')) * k));
+    }, sel);
+    await openView(page, 'Trends');
+    expect(await smallest('#trends-svg')).toBeGreaterThanOrEqual(11);
+    await openView(page, 'Today');
+    await page.locator('#dashboard-card').click({ position: { x: 8, y: 8 } });
+    expect(await smallest('#hist-chart-svg')).toBeGreaterThanOrEqual(11);
+  });
+
+  test('a backup dropped on the window goes through the checked import; other files do nothing', async ({ page }, testInfo) => {
+    desktopOnly(testInfo);
+    await seedDay(page);
+    await page.goto('/');
+    const before = await allStorage(page);
+    const drop = (name, type, text) => page.evaluate(([name, type, text]) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([text], name, { type }));
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
+      document.querySelector('#view-today').dispatchEvent(over);
+      const ev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      document.querySelector('#view-today').dispatchEvent(ev);
+      return [over.defaultPrevented, ev.defaultPrevented];
+    }, [name, type, text]);
+    // Not a backup: turned away, nothing changes, the app stays
+    expect(await drop('photo.png', 'image/png', 'x')).toEqual([true, true]);
+    await expect(page.locator('#toast')).toContainText('Only a Macrolog backup file');
+    expect(await drop('notes.json', 'application/json', '{"hello":1}')).toEqual([true, true]);
+    await expect(page.locator('#toast')).toContainText('Nothing was imported');
+    expect(await allStorage(page)).toEqual(before);
+    // A real backup: the same question as Import JSON; saying no changes nothing
+    const backup = JSON.stringify({ app: 'macrolog', settings: { kcal: 1800, protein: 120, carbs: 180, fat: 60 } });
+    const asked = [];
+    page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
+    await drop('macrolog-backup.json', 'application/json', backup);
+    await expect.poll(() => asked.length).toBe(1);
+    expect(asked[0]).toContain('Import this backup?');
+    expect(await allStorage(page)).toEqual(before);
+    page.once('dialog', d => d.accept());
+    await drop('macrolog-backup.json', 'application/json', backup);
+    await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mt_settings')).kcal)).toBe(1800);
+    await expect(page).toHaveURL(/127\.0\.0\.1/);
+  });
+});
