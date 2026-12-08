@@ -1454,7 +1454,7 @@ function syncBarColour() {
       <div class="field">
         <label>Sync Server URL</label>
         <input type="url" id="set-sync-url" placeholder="https://your-tunnel.trycloudflare.com">
-        <input type="password" id="set-sync-key" placeholder="API key (SYNC_API_KEY on your server)" style="margin-top:6px;">
+        <input type="password" id="set-sync-key" placeholder="API key (required unless the server is local-only)" autocomplete="off" style="margin-top:6px;">
       </div>
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
       <button id="settings-sync-to-server-btn" class="btn btn-secondary" style="margin-top:8px;" onclick="syncNow()">Sync now</button>
@@ -1670,8 +1670,8 @@ function syncBarColour() {
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.2</div>
-        <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.3</div>
+        <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
         <div style="font-size:12px; color:var(--muted); margin-top:4px;">The backup has your logs, recipes, foods and settings. API keys and sync settings are not included.</div>
@@ -2859,7 +2859,7 @@ function renderToday() {
   if (bkg) bkg.textContent = Math.round(s.kcal).toLocaleString();
   const bkl = document.getElementById('big-kcal-left');
   if (bkl) bkl.textContent = Math.max(0, Math.round(s.kcal - totals.kcal)).toLocaleString();
-  const pill = (cls, lbl, val, goal) => `<div class="bp ${cls}"><div class="bp-lbl">${lbl}</div><div class="bp-num">${r1(val)}g</div><div class="bp-goal">/ ${goal}g</div></div>`;
+  const pill = (cls, lbl, val, goal) => `<div class="bp ${cls}"><div class="bp-lbl">${lbl}</div><div class="bp-num">${r1(val)}g</div><div class="bp-goal">/ ${num(goal)}g</div></div>`;
   const boldPills = document.getElementById('bold-pills');
   if (boldPills) boldPills.innerHTML = pill('p','Protein',totals.protein,s.protein) + pill('c','Carbs',totals.carbs,s.carbs) + pill('f','Fat',totals.fat,s.fat);
   const zenLine = document.getElementById('zen-macroline');
@@ -2887,7 +2887,7 @@ function renderToday() {
     return `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('${m}','${label === 'P' ? 'Protein' : label === 'C' ? 'Carbs' : 'Fat'}','g')" style="cursor:pointer;">
       <span class="bar-label">${label}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${pctM}%;background:${color};"></div></div>
-      <span class="bar-text">${r1(val)}/${s[m]}g</span>
+      <span class="bar-text">${r1(val)}/${num(s[m])}g</span>
     </div>`;
   }).join('');
 
@@ -2898,7 +2898,7 @@ function renderToday() {
   bars.innerHTML += `<div class="bar-row" onclick="event.stopPropagation();showMacroBreakdown('fibre','Fibre','g')" style="cursor:pointer;">
     <span class="bar-label" style="color:var(--fibre);">Fibre</span>
     <div class="bar-track"><div class="bar-fill" style="width:${fibrePct}%;background:var(--fibre);"></div></div>
-    <span class="bar-text">${r1(fibreVal)}/${fibreTarget}g</span>
+    <span class="bar-text">${r1(fibreVal)}/${num(fibreTarget)}g</span>
   </div>`;
 
   // Sugar warning
@@ -2943,7 +2943,7 @@ function renderToday() {
       html += entries.map(e => `
         <div class="log-entry">
           <div class="log-info">
-            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${e.weight}g</span>` : ''}</div>
+            <div class="log-name">${esc(e.name)}${e.weight ? ` <span style="color:var(--muted);font-size:12px;">${num(e.weight)}g</span>` : ''}</div>
             <div class="log-macros">P ${r1(e.protein)}g · C ${r1(e.carbs)}g · F ${r1(e.fat)}g</div>
           </div>
           <span class="log-kcal">${Math.round(e.kcal)}</span>
@@ -2989,9 +2989,9 @@ function renderToday() {
       const prev = recent.length>1 ? recent[recent.length-2] : null;
       const diff = prev ? r1(last.weight - prev.weight) : null;
       chartBody.innerHTML += `<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:4px;">
-        <span>${recent[0].date.slice(5)}</span>
-        <span style="font-weight:700;color:var(--text);">${last.weight}kg ${diff!==null?(diff>0?'▲':'▼')+Math.abs(diff)+'kg':''}</span>
-        <span>${last.date.slice(5)}</span></div>`;
+        <span>${esc(String(recent[0].date).slice(5))}</span>
+        <span style="font-weight:700;color:var(--text);">${num(last.weight)}kg ${diff!==null?(diff>0?'▲':'▼')+Math.abs(diff)+'kg':''}</span>
+        <span>${esc(String(last.date).slice(5))}</span></div>`;
     } else if (wLog.length < 2) {
       chartCard.style.display = '';
       if (chartBody) chartBody.innerHTML = `<div style="color:var(--muted);font-size:13px;text-align:center;padding:10px 0;">Log at least 2 weigh-ins to see your chart</div>`;
@@ -3019,7 +3019,7 @@ function renderToday() {
     if (!aiCard.hasAttribute('data-pref-hidden')) {
       aiCard.style.display = showAI ? '' : 'none';
     }
-    if (showAI) renderAIDailySummary(viewingDate);
+    if (showAI) { try { renderAIDailySummary(viewingDate); } catch (e) { console.error('AI summary could not be shown', e); } }
   }
 
   // Feature 2, 5, exercise, fasting
@@ -3030,12 +3030,12 @@ function renderToday() {
 
 function sumEntries(entries) {
   return entries.reduce((acc, e) => ({
-    kcal: acc.kcal + (e.kcal||0),
-    protein: acc.protein + (e.protein||0),
-    carbs: acc.carbs + (e.carbs||0),
-    fat: acc.fat + (e.fat||0),
-    fibre: acc.fibre + (e.fibre||0),
-    sugar: acc.sugar + (e.sugar||0)
+    kcal: acc.kcal + num(e.kcal),
+    protein: acc.protein + num(e.protein),
+    carbs: acc.carbs + num(e.carbs),
+    fat: acc.fat + num(e.fat),
+    fibre: acc.fibre + num(e.fibre),
+    sugar: acc.sugar + num(e.sugar)
   }), { kcal:0, protein:0, carbs:0, fat:0, fibre:0, sugar:0 });
 }
 
@@ -3274,13 +3274,24 @@ function switchLogTab(tab, btn) {
 let currentFacingMode = 'environment';
 let nativeRafId = null; // requestAnimationFrame id for BarcodeDetector loop
 
+// Only product barcodes (EAN-13, EAN-8, UPC-A, UPC-E, and ITF for 14-digit case codes) are read.
+function makeRetailZXingReader() {
+  try {
+    const hints = new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.ITF]);
+    return new ZXing.BrowserMultiFormatReader(hints);
+  } catch (e) {
+    return new ZXing.BrowserMultiFormatReader();
+  }
+}
+
 async function handleScannedBarcode(text) {
   document.getElementById('scan-status').textContent = 'Looking up barcode…';
   const food = await lookupBarcode(text);
   if (food) showWeightModal(food, true);
   else {
-    document.getElementById('scan-status').textContent = 'Product not found — try search tab.';
-    toast('Barcode not found — try search');
+    document.getElementById('scan-status').textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
+    toast(barcodeFailMessage());
     startScan(); // resume
   }
 }
@@ -3311,7 +3322,7 @@ async function startScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     document.getElementById('scan-status').textContent = 'Point camera at a barcode';
     document.querySelector('[onclick="toggleScan()"]').textContent = 'Stop Camera';
@@ -3354,7 +3365,7 @@ async function startScanNative() {
 async function startScanZXing() {
   if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
   try {
-    codeReader = new ZXing.BrowserMultiFormatReader();
+    codeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: currentFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } } };
     await codeReader.decodeFromConstraints(constraints, 'scan-video', async (result, err) => {
       if (result) {
@@ -3625,7 +3636,15 @@ function mergeOFFInto(base, off) {
   return base;
 }
 
+// Every barcode lookup goes through here: only 6 to 14 digits is a product barcode.
+let lastBarcodeRejected = false;
+function barcodeFailMessage() {
+  return lastBarcodeRejected ? 'That is not a product barcode — scan the barcode on the packaging' : 'Barcode not found — try search';
+}
 async function lookupBarcode(barcode) {
+  barcode = String(barcode == null ? '' : barcode).replace(/\s+/g, '');
+  lastBarcodeRejected = !/^\d{6,14}$/.test(barcode);
+  if (lastBarcodeRejected) return null;
   const customs = getCustomFoods();
   const cache   = getBarcodeCache();
 
@@ -3806,7 +3825,7 @@ async function doSearch() {
   el.innerHTML = badBarcode + all.slice(0, 25).map((r, i) => `
     <div class="result-item" onclick="pickSearchResult(${i})">
       <div class="result-name">${esc(r.name)}${r._barcode ? ' <span class="tag tag-generic">Barcode</span>' : ''}${r._saved ? ' <span class="tag tag-protein">saved</span>' : ''}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
-      <div class="result-macros">${r.kcal} kcal · P ${r.protein}g · C ${r.carbs}g · F ${r.fat}g (per 100g)</div>
+      <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g · C ${num(r.carbs)}g · F ${num(r.fat)}g (per 100g)</div>
     </div>`).join('');
   window._searchResults = all;
 }
@@ -4106,7 +4125,7 @@ function renderRecipeIngredients() {
   el.innerHTML = editingRecipeIngredients.map((ing, i) => `
     <div class="ingredient-row">
       <div style="flex:1;">
-        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${ing.weight}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
+        <div style="font-size:13px;">${esc(ing.name)} — <input type="number" value="${num(ing.weight)}" min="0" step="1" style="width:56px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:2px 6px;font-size:13px;" onchange="updateIngredientWeight(${i},this.value)" onclick="event.stopPropagation()">g</div>
         <div style="font-size:11px;color:var(--muted);">${Math.round(ing.kcal * ing.weight / 100)} kcal · P ${r1(ing.protein * ing.weight / 100)}g</div>
       </div>
       <button class="btn-icon" onclick="removeIngredient(${i})">✕</button>
@@ -4164,7 +4183,7 @@ async function startIngredientScanNative() {
     await new Promise(r => { video.onloadedmetadata = r; });
     video.play();
     const detector = new BarcodeDetector({
-      formats: ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','code_93','itf','qr_code']
+      formats: ['ean_13','ean_8','upc_a','upc_e','itf']
     });
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
     const ingCanvas = document.createElement('canvas');
@@ -4188,7 +4207,7 @@ async function startIngredientScanNative() {
           if (statusEl) statusEl.textContent = 'Looking up barcode…';
           const food = await lookupBarcode(results[0].rawValue);
           if (food) showIngredientWeight(food);
-          else { toast('Barcode not found — try search'); if (statusEl) statusEl.textContent = 'Not found'; }
+          else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
         } else {
           ingRafId = requestAnimationFrame(tick);
         }
@@ -4202,7 +4221,7 @@ async function startIngredientScanZXing() {
   if (typeof ZXing === 'undefined') { toast('ZXing not loaded'); return; }
   const statusEl = document.getElementById('ing-scan-status');
   try {
-    ingCodeReader = new ZXing.BrowserMultiFormatReader();
+    ingCodeReader = makeRetailZXingReader();
     const constraints = { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } };
     await ingCodeReader.decodeFromConstraints(constraints, 'ing-scan-video', async (result, err) => {
       if (result) {
@@ -4212,7 +4231,7 @@ async function startIngredientScanZXing() {
         if (statusEl) statusEl.textContent = 'Looking up barcode…';
         const food = await lookupBarcode(text);
         if (food) showIngredientWeight(food);
-        else { toast('Barcode not found — try search'); if (statusEl) statusEl.textContent = 'Not found'; }
+        else { toast(barcodeFailMessage()); if (statusEl) statusEl.textContent = lastBarcodeRejected ? 'Not a product barcode' : 'Not found'; }
       }
       if (err && !(err instanceof ZXing.NotFoundException)) console.warn(err);
     });
@@ -4259,7 +4278,7 @@ function addRecipeIngredient(mode) {
     content.innerHTML = foods.map((f, i) => `
       <div class="result-item" onclick="pickIngredientFood(${i}, 'saved')">
         <div class="result-name">${esc(f.name)}</div>
-        <div class="result-macros">${f.kcal} kcal · P ${f.protein}g per 100g</div>
+        <div class="result-macros">${num(f.kcal)} kcal · P ${num(f.protein)}g per 100g</div>
       </div>`).join('');
     window._ingFoods = foods;
     openModal('ingredient-modal');
@@ -4309,7 +4328,7 @@ async function doIngSearch() {
   el.innerHTML = all.slice(0, 20).map((r, i) => `
     <div class="result-item" onclick="pickIngredientFood(${i}, 'search')">
       <div class="result-name">${esc(r.name)}${r._generic ? ' <span class="tag tag-generic">Generic</span>' : ''}</div>
-      <div class="result-macros">${r.kcal} kcal · P ${r.protein}g per 100g</div>
+      <div class="result-macros">${num(r.kcal)} kcal · P ${num(r.protein)}g per 100g</div>
     </div>`).join('');
   window._ingFoods = all;
 }
@@ -4325,7 +4344,7 @@ function showIngredientWeight(food) {
   const content = document.getElementById('ingredient-modal-content');
   content.innerHTML = `
     <div style="font-size:14px;font-weight:600;margin-bottom:4px;">${esc(food.name)}</div>
-    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${food.kcal} kcal · P ${food.protein}g · C ${food.carbs}g · F ${food.fat}g</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
     <div class="field"><label>Weight (g)</label><input type="number" id="ing-weight-final" value="100" min="1"></div>
     <button class="btn btn-primary" onclick="confirmIngredient()">Add to Recipe</button>`;
   if (isDesktopPointer()) {
@@ -4524,7 +4543,7 @@ function renderSettings() {
     <div class="log-entry">
       <div class="log-info">
         <div class="log-name">${esc(f.name)}</div>
-        <div class="log-macros">Per 100g: ${f.kcal} kcal · P ${f.protein}g · C ${f.carbs}g · F ${f.fat}g</div>
+        <div class="log-macros">Per 100g: ${num(f.kcal)} kcal · P ${num(f.protein)}g · C ${num(f.carbs)}g · F ${num(f.fat)}g</div>
       </div>
       <button class="btn-icon" onclick="deleteCustomFood(${i})">✕</button>
     </div>`).join('');
@@ -4793,7 +4812,24 @@ function saveSyncSettings() {
   const key = document.getElementById('set-sync-key').value.trim();
   if (url) { localStorage.setItem('syncServerUrl', url); } else { localStorage.removeItem('syncServerUrl'); }
   if (key) { localStorage.setItem('syncApiKey', key); } else { localStorage.removeItem('syncApiKey'); }
-  toast(url ? 'Sync settings saved!' : 'Sync URL cleared — sync disabled');
+  let warn = '';
+  if (url) {
+    let local = false, secure = false;
+    try {
+      const u = new URL(url);
+      secure = u.protocol === 'https:';
+      // This computer or a home network: http is normal there and the server is not public
+      const h = u.hostname.toLowerCase();
+      local = ['localhost', '127.0.0.1', '[::1]'].includes(h) || (!h.includes('.') && !h.startsWith('[')) ||
+        /\.(local|lan|home\.arpa|internal)$/.test(h) ||
+        /^(10|127)\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || /^169\.254\.\d+\.\d+$/.test(h) ||
+        /^\[f[cd]/.test(h) || /^\[fe80:/.test(h);
+    } catch (e) {}
+    if (!secure && !local) warn = ' Tip: use an https address so your log is not sent in the clear.';
+    else if (!key && !local) warn = ' Tip: set an API key on your server, or anyone who finds the address can read and change your log.';
+  }
+  toast(url ? 'Sync settings saved!' + warn : 'Sync URL cleared — sync disabled');
   setSyncStatus(syncStatusText());
   if (url) syncNow();
 }
@@ -4880,8 +4916,8 @@ async function aiComplete({ system, userText, imageBase64, imageMime, schema }) 
         generationConfig: { responseMimeType: 'application/json' }
       };
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
-        { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body) }
       );
       if (res.status === 401 || res.status === 400) { toast('AI error — check API key'); return null; }
       const data = await res.json();
@@ -4982,6 +5018,21 @@ function aiAddToLog() {
   toast('Added to log!');
 }
 
+// AI replies are not always the shape asked for: make them safe to save and to show.
+function toStrArray(v) {
+  if (typeof v === 'string') return v.trim() ? [v] : [];
+  return Array.isArray(v) ? v.filter(x => typeof x === 'string') : [];
+}
+function toStr(v) { return typeof v === 'string' ? v : ''; }
+function normaliseAIDailySummary(r) {
+  r = r && typeof r === 'object' ? r : {};
+  return { headline: toStr(r.headline), wins: toStrArray(r.wins), improvements: toStrArray(r.improvements), focus_tomorrow: toStr(r.focus_tomorrow) };
+}
+function normaliseAIWeeklySummary(r) {
+  r = r && typeof r === 'object' ? r : {};
+  return { headline: toStr(r.headline), patterns: toStrArray(r.patterns), recommendations: toStrArray(r.recommendations), focus_next_week: toStr(r.focus_next_week) };
+}
+
 function renderAIDailySummary(dateKey) {
   const cache = LS.get('mt_ai_daily_summary', {});
   const cached = cache[dateKey];
@@ -5023,14 +5074,16 @@ ${entryList || '(nothing logged)'}`;
   if (!result) return;
 
   const cache = LS.get('mt_ai_daily_summary', {});
-  cache[viewingDate] = result;
+  const clean = normaliseAIDailySummary(result);
+  cache[viewingDate] = clean;
   LS.set('mt_ai_daily_summary', cache);
 
   const bodyEl = document.getElementById('ai-daily-body');
-  if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(result);
+  if (bodyEl) bodyEl.innerHTML = formatAIDailySummary(clean);
 }
 
 function formatAIDailySummary(r) {
+  r = normaliseAIDailySummary(r);
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.wins && r.wins.length) {
     html += `<div style="font-size:12px;font-weight:600;color:var(--protein);margin-bottom:4px;">✓ Wins</div>`;
@@ -5095,14 +5148,16 @@ async function generateWeeklySummary() {
 
   if (!result) return;
 
-  cache[weekKey] = result;
+  const clean = normaliseAIWeeklySummary(result);
+  cache[weekKey] = clean;
   LS.set('mt_ai_weekly_summary', cache);
 
   const bodyEl = document.getElementById('ai-weekly-body');
-  if (bodyEl) bodyEl.innerHTML = formatAIWeeklySummary(result);
+  if (bodyEl) bodyEl.innerHTML = formatAIWeeklySummary(clean);
 }
 
 function formatAIWeeklySummary(r) {
+  r = normaliseAIWeeklySummary(r);
   let html = `<div style="font-weight:600;margin-bottom:8px;">${esc(r.headline || '')}</div>`;
   if (r.patterns && r.patterns.length) {
     html += `<div style="font-size:12px;font-weight:600;color:var(--accent-text, var(--accent));margin-bottom:4px;">Patterns</div>`;
@@ -6126,7 +6181,10 @@ updateKeyboardState();
 // ═══════════════════════════════════════════════════
 function r1(v) { return Math.round((v||0) * 10) / 10; }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+// esc() is for HTML text and double- or single-quoted attributes only; never use it inside a JavaScript string in an inline handler.
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// A stored number about to be shown in the page: always a finite number, never text that could be markup.
+function num(v) { const n = readNumber(v); return n === null ? 0 : n; }
 
 let toastTimer;
 function toast(msg) {
@@ -6162,23 +6220,36 @@ function logWeightToday(val) {
   renderToday();
 }
 
+// What each Delete button in a list was drawn for: its position then and the record itself.
+// Another tab (or a restore) may change the stored list after it is drawn, so a delete only
+// removes a record identical to the one shown, and does nothing if there is none.
+function shownRecord(list, i) { return { idx: i, json: JSON.stringify(list[i]) }; }
+function findShownRecord(list, shown) {
+  if (!shown) return -1;
+  const same = e => e !== undefined && JSON.stringify(e) === shown.json;
+  if (same(list[shown.idx])) return shown.idx;
+  return list.findIndex(same);
+}
+function shownRecordGone() { toast('That entry changed since the list was shown — nothing deleted'); }
+
+var weightHistoryShown;
 function openWeightHistory() {
   const log = getWeightLog();
   const list = document.getElementById('weight-history-list');
   if (!list) return;
   const recent = log.slice(-14).reverse();
+  weightHistoryShown = recent.map((e, i) => shownRecord(log, log.length - 1 - i));
   if (!recent.length) {
     list.innerHTML = '<div style="color:var(--muted);font-size:13px;text-align:center;padding:16px 0;">No weight entries yet</div>';
   } else {
     list.innerHTML = recent.map((e, i) => {
-      const idx = log.length - 1 - i;
-      const d = new Date(e.date + 'T00:00:00');
+      const d = new Date(String(e.date) + 'T00:00:00');
       const label = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);">
         <span style="font-size:13px;color:var(--muted);">${label}</span>
         <div style="display:flex;align-items:center;gap:10px;">
-          <span style="font-size:15px;font-weight:700;">${e.weight} kg</span>
-          <button onclick="deleteWeightEntry('${e.date}')" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
+          <span style="font-size:15px;font-weight:700;">${num(e.weight)} kg</span>
+          <button onclick="deleteWeightEntry(${i})" style="background:none;border:none;color:var(--danger);font-size:16px;cursor:pointer;padding:0 2px;line-height:1;" title="Delete">&#128465;</button>
         </div>
       </div>`;
     }).join('');
@@ -6186,11 +6257,18 @@ function openWeightHistory() {
   openModal('weight-history-modal');
 }
 
-function deleteWeightEntry(dateStr) {
-  let log = getWeightLog();
-  syncNoteDeleted('weightLog', dateStr);
-  log = log.filter(e => e.date !== dateStr);
-  LS.set('mt_weight_log', log);
+function deleteWeightEntry(row) {
+  // row is the row of the weight history list; the record shown there is looked up again
+  const log = getWeightLog();
+  const idx = findShownRecord(log, (weightHistoryShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    const dateStr = log[idx].date;
+    log.splice(idx, 1);
+    // Two-way sync keeps one weigh-in per day: tell it the day's weigh-in was deleted
+    if (!log.some(e => e.date === dateStr)) syncNoteDeleted('weightLog', dateStr);
+    LS.set('mt_weight_log', log);
+  }
   // Refresh history modal list
   openWeightHistory();
   // Re-render today so chart updates
@@ -6275,7 +6353,7 @@ function renderFrequentFoods() {
   el.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">Frequent</div>` +
     foods.map((f,i) => `<div class="result-item" onclick="pickFrequentFood(${i})">
       <div class="result-name">${esc(f.name)}</div>
-      <div class="result-macros">${f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal)} kcal · P ${f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein)}g per 100g</div>
+      <div class="result-macros">${num(f.per100kcal ?? (f.weight ? r1(f.kcal * 100 / f.weight) : f.kcal))} kcal · P ${num(f.per100protein ?? (f.weight ? r1(f.protein * 100 / f.weight) : f.protein))}g per 100g</div>
     </div>`).join('');
   window._freqFoods = foods;
 }
@@ -6525,7 +6603,6 @@ async function runOcr(file) {
     await worker.terminate();
     setOcrProgress(null);
     const rawText = result.data.text;
-    console.log('[OCR raw text]\n', rawText);
     document.getElementById('ocr-raw-text').value = rawText;
     document.getElementById('ocr-raw-output').style.display = 'block';
     const nutrition = parseNutritionTable(rawText);
@@ -7076,19 +7153,19 @@ function showHistTooltip(d, e) {
     html += `
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_P}">Protein</span>
-        <span class="hist-tooltip-val">${rd(d.totals.protein)}g / ${t.protein}g (${pct(d.totals.protein,t.protein)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.protein)}g / ${num(t.protein)}g (${pct(d.totals.protein,t.protein)})</span>
       </div>
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_C}">Carbs</span>
-        <span class="hist-tooltip-val">${rd(d.totals.carbs)}g / ${t.carbs}g (${pct(d.totals.carbs,t.carbs)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.carbs)}g / ${num(t.carbs)}g (${pct(d.totals.carbs,t.carbs)})</span>
       </div>
       <div class="hist-tooltip-row">
         <span class="hist-tooltip-lbl" style="color:${HIST_F}">Fat</span>
-        <span class="hist-tooltip-val">${rd(d.totals.fat)}g / ${t.fat}g (${pct(d.totals.fat,t.fat)})</span>
+        <span class="hist-tooltip-val">${rd(d.totals.fat)}g / ${num(t.fat)}g (${pct(d.totals.fat,t.fat)})</span>
       </div>
       <div class="hist-tooltip-row" style="margin-top:6px;border-top:1px solid var(--border);padding-top:6px;">
         <span class="hist-tooltip-lbl" style="color:var(--kcal)">kcal</span>
-        <span class="hist-tooltip-val">${Math.round(d.totals.kcal)} / ${t.kcal} (${pct(d.totals.kcal,t.kcal)})</span>
+        <span class="hist-tooltip-val">${Math.round(d.totals.kcal)} / ${num(t.kcal)} (${pct(d.totals.kcal,t.kcal)})</span>
       </div>`;
   }
   tip.innerHTML = html;
@@ -7178,7 +7255,7 @@ function showBreakdownModal(displayName, unit, items, total) {
     return `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px;border-bottom:1px solid var(--bg3);">
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(e.name)}</div>
-        <div style="font-size:11px;color:var(--muted);">${e.meal}</div>
+        <div style="font-size:11px;color:var(--muted);">${esc(e.meal)}</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;margin-left:8px;">
         <div style="width:60px;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;">
@@ -7441,7 +7518,7 @@ function renderTrends() {
 
     // Encode all macro data on each rect for tooltip
     const label = d.weekly ? `Week of ${trendsShortDate(d.date)} · ${d.daysLogged} day${d.daysLogged === 1 ? '' : 's'} logged` : d.date;
-    const dataAttrs = `data-date="${label}" data-kcal="${Math.round(d.kcal)}" data-target="${d.target}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
+    const dataAttrs = `data-date="${esc(label)}" data-kcal="${Math.round(d.kcal)}" data-target="${num(d.target)}" data-protein="${Math.round(d.protein||0)}" data-carbs="${Math.round(d.carbs||0)}" data-fat="${Math.round(d.fat||0)}"`;
 
     // Protein (bottom segment)
     if (ph > 0) {
@@ -7496,7 +7573,7 @@ function renderTrends() {
       const cx = n === 1 ? PL + chartW / 2 : xOf(i);
       const cy = yWeight(d.weight);
       const label = d.weekly ? `Week of ${trendsShortDate(d.date)} (average)` : d.date;
-      out += `<circle data-date="${label}" data-weight="${d.weight}" class="trends-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${n > 40 ? 2.5 : 3.5}" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5" style="cursor:pointer;"/>`;
+      out += `<circle data-date="${esc(label)}" data-weight="${num(d.weight)}" class="trends-dot" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${n > 40 ? 2.5 : 3.5}" fill="var(--accent)" stroke="var(--bg)" stroke-width="1.5" style="cursor:pointer;"/>`;
     });
   }
 
@@ -7545,13 +7622,24 @@ function renderTrends() {
     el.addEventListener('mousemove', e => {
       const d = el.dataset;
       const ratio = d.target > 0 ? (d.kcal / d.target * 100).toFixed(0) : '—';
-      tip.innerHTML = `<div style="font-weight:600;margin-bottom:5px;">${d.date}</div>
-        <div style="margin-bottom:2px;">Kcal: <b>${d.kcal}</b> / ${d.target} &nbsp;<span style="color:var(--muted);font-size:11px;">(${ratio}%)</span></div>
-        <div style="display:flex;gap:8px;font-size:11px;margin-top:4px;">
-          <span style="color:var(--protein);">P ${d.protein}g</span>
-          <span style="color:var(--carbs);">C ${d.carbs}g</span>
-          <span style="color:var(--fat);">F ${d.fat}g</span>
-        </div>`;
+      // Values come back out of dataset as plain text, so they are inserted as text, never as markup
+      tip.textContent = '';
+      const mk = (tag, style, text, parent) => {
+        const n = document.createElement(tag);
+        if (style) n.style.cssText = style;
+        if (text != null) n.textContent = text;
+        (parent || tip).appendChild(n);
+        return n;
+      };
+      mk('div', 'font-weight:600;margin-bottom:5px;', d.date);
+      const kRow = mk('div', 'margin-bottom:2px;', 'Kcal: ');
+      mk('b', '', d.kcal, kRow);
+      kRow.appendChild(document.createTextNode(' / ' + d.target + ' \u00a0'));
+      mk('span', 'color:var(--muted);font-size:11px;', '(' + ratio + '%)', kRow);
+      const mRow = mk('div', 'display:flex;gap:8px;font-size:11px;margin-top:4px;');
+      mk('span', 'color:var(--protein);', 'P ' + d.protein + 'g', mRow);
+      mk('span', 'color:var(--carbs);', 'C ' + d.carbs + 'g', mRow);
+      mk('span', 'color:var(--fat);', 'F ' + d.fat + 'g', mRow);
       tip.style.display = 'block';
       positionTrendsTip(e);
     });
@@ -7560,8 +7648,17 @@ function renderTrends() {
   svg.querySelectorAll('.trends-dot').forEach(el => {
     el.addEventListener('mousemove', e => {
       const d = el.dataset;
-      tip.innerHTML = `<div style="font-weight:600;margin-bottom:4px;">${d.date}</div>
-        <div>Weight: <b>${d.weight} kg</b></div>`;
+      tip.textContent = '';
+      const t1 = document.createElement('div');
+      t1.style.cssText = 'font-weight:600;margin-bottom:4px;';
+      t1.textContent = d.date;
+      const t2 = document.createElement('div');
+      t2.appendChild(document.createTextNode('Weight: '));
+      const t2b = document.createElement('b');
+      t2b.textContent = d.weight + ' kg';
+      t2.appendChild(t2b);
+      tip.appendChild(t1);
+      tip.appendChild(t2);
       tip.style.display = 'block';
       positionTrendsTip(e);
     });
@@ -7579,7 +7676,7 @@ function renderTrends() {
   } catch(e) {
     console.error('renderTrends error:', e);
     const summaryEl = document.getElementById('trends-summary');
-    if (summaryEl) summaryEl.innerHTML = `<div style="color:var(--muted);font-size:12px;">Chart error: ${e && e.message ? e.message : e}</div>`;
+    if (summaryEl) summaryEl.innerHTML = `<div style="color:var(--muted);font-size:12px;">Chart error: ${esc(e && e.message ? e.message : e)}</div>`;
   }
 }
 
@@ -7643,7 +7740,7 @@ function renderTrendsSummary(data) {
   } else if (weightDays.length === 1) {
     summaryHTML += `<div style="display:flex;justify-content:space-between;align-items:center;">
       <span style="color:var(--muted);">Current weight</span>
-      <span><b>${weightDays[0].weight} kg</b></span>
+      <span><b>${num(weightDays[0].weight)} kg</b></span>
     </div>`;
   } else {
     summaryHTML += `<div style="color:var(--muted);font-size:12px;">No weight data for this period.</div>`;
@@ -8037,7 +8134,7 @@ function getExerciseLog() { return LS.get('mt_exercise_log', []); }
 function getBurnedFor(dateKey) {
   return getExerciseLog()
     .filter(e => e.date === dateKey)
-    .reduce((s, e) => s + (e.kcal_burned || 0), 0);
+    .reduce((s, e) => s + num(e.kcal_burned), 0);
 }
 
 function openExerciseModal() {
@@ -8062,10 +8159,17 @@ function confirmAddExercise() {
   toast('Exercise logged');
 }
 
-function deleteExercise(id) {
-  syncNoteDeleted('exerciseLog', id);
-  const log = getExerciseLog().filter(e => e.id !== id);
-  LS.set('mt_exercise_log', log);
+var exerciseShown; // no initial value: renderToday() fills it at start-up, before this line runs
+function deleteExercise(row) {
+  // row is the row of the exercise card; the record shown there is looked up again
+  const log = getExerciseLog();
+  const idx = findShownRecord(log, (exerciseShown || [])[row]);
+  if (idx < 0) shownRecordGone();
+  else {
+    syncNoteDeleted('exerciseLog', log[idx].id);
+    log.splice(idx, 1);
+    LS.set('mt_exercise_log', log);
+  }
   renderToday();
 }
 
@@ -8074,21 +8178,23 @@ function renderExerciseCard() {
   const netEl = document.getElementById('net-kcal-row');
   if (!listEl) return;
 
-  const entries = getExerciseLog().filter(e => e.date === viewingDate);
-  const totalBurned = entries.reduce((s, e) => s + (e.kcal_burned || 0), 0);
+  const exLog = getExerciseLog();
+  const entries = exLog.map((e, i) => ({ e, i })).filter(x => x.e.date === viewingDate);
+  exerciseShown = entries.map(x => shownRecord(exLog, x.i));
+  const totalBurned = entries.reduce((s, x) => s + num(x.e.kcal_burned), 0);
 
   if (!entries.length) {
     listEl.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0;">No exercise logged yet.</div>';
     if (netEl) netEl.style.display = 'none';
   } else {
-    listEl.innerHTML = entries.map(e => `
+    listEl.innerHTML = entries.map(({ e }, row) => `
       <div class="exercise-entry">
         <div class="exercise-info">
           <div class="exercise-name">${esc(e.name)}</div>
-          <div class="exercise-meta">${e.duration_min ? e.duration_min + ' min' : 'Duration not set'}</div>
+          <div class="exercise-meta">${e.duration_min ? num(e.duration_min) + ' min' : 'Duration not set'}</div>
         </div>
-        <span class="exercise-kcal">-${e.kcal_burned} kcal</span>
-        <button class="btn-icon" onclick="deleteExercise('${e.id}')" title="Delete">
+        <span class="exercise-kcal">-${num(e.kcal_burned)} kcal</span>
+        <button class="btn-icon" onclick="deleteExercise(${row})" title="Delete">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>`).join('');
