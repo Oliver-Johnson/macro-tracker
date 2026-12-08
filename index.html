@@ -149,6 +149,7 @@
   .ingredient-row:last-child { border-bottom: none; }
 
   /* ─── Toast ─── */
+  #data-problem-notice { position: fixed; top: calc(8px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; max-width: 520px; margin: 0 auto; background: var(--bg2); border: 1px solid var(--danger); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; z-index: 9500; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
   #toast { position: fixed; bottom: calc(70px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px); background: var(--bg3); border: 1px solid var(--border); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; transition: all 0.3s; pointer-events: none; z-index: 200; white-space: nowrap; }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
@@ -1269,10 +1270,11 @@
         <span id="data-chevron" style="font-size:12px;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.1</div>
+        <div id="app-version" style="font-size:12px; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-01.2</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportData()">Export JSON</button>
+        <div style="font-size:12px; color:var(--muted); margin-top:4px;">The backup has your logs, recipes, foods and settings. API keys and sync settings are not included.</div>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="importData()">Import JSON</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportFoodLogCSV()">Download food log (CSV)</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportWeightLogCSV()">Download weight log (CSV)</button>
@@ -1862,6 +1864,14 @@
   </div>
 </div>
 
+<div id="data-problem-notice" role="alert" style="display:none;">
+  <div style="font-weight:700; margin-bottom:4px;">Some saved data couldn't be read</div>
+  <div>Parts of the app may look empty. Nothing has been deleted: the original is kept on this device. Export a backup now, then import a good backup if you have one.</div>
+  <div style="display:flex; gap:8px; margin-top:10px;">
+    <button class="btn btn-primary" style="flex:1;" onclick="exportData()">Export backup</button>
+    <button class="btn btn-secondary" style="flex:1;" onclick="dismissDataProblemNotice()">Dismiss</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
@@ -2012,9 +2022,107 @@ const GENERIC_FOODS = [
 //  STORAGE HELPERS
 // ═══════════════════════════════════════════════════
 const LS = {
-  get: (k, def) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; } },
-  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) { toast('Storage full!'); } }
+  get: (k, def) => {
+    if (STORE_SHAPES[k]) return readStored(k, def);
+    try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : def; } catch { return def; }
+  },
+  set: (k, v) => {
+    if (!storeWritable(k)) { toast('Not saved: some saved data could not be read. Export a backup first.'); return false; }
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch(e) { toast('Storage full!'); return false; }
+  }
 };
+
+// ─── Damaged storage ───
+// A stored value of the wrong shape (from an old bad import, a half-finished write or a bug)
+// must never stop the app from starting. Readers get a safe value, the user is told, and the
+// original text is kept once under mt_corrupt_<key> before anything can write over it.
+function isPlainObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+// A copy of obj with any missing keys filled from defaults (stored keys keep their order).
+function withDefaults(obj, defaults) {
+  const out = isPlainObj(obj) ? { ...obj } : {};
+  for (const k in defaults) if (out[k] === undefined) out[k] = defaults[k];
+  return out;
+}
+// Each returns the value itself when it is usable, a repaired copy when parts of it had to be
+// left out, or undefined when nothing in it is usable.
+function shapeObject(v) { return isPlainObj(v) ? v : undefined; }
+function shapeList(v) {
+  if (!Array.isArray(v)) return undefined;
+  return v.every(isPlainObj) ? v : v.filter(isPlainObj);
+}
+function shapeLogs(v) {
+  const days = shapeList(v);
+  if (!days) return undefined;
+  if (days === v && days.every(d => Array.isArray(d.entries) && d.entries.every(isPlainObj))) return v;
+  return days.map(d => ({ ...d, entries: Array.isArray(d.entries) ? d.entries.filter(isPlainObj) : [] }));
+}
+function shapeDisplayPrefs(v) {
+  if (!isPlainObj(v)) return undefined;
+  if (['tabs', 'sections'].every(k => v[k] === undefined || isPlainObj(v[k]))) return v;
+  return { ...v, tabs: isPlainObj(v.tabs) ? v.tabs : {}, sections: isPlainObj(v.sections) ? v.sections : {} };
+}
+const STORE_SHAPES = {
+  mt_logs: shapeLogs, mt_recipes: shapeList, mt_custom_foods: shapeList, mt_weight_log: shapeList,
+  mt_exercise_log: shapeList, mt_if_log: shapeList,
+  mt_settings: shapeObject, mt_daily_targets: shapeObject, mt_water_log: shapeObject, mt_if_settings: shapeObject,
+  mt_barcode_cache: shapeObject, mt_ai_settings: shapeObject, mt_ai_daily_summary: shapeObject,
+  mt_ai_weekly_summary: shapeObject, mt_display_prefs: shapeDisplayPrefs
+};
+const storeChecked = new Set();   // keys read at least once since the page loaded
+const storeDamaged = new Set();   // keys found damaged since the page loaded
+const storeUnsafe = new Set();    // damaged keys whose original could not be kept: never overwrite them
+let dataNoticeDismissed = false;
+
+function readStored(k, def) {
+  storeChecked.add(k);
+  let raw;
+  try { raw = localStorage.getItem(k); } catch (e) { return def; }
+  if (!raw) return def;
+  let v, parsed = true;
+  try { v = JSON.parse(raw); } catch (e) { parsed = false; }
+  const shaped = parsed ? STORE_SHAPES[k](v) : undefined;
+  if (parsed && shaped === v) return v;
+  markStoreDamaged(k, raw);
+  return shaped === undefined ? def : shaped;
+}
+
+function markStoreDamaged(k, raw) {
+  if (storeDamaged.has(k)) return;
+  storeDamaged.add(k);
+  try {
+    const copyKey = 'mt_corrupt_' + k;
+    const existing = localStorage.getItem(copyKey);
+    if (existing === null) localStorage.setItem(copyKey, raw);
+    else if (existing !== raw) localStorage.setItem(copyKey + '_' + Date.now(), raw); // keep an earlier copy too
+  } catch (e) { storeUnsafe.add(k); }
+  console.warn('[storage] ' + k + ' could not be fully read; the original is kept as mt_corrupt_' + k);
+  showDataProblemNotice();
+}
+
+// Before the first write to a key, check what is there so a damaged original is kept first.
+function storeWritable(k) {
+  if (STORE_SHAPES[k] && !storeChecked.has(k)) readStored(k);
+  return !storeUnsafe.has(k);
+}
+
+function showDataProblemNotice() {
+  if (dataNoticeDismissed) return;
+  const el = document.getElementById('data-problem-notice');
+  if (el) el.style.display = '';
+}
+function dismissDataProblemNotice() {
+  dataNoticeDismissed = true;
+  document.getElementById('data-problem-notice').style.display = 'none';
+}
+
+// Numbers that come from outside the app (a backup file or the sync server).
+// Returns a finite number within [min, max], or null.
+function readNumber(v, min = -Infinity, max = Infinity) {
+  if (typeof v === 'string') { if (!v.trim()) return null; }
+  else if (typeof v !== 'number') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
 
 // ═══════════════════════════════════════════════════
 //  DISPLAY PREFERENCES (tab/section visibility + admin)
@@ -2022,7 +2130,17 @@ const LS = {
 const DISPLAY_PREFS_KEY = 'mt_display_prefs';
 
 function getDisplayPrefs() {
-  return LS.get(DISPLAY_PREFS_KEY, {
+  return mergeDisplayPrefs(LS.get(DISPLAY_PREFS_KEY, {}));
+}
+
+// Stored or imported preferences over the defaults, so a partial object never leaves gaps.
+function mergeDisplayPrefs(p) {
+  const d = defaultDisplayPrefs();
+  return withDefaults({ ...p, tabs: withDefaults(p.tabs, d.tabs), sections: withDefaults(p.sections, d.sections) }, d);
+}
+
+function defaultDisplayPrefs() {
+  return {
     adminMode: false,
     tabs: { today: true, log: true, recipes: true, trends: true, fasting: true },
     sections: {
@@ -2037,7 +2155,7 @@ function getDisplayPrefs() {
       'today-weekly-summary': true,
       'today-weight-chart': true
     }
-  });
+  };
 }
 
 function applyDisplayPrefs() {
@@ -2147,17 +2265,17 @@ function populateDisplayPrefToggles() {
 }
 
 function getSettings() {
-  return LS.get('mt_settings', { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60 });
+  return withDefaults(LS.get('mt_settings', {}), { kcal: 2500, protein: 60, fat: 85, carbs: 310, fibre: 30, sugarLimit: 60 });
 }
 function getLogs() { return LS.get('mt_logs', []); }
 function getRecipes() { return LS.get('mt_recipes', []); }
 function getCustomFoods() { return LS.get('mt_custom_foods', []); }
 function getBarcodeCache() { return LS.get('mt_barcode_cache', {}); }
-function getDailyTargets() { const v = LS.get('mt_daily_targets', {}); return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+function getDailyTargets() { return LS.get('mt_daily_targets', {}); }
 
 function getTargetsForDate(dateKey) {
   const daily = getDailyTargets();
-  const t = daily[dateKey] || getSettings();
+  const t = isPlainObj(daily[dateKey]) ? daily[dateKey] : getSettings();
   if (!t.fibre) t.fibre = 30;
   return t;
 }
@@ -3638,8 +3756,128 @@ function deleteCustomFood(i) {
   renderSettings();
 }
 
+// ─── Backup file (Export / Import JSON) ───
+// Format 2 adds a header, the scanned-product cache, theme, recipe draft and AI summaries.
+// Import still accepts format 1 files (no header) and files from newer versions: fields this
+// version does not know are kept as they are. API keys and sync settings are never included.
+const BACKUP_FORMAT_VERSION = 2;
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const NUMERIC_FIELDS = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'satFat', 'sodium', 'potassium',
+  'cholesterol', 'weight', 'defaultWeight', 'per100kcal', 'per100protein', 'per100carbs', 'per100fat',
+  'totalWeight', 'sugarLimit', 'waterTarget', 'duration_min', 'kcal_burned', 'windowHours', 'startHour'];
+
+// Known numeric fields become finite numbers; anything else in the object is kept as it is.
+// A value that is not a number becomes 0, or is left out when dropBad is set (so targets fall
+// back to their defaults). null means "not known" in the app and is kept.
+function cleanNumbers(o, dropBad) {
+  let out = o;
+  for (const f of NUMERIC_FIELDS) {
+    const v = o[f];
+    if (v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v))) continue;
+    if (out === o) out = { ...o };
+    const n = readNumber(v);
+    if (n !== null) out[f] = n; else if (dropBad) delete out[f]; else out[f] = 0;
+  }
+  return out;
+}
+// Items that are not objects (or have no proper date where one is needed) are left out and counted.
+function cleanList(list, ctx, cleanItem) {
+  const out = [];
+  for (const item of list) {
+    const c = isPlainObj(item) ? cleanItem(item, ctx) : null;
+    if (c) out.push(c); else ctx.skipped++;
+  }
+  return out;
+}
+function cleanMap(map, ctx, cleanValue, dayKeys) {
+  const out = {};
+  for (const [k, v] of Object.entries(map)) {
+    const c = (!dayKeys || DAY_KEY_RE.test(k)) ? cleanValue(v, ctx) : null;
+    if (c !== null) out[k] = c; else ctx.skipped++;
+  }
+  return out;
+}
+const isDayKey = d => typeof d === 'string' && DAY_KEY_RE.test(d);
+const cleanFood = f => cleanNumbers(f);
+const cleanDated = item => isDayKey(item.date) ? cleanNumbers(item) : null;
+function cleanIngredients(o, ctx) {
+  if (o.ingredients === undefined || Array.isArray(o.ingredients) && o.ingredients.every(isPlainObj)) {
+    return o.ingredients === undefined ? o : { ...o, ingredients: o.ingredients.map(cleanFood) };
+  }
+  if (!Array.isArray(o.ingredients)) { ctx.skipped++; return { ...o, ingredients: [] }; }
+  return { ...o, ingredients: cleanList(o.ingredients, ctx, cleanFood) };
+}
+function cleanLogDay(d, ctx) {
+  if (!isDayKey(d.date)) return null;
+  if (d.entries !== undefined && !Array.isArray(d.entries)) ctx.skipped++;
+  return { ...d, entries: Array.isArray(d.entries) ? cleanList(d.entries, ctx, cleanFood) : [] };
+}
+function cleanRecipe(r, ctx) {
+  const c = cleanIngredients(cleanNumbers(r), ctx);
+  if (isPlainObj(c.totalNutrition)) return { ...c, totalNutrition: cleanNumbers(c.totalNutrition) };
+  ctx.skipped++;
+  return { ...c, totalNutrition: { kcal: 0, protein: 0, carbs: 0, fat: 0 } };
+}
+function cleanDisplayPrefs(p) {
+  // Merged over the defaults; this device keeps its own Developer Mode setting.
+  return { ...mergeDisplayPrefs(shapeDisplayPrefs(p)), adminMode: getDisplayPrefs().adminMode };
+}
+
+const BACKUP_PARTS = [
+  { key: 'logs', name: 'food log', store: 'mt_logs', list: cleanLogDay, label: n => plural(n, 'day', 'days') + ' of food logs' },
+  { key: 'recipes', name: 'recipes', store: 'mt_recipes', list: cleanRecipe, label: n => plural(n, 'recipe', 'recipes') },
+  { key: 'customFoods', name: 'saved foods', store: 'mt_custom_foods', list: cleanFood, label: n => plural(n, 'saved food', 'saved foods') },
+  { key: 'settings', name: 'targets and settings', store: 'mt_settings', obj: s => cleanNumbers(s, true), label: () => 'targets and settings' },
+  { key: 'dailyTargets', name: 'daily targets', store: 'mt_daily_targets', obj: (m, ctx) => cleanMap(m, ctx, v => isPlainObj(v) ? cleanNumbers(v, true) : null, true), label: () => 'daily targets' },
+  { key: 'weightLog', name: 'weight log', store: 'mt_weight_log', list: cleanDated, label: n => plural(n, 'weigh-in', 'weigh-ins') },
+  { key: 'waterLog', name: 'water log', store: 'mt_water_log', obj: (m, ctx) => cleanMap(m, ctx, v => readNumber(v), true), label: () => 'water log' },
+  { key: 'exerciseLog', name: 'exercise log', store: 'mt_exercise_log', list: cleanDated, label: n => plural(n, 'exercise', 'exercises') },
+  { key: 'ifSettings', name: 'fasting settings', store: 'mt_if_settings', obj: s => cleanNumbers(s, true), label: () => 'fasting settings' },
+  { key: 'ifLog', name: 'fasting log', store: 'mt_if_log', list: cleanDated, label: n => plural(n, 'fast', 'fasts') },
+  { key: 'displayPrefs', name: 'display preferences', store: DISPLAY_PREFS_KEY, obj: cleanDisplayPrefs, label: () => 'display preferences' },
+  { key: 'barcodeCache', name: 'scanned products', store: 'mt_barcode_cache', obj: (m, ctx) => cleanMap(m, ctx, v => isPlainObj(v) ? cleanNumbers(v) : null), label: () => 'scanned products' },
+  { key: 'recipeDraft', name: 'unsaved recipe draft', store: 'mt_recipe_draft', obj: cleanIngredients, label: () => 'unsaved recipe draft' },
+  { key: 'aiDailySummary', name: 'AI daily summaries', store: 'mt_ai_daily_summary', obj: m => m, label: () => 'AI daily summaries' },
+  { key: 'aiWeeklySummary', name: 'AI weekly summaries', store: 'mt_ai_weekly_summary', obj: m => m, label: () => 'AI weekly summaries' },
+  { key: 'theme', name: 'theme', store: 'mt_theme', text: t => ['dark', 'light', 'auto'].includes(t) ? t : null, label: () => 'theme' }
+];
+
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+// Checks a whole backup file without writing anything. Returns { error } when nothing in it
+// can be used, otherwise { parts: [{ store, text, label }], unreadable: [labels], skipped }.
+function sanitizeBackup(data) {
+  if (!isPlainObj(data)) return { error: 'This file is not a Macrolog backup. Nothing was imported.' };
+  if (data.app !== undefined && data.app !== 'macrolog') return { error: 'This file is from a different app. Nothing was imported.' };
+  const ctx = { skipped: 0 };
+  const parts = [], unreadable = [];
+  for (const p of BACKUP_PARTS) {
+    const v = data[p.key];
+    if (v === undefined) continue;
+    let clean = null, size = 0;
+    if (p.list && Array.isArray(v)) { clean = cleanList(v, ctx, p.list); size = clean.length; }
+    else if (p.obj && isPlainObj(v)) clean = p.obj(v, ctx);
+    else if (p.text && typeof v === 'string') clean = p.text(v);
+    if (clean === null) { unreadable.push(p.name); continue; }
+    parts.push({ store: p.store, text: p.text ? clean : JSON.stringify(clean), label: p.label(size) });
+  }
+  if (!parts.length) {
+    return { error: unreadable.length
+      ? 'This backup could not be read (' + unreadable.join(', ') + '). Nothing was imported.'
+      : 'Nothing Macrolog can use was found in this file. Nothing was imported.' };
+  }
+  return { parts, unreadable, skipped: ctx.skipped };
+}
+
 function exportData() {
+  let recipeDraft;
+  try { recipeDraft = JSON.parse(localStorage.getItem('mt_recipe_draft')) || undefined; } catch (e) {}
+  const versionEl = document.getElementById('app-version');
   const data = {
+    app: 'macrolog',
+    formatVersion: BACKUP_FORMAT_VERSION,
+    exportedAt: new Date().toISOString(),
+    appVersion: versionEl ? versionEl.textContent.replace('Version ', '').trim() : '',
     logs: getLogs(),
     recipes: getRecipes(),
     customFoods: getCustomFoods(),
@@ -3650,13 +3888,49 @@ function exportData() {
     exerciseLog: getExerciseLog(),
     ifSettings: getIFSettings(),
     ifLog: getIFLog(),
-    displayPrefs: getDisplayPrefs()
+    displayPrefs: getDisplayPrefs(),
+    barcodeCache: getBarcodeCache(),
+    recipeDraft,
+    aiDailySummary: LS.get('mt_ai_daily_summary', {}),
+    aiWeeklySummary: LS.get('mt_ai_weekly_summary', {}),
+    theme: localStorage.getItem('mt_theme') || undefined
   };
+  // Saved data that could not be read is included as it was found, so it can be recovered.
+  const unreadable = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('mt_corrupt_')) unreadable[k] = localStorage.getItem(k);
+    }
+    // When storage was too full to keep a copy, the original is still under its own key.
+    for (const k of storeUnsafe) {
+      const name = unreadable['mt_corrupt_' + k] === undefined ? 'mt_corrupt_' + k : 'mt_corrupt_' + k + '_current';
+      unreadable[name] = localStorage.getItem(k);
+    }
+  } catch (e) {}
+  if (Object.keys(unreadable).length) data.unreadableData = unreadable;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `macro-tracker-${todayKey()}.json`;
   a.click();
+}
+
+// Writes every part or none: if any write fails, every key is put back exactly as it was.
+function writeBackupParts(parts) {
+  // Keep a damaged original (mt_corrupt_<key>) before it is replaced.
+  parts.forEach(p => { if (STORE_SHAPES[p.store]) readStored(p.store); });
+  const before = parts.map(p => [p.store, localStorage.getItem(p.store)]);
+  try {
+    parts.forEach(p => localStorage.setItem(p.store, p.text));
+    return true;
+  } catch (e) {
+    for (const [k, old] of before.reverse()) {
+      try { if (old === null) localStorage.removeItem(k); else localStorage.setItem(k, old); }
+      catch (e2) { console.error('[import] could not put back ' + k, e2); }
+    }
+    return false;
+  }
 }
 
 function importData() {
@@ -3668,29 +3942,22 @@ function importData() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = ev => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (!confirm('This will overwrite your current data with the imported file. Continue?')) return;
-        if (data.logs !== undefined)         LS.set('mt_logs', data.logs);
-        if (data.recipes !== undefined)      LS.set('mt_recipes', data.recipes);
-        if (data.customFoods !== undefined)  LS.set('mt_custom_foods', data.customFoods);
-        if (data.settings !== undefined)     LS.set('mt_settings', data.settings);
-        if (data.dailyTargets && typeof data.dailyTargets === 'object') LS.set('mt_daily_targets', data.dailyTargets);
-        if (Array.isArray(data.weightLog))   LS.set('mt_weight_log', data.weightLog);
-        if (data.waterLog && typeof data.waterLog === 'object') LS.set('mt_water_log', data.waterLog);
-        if (Array.isArray(data.exerciseLog)) LS.set('mt_exercise_log', data.exerciseLog);
-        if (data.ifSettings && typeof data.ifSettings === 'object') LS.set('mt_if_settings', data.ifSettings);
-        if (Array.isArray(data.ifLog))       LS.set('mt_if_log', data.ifLog);
-        if (data.displayPrefs !== undefined) {
-          const dp = Object.assign({}, data.displayPrefs);
-          delete dp.adminMode; // never import adminMode — it defaults to false
-          LS.set(DISPLAY_PREFS_KEY, dp);
-        }
-        toast('Import successful — reloading…');
-        setTimeout(() => location.reload(), 800);
-      } catch (err) {
-        toast('Import failed: invalid JSON file');
+      let data;
+      try { data = JSON.parse(ev.target.result); }
+      catch (err) { toast('Import failed: this is not a JSON file. Nothing was imported.'); return; }
+      const result = sanitizeBackup(data);
+      if (result.error) { toast(result.error); return; }
+      let msg = 'Import this backup? It contains:\n' + result.parts.map(p => '• ' + p.label).join('\n') +
+        '\n\nThis will overwrite the same data on this device.';
+      if (result.unreadable.length) msg += '\n\nLeft out because it could not be read: ' + result.unreadable.join(', ') + '.';
+      if (result.skipped) msg += '\n\n' + plural(result.skipped, 'damaged item', 'damaged items') + ' will be left out.';
+      if (!confirm(msg)) return;
+      if (!writeBackupParts(result.parts)) {
+        toast('Import failed: not enough storage space. Your data has not been changed.');
+        return;
       }
+      toast('Import successful — reloading…');
+      setTimeout(() => location.reload(), 800);
     };
     reader.readAsText(file);
   };
@@ -4080,6 +4347,10 @@ const SEED_FOODS = [
 const FIBRE_LOOKUP = {};
 for (const s of SEED_FOODS) FIBRE_LOOKUP[s.name.toLowerCase()] = s.fibre;
 
+// Largest believable values from the sync server: grams per logged food, and daily targets.
+const SYNC_ENTRY_LIMITS = [['fibre', 500], ['sugar', 1000], ['sodium', 100]];
+const SYNC_TARGET_LIMITS = [['kcal', 20000], ['protein', 1000], ['carbs', 2000], ['fat', 1000]];
+
 function fetchSyncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
@@ -4089,12 +4360,13 @@ function fetchSyncFoodLog() {
       return r.json();
     })
     .then(serverData => {
-      if (!serverData || !serverData.logs) return;
+      if (!serverData || !Array.isArray(serverData.logs)) return;
       // Build a map of server entries by ID for fast lookup
       const serverById = {};
       for (const day of serverData.logs) {
-        for (const entry of (day.entries || [])) {
-          if (entry.id) serverById[entry.id] = entry;
+        if (!isPlainObj(day) || !Array.isArray(day.entries)) continue;
+        for (const entry of day.entries) {
+          if (isPlainObj(entry) && entry.id) serverById[entry.id] = entry;
         }
       }
       // Merge fibre/sugar/sodium from server into local entries
@@ -4104,9 +4376,10 @@ function fetchSyncFoodLog() {
         for (const entry of (day.entries || [])) {
           const srv = serverById[entry.id];
           if (!srv) continue;
-          for (const field of ['fibre', 'sugar', 'sodium']) {
-            if ((entry[field] === 0 || entry[field] == null) && srv[field] > 0) {
-              entry[field] = srv[field];
+          for (const [field, max] of SYNC_ENTRY_LIMITS) {
+            const n = readNumber(srv[field], 0, max); // text numbers become numbers; nonsense is ignored
+            if ((entry[field] === 0 || entry[field] == null) && n > 0) {
+              entry[field] = n;
               changed = true;
             }
           }
@@ -4130,19 +4403,23 @@ function fetchSyncTargets() {
       return r.json();
     })
     .then(t => {
-      if (t && t.date === todayKey()) {
-        const s = getSettings();
-        s.kcal = t.kcal || s.kcal;
-        s.protein = t.protein || s.protein;
-        s.carbs = t.carbs || s.carbs;
-        s.fat = t.fat || s.fat;
-        localStorage.setItem('mt_settings', JSON.stringify(s));
-        const daily = getDailyTargets();
-        daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30 };
-        LS.set('mt_daily_targets', daily);
-        renderToday();
-        renderSettings();
+      if (!isPlainObj(t) || t.date !== todayKey()) return;
+      // The server's targets apply to today only: they go into today's record and the
+      // targets in Settings (used for every other day) stay as the user set them.
+      const today = todayKey();
+      const daily = getDailyTargets();
+      const base = getTargetsForDate(today);
+      const rec = isPlainObj(daily[today]) ? { ...daily[today] }
+        : { kcal: base.kcal, protein: base.protein, carbs: base.carbs, fat: base.fat, fibre: base.fibre || 30 };
+      let changed = false;
+      for (const [field, max] of SYNC_TARGET_LIMITS) {
+        const n = readNumber(t[field], 0, max); // zero, negative, absurd or non-numbers are ignored
+        if (n > 0 && n !== rec[field]) { rec[field] = n; changed = true; }
       }
+      if (!changed) return;
+      daily[today] = rec;
+      LS.set('mt_daily_targets', daily);
+      renderToday();
     })
     .catch(() => {}); // silent fail — use local targets
 }
@@ -4482,8 +4759,17 @@ window.addEventListener('resize', fixAppHeight);
 const TOUR_COMPLETE_KEY = 'mt_tour_complete';
 const TOUR_DEMO_KEY = 'mt_tour_demo_active';
 
+// Each start-up step runs on its own: if one fails (for example on damaged saved data), the
+// rest of the app still loads and the user is told instead of seeing a dead screen.
+function startupStep(name, fn) {
+  try { return fn(); } catch (e) {
+    console.error('[startup] ' + name + ' failed', e);
+    showDataProblemNotice();
+  }
+}
+
 // If a previous tour session was abandoned without finishing, restore any backed-up data
-(function restoreTourBackupsIfAbandoned() {
+startupStep('restore tour backups', function restoreTourBackupsIfAbandoned() {
   const keys = ['mt_logs', 'mt_weight_log', 'mt_water_log'];
   keys.forEach(k => {
     const backup = localStorage.getItem('mt_tour_backup_' + k);
@@ -4493,14 +4779,14 @@ const TOUR_DEMO_KEY = 'mt_tour_demo_active';
     }
   });
   localStorage.removeItem(TOUR_DEMO_KEY);
-})();
+});
 
-deduplicateLogs();
-recordTodayTargets();
-applyDisplayPrefs();
-renderToday();
-fetchSyncTargets();
-fetchSyncFoodLog();
+startupStep('merge duplicate days', deduplicateLogs);
+startupStep('record today\'s targets', recordTodayTargets);
+startupStep('apply display preferences', applyDisplayPrefs);
+startupStep('show Today', renderToday);
+startupStep('fetch sync targets', fetchSyncTargets);
+startupStep('fetch sync food log', fetchSyncFoodLog);
 // Notice a new day when the app is resumed or simply left open past midnight.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDayRollover(); });
 window.addEventListener('pageshow', checkDayRollover);
@@ -4509,7 +4795,7 @@ setInterval(checkDayRolloverWhenIdle, 60000);
 // First-run tour takes priority; it calls checkOnboarding() when done.
 // Deferred: the wizard's state (obActivityMult etc.) is declared further down this script,
 // so opening it synchronously here throws and stops the rest of the app from loading.
-if (!checkFirstRunTour()) setTimeout(checkOnboarding, 0);
+if (!startupStep('first-run tour', checkFirstRunTour)) setTimeout(checkOnboarding, 0);
 
 // Auto-start scan if on scan tab and view-log is navigated to
 document.querySelector('[onclick*="view-log"] , [onclick*=\'log\']');
@@ -6284,10 +6570,10 @@ function renderFastingView() {
 }
 
 // Init IF countdown on page load if enabled
-window.addEventListener('load', () => {
+window.addEventListener('load', () => startupStep('fasting countdown', () => {
   const s = getIFSettings();
   if (s.enabled) renderFastingView();
-});
+}));
 
 // ─── Ko-fi ───
 // Dismissal is session-only — no localStorage — card reappears on next load.
@@ -6350,7 +6636,9 @@ function hasExistingUserData() {
   const logs = LS.get('mt_logs', []);
   if (Array.isArray(logs) && logs.length > 0) return true;
   const wlog = LS.get('mt_weight_log', []);
-  return Array.isArray(wlog) && wlog.length > 0;
+  if (Array.isArray(wlog) && wlog.length > 0) return true;
+  // Saved data that could not be read is still the user's data: never put demo data over it.
+  return storeDamaged.has('mt_logs') || storeDamaged.has('mt_weight_log');
 }
 
 function checkFirstRunTour() {
