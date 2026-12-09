@@ -110,9 +110,6 @@ const GUIDES = [
   ['developer.html', 'Developer and AI'],
 ];
 const PAGE_NAME = Object.fromEntries([...GUIDES, ['changelog.html', 'Changelog']]);
-// TEMPORARY, ON THE docs-nav BRANCH ONLY: these three guides are written on another branch and arrive
-// when the branches are merged. Delete this list and its one use below once they exist.
-const NOT_YET_WRITTEN = ['today.html', 'fasting.html', 'backup.html'];
 const FOOTER_LINKS = [
   ['Docs', 'index.html'],
   ['Guides', 'index.html#features'],
@@ -196,7 +193,6 @@ test('docs: every link, stylesheet and script within the site points at a file t
     if (url.origin !== origin) continue;
     let file = decodeURIComponent(url.pathname);
     if (file.endsWith('/')) file += 'index.html';
-    if (file.startsWith('/docs/') && NOT_YET_WRITTEN.includes(file.slice(6))) continue; // see NOT_YET_WRITTEN
     expect(fs.existsSync(path.join(root, file)), `${from} links to ${u}`).toBe(true);
     if (url.hash.length > 1) {
       expect(file in ids, `${from} links to ${u}, an anchor on a page outside the docs`).toBe(true);
@@ -297,4 +293,34 @@ test('docs: at 320x568 the header fits and the Guides menu can be used', async (
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
   }
+});
+
+// The guides name the app's own buttons and defaults. If the app renames one, this fails, so the
+// guide that uses the old name gets updated in the same change.
+test('docs: every button name and default the guides rely on is still in the app', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-chrome', 'reads files only');
+  const root = path.join(__dirname, '..');
+  const app = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const docs = fs.readdirSync(path.join(root, 'docs')).filter(f => f.endsWith('.html'))
+    .map(f => fs.readFileSync(path.join(root, 'docs', f), 'utf8')).join('\n');
+  const NAMES = [
+    'Export JSON', 'Import JSON', 'Download food log (CSV)', 'Download weight log (CSV)', 'Clear All Data',
+    'Ask browser to keep data', 'Restore pre-tour backup', 'Take the tour again', 'Jump to Today',
+    'Recalculate targets', 'Enable IF Tracker', 'Start fast now', 'End fast', 'Add to Log',
+    'Log &amp; save full details', 'Save to your foods', 'Use pan weight', 'Show as table',
+    'Type a barcode number', 'Scan Label', 'Upload Label', 'Parse Text', 'Start Camera', 'Stop Camera',
+  ];
+  for (const name of NAMES) {
+    expect(docs.includes(name), `the guides no longer mention "${name}": drop it from this list`).toBe(true);
+    expect(app.includes(name), `the app has no "${name}" any more, but the guides still name it`).toBe(true);
+  }
+  // Defaults quoted on today.html
+  const defaults = app.match(/const DEFAULT_SETTINGS = (\{[^}]*\})/)[1];
+  const today = fs.readFileSync(path.join(root, 'docs', 'today.html'), 'utf8');
+  for (const [, key, value] of defaults.matchAll(/(\w+): (\d+)/g)) {
+    const shown = Number(value).toLocaleString('en-GB');
+    expect(today.includes(shown) || today.includes(value), `today.html should give the default ${key} of ${value}`).toBe(true);
+  }
+  expect(app).toMatch(/const OB_MIN_KCAL = 1200;/);
+  expect(today).toContain('1200');
 });
