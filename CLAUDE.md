@@ -4,11 +4,12 @@
 Macrolog (macroslog.co.uk) is a publicly used PWA for tracking daily calories and macronutrients. It is no longer a personal project — real users depend on it.
 
 ## Documentation (keep in sync)
-- `docs/index.html` — main docs page with What's New section; update on every session
+- `docs/index.html` — main docs page; its What's New section holds at most four cards written for users (what they will notice). When a change matters to users, update the card it belongs to or replace the oldest card, and keep the version label current
+- On the `beta` branch, What's New has one more card, first: "Only in the beta", listing what the beta has that the main app does not. Keep it current when a beta-only feature changes, and drop a line when that feature reaches master. Beta-only changes go in a "Beta" entry at the top of the changelog; the version stays master's
 - `docs/changelog.html` — full reverse-chronological changelog; add an entry for every meaningful change
 - Both pages are live at macroslog.co.uk/docs/
 
-**Rule: whenever you commit changes to index.html or sw.js, update the What's New section and changelog before pushing.**
+**Rule: whenever you commit changes to index.html or sw.js, keep the What's New cards (at most four) and the version label current, and add a changelog entry for every meaningful change before pushing.**
 
 ## Versioning
 - Format: `Version YYYY-MM-DD.N` in index.html (search for `Version 20`) and matching `CACHE_NAME`/`APP_VERSION` in sw.js
