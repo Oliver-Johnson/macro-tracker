@@ -2314,6 +2314,10 @@ test.describe('hostile stored values', () => {
     const [nokey, s2] = await save('https://abc.trycloudflare.com', '');
     expect(s2).toBe('https://abc.trycloudflare.com');
     expect(nokey).toContain('API key');
+    // Saving starts a sync, whose result replaces that message at once (beta): the tip goes with it,
+    // also when that sync had to wait for one still running from an earlier save
+    await page.waitForFunction(() => !syncInFlight && !syncTimer);
+    await expect(page.locator('#toast')).toContainText(/^Sync failed.* Tip: set an API key/);
     expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
   });
 });
@@ -5587,14 +5591,19 @@ test.describe('on a computer', () => {
     await openView(page, 'Log Food');
     expect(await drop('photo.png', 'image/png', 'x')).toEqual([true, true]);
     await expect(page.locator('#toast')).toContainText("Couldn't open that image"); // the barcode reader's word on a broken picture
-    await openView(page, 'Today');
-    // A real backup: the same question as Import JSON; saying no changes nothing
+    // ...but a backup dropped there still gets the import question
     const backup = JSON.stringify({ app: 'macrolog', settings: { kcal: 1800, protein: 120, carbs: 180, fat: 60 } });
     const asked = [];
     page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
-    await drop('macrolog-backup.json', 'application/json', backup);
+    expect(await drop('macrolog-backup.json', 'application/json', backup)).toEqual([true, true]);
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]).toContain('Import this backup?');
+    await openView(page, 'Today');
+    // A real backup: the same question as Import JSON; saying no changes nothing
+    page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
+    await drop('macrolog-backup.json', 'application/json', backup);
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1]).toContain('Import this backup?');
     expect(await allStorage(page)).toEqual(before);
     page.once('dialog', d => d.accept());
     await drop('macrolog-backup.json', 'application/json', backup);

@@ -257,6 +257,40 @@
       </div>
     </div>
 
+    <!-- ── Beta: the main app's December fixes, with the beta's own features ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">9 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Choosing a style with storage full</strong> — the style now still applies until the app reloads, as the colour theme does, instead of nothing happening</li>
+            <li><strong>Drafts with storage full</strong> — a draft no longer says &ldquo;Saved as draft&rdquo;, and deleting one no longer says &ldquo;Draft deleted&rdquo;, when the change could not be saved</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>The main app&rsquo;s December changes on the beta</strong> — everything in the releases below up to v2026-12-05.1 now works with the beta&rsquo;s own features: Undo after a delete and the checked backup import work with two-way sync on every device, a backup dropped on Log Food gets the import question while a dropped picture is still read as a barcode, and the new security policy allows the beta&rsquo;s styles, fonts and barcode photos</li>
+            <li><strong>Restore pre-tour backup on a synced device</strong> — the question now says what sync will do: anything on your server that the backup lacks comes back, and where the backup holds an older version of something (an edited entry, a day&rsquo;s water, a weigh-in or a note), that version is kept on every device. If this device has changes that have not reached the server yet, it says those are replaced too. Tapping again still brings back what you had</li>
+            <li><strong>Screen readers</strong> — the style buttons say which is chosen, a draft&rsquo;s Edit and delete buttons name the recipe, and the sync review&rsquo;s close button is labelled</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Clear All Data on a synced device</strong> — as in the main app, it now also forgets the sync server address and key, so nothing syncs until you enter them again; then the next sync downloads your log. Nothing is deleted on the server or your other devices</li>
+            <li><strong>Sync server</strong> — the two-way server has the main app&rsquo;s server fixes: uploads up to 32 MB (was 5 MB; <code>SYNC_MAX_UPLOAD_MB</code> changes it), a <code>SYNC_DATA_DIR</code> setting for where it keeps your data, a damaged data file left untouched with a message, and a backup only when the data changes, kept for 14 days counting today. When it refuses a sync, the app shows the reason it gives</li>
+            <li><strong>Water buttons</strong> — now in the main app&rsquo;s water colour, which is easier to read, instead of the accent colour</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Beta: two-way sync follow-ups ── -->
     <div class="release">
       <div class="release-dot"></div>
