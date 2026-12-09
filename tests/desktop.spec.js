@@ -22,7 +22,8 @@ const test = base.extend({
   }, { auto: true }],
 });
 
-test.beforeEach(async ({ page }, testInfo) => {
+// Every group but the last needs the desktop layout with a mouse and keyboard
+const desktopOnly = () => test.beforeEach(async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chrome', 'desktop layout with a mouse and keyboard');
 });
 
@@ -51,6 +52,7 @@ function nav(page, label) {
 const activeView = page => page.evaluate(() => document.querySelector('.view.active').id);
 
 test.describe('previous and next day', () => {
+  desktopOnly();
   test('the arrows move a day at a time up to today, and Log Food says which day it adds to', async ({ page }) => {
     await seed(page, { mt_logs: [{ date: dayKey(-1), entries: [entry('y1', 'Yesterday soup', 250)] }, { date: dayKey(0), entries: [entry('t1', 'Today pasta', 600)] }] });
     await page.goto('/');
@@ -100,6 +102,7 @@ test.describe('previous and next day', () => {
 });
 
 test.describe('keyboard shortcuts', () => {
+  desktopOnly();
   test('number keys, / and the day keys work when no box has the cursor', async ({ page }) => {
     await seed(page, { mt_logs: [{ date: dayKey(-1), entries: [entry('y1', 'Yesterday soup', 250)] }] });
     await page.goto('/');
@@ -143,6 +146,50 @@ test.describe('keyboard shortcuts', () => {
     // Ctrl and Cmd combinations stay the browser's
     await page.keyboard.press('Control+2');
     expect(await activeView(page)).toBe('view-today');
+  });
+
+  test('after a page key, Space cannot press a button on the page that was left', async ({ page }) => {
+    await seed(page, { mt_water_log: { [dayKey(0)]: 500 } });
+    await page.goto('/');
+    await page.locator('#water-card button', { hasText: '+250ml' }).click();
+    const water = () => page.evaluate(k => JSON.parse(localStorage.getItem('mt_water_log'))[k], dayKey(0));
+    expect(await water()).toBe(750);
+    await page.keyboard.press('3');
+    expect(await activeView(page)).toBe('view-recipes');
+    await expect(page.locator('#view-recipes [aria-level="1"]')).toBeFocused();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Enter');
+    expect(await water()).toBe(750);
+  });
+
+  test('Next at today and Back to today leave focus on the page, not at the top', async ({ page }) => {
+    await seed(page);
+    await page.goto('/');
+    await page.locator('#day-prev-btn').click();
+    await page.locator('#day-next-btn').click();
+    await expect(page.locator('#day-next-btn')).toBeDisabled();
+    await expect(page.locator('#today-date-label')).toBeFocused();
+    await page.locator('#day-prev-btn').click();
+    await page.locator('#day-today-btn').click();
+    await expect(page.locator('#today-date-label')).toBeFocused();
+  });
+
+  test('a recipe logged while another day is shown says which day', async ({ page }) => {
+    const recipe = { id: 'r1', name: 'Curry', ingredients: [{ name: 'Rice', weight: 100, kcal100: 130, protein100: 3, carbs100: 28, fat100: 0.3 }], totalWeight: 100, servings: 1, totalNutrition: { kcal: 130, protein: 3, carbs: 28, fat: 0.3 } };
+    await seed(page, { mt_recipes: [recipe] });
+    await page.goto('/');
+    await page.locator('#day-prev-btn').click();
+    await nav(page, 'Recipes').click();
+    await page.locator('#recipes-list .recipe-card').first().click();
+    await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
+    const yesterdayName = await page.evaluate(k => new Date(k + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayKey(-1));
+    await expect(page.locator('#recipe-log-day')).toHaveText('Adding to ' + yesterdayName);
+    await page.keyboard.press('Escape');
+    await page.locator('#view-recipes [aria-level="1"]').click();
+    await page.keyboard.press('t');
+    await nav(page, 'Recipes').click();
+    await page.locator('#recipes-list .recipe-card').first().click();
+    await expect(page.locator('#recipe-log-day')).toBeHidden();
   });
 
   test('nothing happens with a sheet open, or in the notes box', async ({ page }) => {
@@ -205,6 +252,7 @@ test.describe('keyboard shortcuts', () => {
 });
 
 test.describe('sync status in the sidebar', () => {
+  desktopOnly();
   test('hidden without a sync server', async ({ page }) => {
     await seed(page);
     await page.goto('/');
@@ -234,7 +282,7 @@ test.describe('sync status in the sidebar', () => {
       const b = JSON.parse(localStorage.getItem('mt_sync_base'));
       b.at = Date.now() - 5 * 60 * 1000;
       localStorage.setItem('mt_sync_base', JSON.stringify(b));
-      renderSideSync();
+      renderSideSync(true);
     });
     await expect(page.locator('#side-sync-when')).toHaveText('5 min ago');
   });
@@ -248,12 +296,18 @@ test.describe('sync status in the sidebar', () => {
     await expect(page.locator('#side-sync-state')).toHaveText('Sync failing');
     await expect(page.locator('#side-sync-when')).toHaveText('server offline?');
     await expect(status).toHaveAttribute('title', /^Sync failing since .* — server offline\? Click to sync now\.$/);
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Sync failing (server offline?). Sync now');
 
     await page.evaluate(() => setSyncBadge('paused'));
     await expect(status).toHaveAttribute('data-state', 'paused');
     await expect(page.locator('#side-sync-state')).toHaveText('Sync paused');
-    await expect(status).toHaveAttribute('aria-label', 'Sync status: Sync paused, Click to review. Review');
-    await expect(status).toHaveAttribute('title', 'Sync paused: Click to review.');
+    await expect(page.locator('#side-sync-when')).toHaveText('Needs your review');
+    await expect(status).toHaveAttribute('aria-label', 'Sync status: Sync paused (Needs your review). Review');
+    await expect(status).toHaveAttribute('title', 'Sync paused (Needs your review). Click to review.');
+
+    // A failure noted by another tab shows here too, and the half-minute redraw keeps it
+    await page.evaluate(() => { setSyncBadge(''); localStorage.setItem('mt_sync_failing', JSON.stringify({ since: Date.now(), text: 'Sync failing since Wed 10:00 — wrong API key' })); renderSideSync(); renderSideSync(); });
+    await expect(page.locator('#side-sync-when')).toHaveText('wrong API key');
   });
 
   test('the Ko-fi card sits above the sidebar foot', async ({ page }) => {
@@ -262,14 +316,35 @@ test.describe('sync status in the sidebar', () => {
     await page.goto('/');
     await expect(page.locator('#side-sync')).toBeVisible();
     const kofi = page.locator('#kofi-overlay');
-    if (!(await kofi.isVisible())) test.skip(true, 'Ko-fi card not shown in this state');
+    await expect(kofi).toBeVisible();
     await page.waitForTimeout(500); // it slides in
     const k = await kofi.boundingBox(), f = await page.locator('#side-foot').boundingBox();
     expect(k.y + k.height).toBeLessThanOrEqual(f.y + 1);
+    // Too short for the card, the foot and the menu: the card steps aside rather than cover Fasting
+    await page.setViewportSize({ width: 1024, height: 560 });
+    await expect(kofi).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(kofi).toBeVisible();
+  });
+
+  test('looks unusable while a sheet is open, and hides during the tour', async ({ page }) => {
+    await page.route(SYNC_URL + '/**', route => route.abort());
+    await seed(page, { syncServerUrl: SYNC_URL });
+    await page.goto('/');
+    await page.getByRole('button', { name: /History/ }).first().click();
+    await expect(page.locator('#side-foot')).toHaveCSS('opacity', '0.45');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#side-foot')).toHaveCSS('opacity', '1');
+    // During the tour it is hidden (the tour only lets the menu through)
+    await page.evaluate(() => document.getElementById('tour-overlay').classList.add('active'));
+    await expect(page.locator('#side-foot')).toHaveCSS('visibility', 'hidden');
+    await page.evaluate(() => document.getElementById('tour-overlay').classList.remove('active'));
+    await expect(page.locator('#side-foot')).toHaveCSS('visibility', 'visible');
   });
 });
 
 test.describe('wide layouts', () => {
+  desktopOnly();
   test('Meal Breakdown moves beside the calorie card, and Today has three columns on a large monitor', async ({ page }) => {
     await seed(page, { mt_logs: [{ date: dayKey(0), entries: [entry('t1', 'Today pasta', 600)] }] });
     await page.goto('/');
@@ -303,5 +378,26 @@ test.describe('wide layouts', () => {
     const a = await cards.nth(0).boundingBox(), b = await cards.nth(1).boundingBox();
     expect(Math.abs(a.y - b.y)).toBeLessThan(2);
     expect(b.x).toBeGreaterThan(a.x + a.width);
+  });
+});
+
+test.describe('phones, tablets and narrow windows', () => {
+  test('the keys do nothing and the menu gets no key hints', async ({ page }, testInfo) => {
+    test.skip(!['desktop-chrome', 'android-pixel-7'].includes(testInfo.project.name), 'one phone and one narrow computer window');
+    if (testInfo.project.name === 'desktop-chrome') await page.setViewportSize({ width: 800, height: 900 });
+    await seed(page, { mt_logs: [{ date: dayKey(-1), entries: [entry('y1', 'Yesterday soup', 250)] }] });
+    await page.goto('/');
+    await page.locator('#today-date-label').click();
+    for (const key of ['3', '?', 'ArrowLeft', '/', 't']) await page.keyboard.press(key);
+    expect(await activeView(page)).toBe('view-today');
+    await expect(page.locator('#today-date-label')).toHaveText('Today');
+    await expect(page.locator('#shortcuts-modal')).not.toHaveClass(/\bopen\b/);
+    for (const b of await page.locator('nav button').all()) {
+      expect(await b.getAttribute('aria-keyshortcuts')).toBeNull();
+      expect(await b.getAttribute('data-key')).toBeNull();
+      expect(await b.getAttribute('title')).toBeNull();
+    }
+    await expect(page.locator('#settings-shortcuts-btn')).toBeHidden();
+    await expect(page.locator('#side-foot')).toBeHidden();
   });
 });
