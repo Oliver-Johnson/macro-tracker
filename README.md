@@ -14,7 +14,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 |---|---|
 | Barcode scanning | Camera scan, Open Food Facts lookup, log by weight |
 | Food search | Open Food Facts and USDA FoodData Central |
-| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the OCR library is downloaded from a public CDN when you scan; the photo is not uploaded) |
+| Nutrition label scanning | Photograph a label and the values are read with OCR that runs on your device (the reader is part of the app and is fetched from macroslog.co.uk the first time you scan; the photo is not uploaded) |
 | Custom foods and quick add | Save your own foods, or log raw macros |
 | Recipes | Build from ingredients, log by weight or portion |
 | Today dashboard | Calories ring, protein, carbs, fat and fibre against your targets, plus a sugar limit |
@@ -37,8 +37,9 @@ Turn on **Developer Mode** at the bottom of **Settings** to show:
 
 ## Installing as a PWA
 
-On **iOS (Safari):** Share → Add to Home Screen.
-On **Android (Chrome):** browser menu → Install app.
+On **iPhone and iPad:** Share → Add to Home Screen. Export a backup first if you have already logged anything in Safari: the Home Screen app keeps its own separate storage.
+On **Android (Chrome):** browser menu → Install app or Add to Home screen.
+On **a computer:** use the install icon in the address bar or the browser menu, or go to Settings → Data → Install app in Macrolog.
 
 The app launches full screen with no browser chrome.
 

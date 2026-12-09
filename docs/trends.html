@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Graphs & Trends — Macrolog</title>
-  <meta name="description" content="See your nutrition over time. Macrolog charts calories, macros, fibre and body weight with rolling averages across 2-week, 1-month and 3-month ranges.">
+  <meta name="description" content="See your nutrition over time. Macrolog charts your calories, protein, carbs, fat and body weight over 2 weeks, 1, 3 or 6 months, or a year.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -279,7 +279,11 @@
           <tbody>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-kcal);"></span>Calories consumed</td>
-              <td>Total energy logged each day.</td>
+              <td>Each bar is a day's calories, split into protein, carbs and fat.</td>
+            </tr>
+            <tr>
+              <td><span class="metric-dot" style="background:var(--sc-kcal);"></span>7-day average</td>
+              <td>A line through your average calories over the 7 days up to each day.</td>
             </tr>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-protein);"></span>Protein</td>
@@ -294,16 +298,8 @@
               <td>Grams per day.</td>
             </tr>
             <tr>
-              <td><span class="metric-dot" style="background:var(--sc-accent2);"></span>Fibre</td>
-              <td>Grams per day.</td>
-            </tr>
-            <tr>
               <td><span class="metric-dot" style="background:var(--sc-ink-soft);"></span>Body weight</td>
-              <td>Charted on the days you log it.</td>
-            </tr>
-            <tr>
-              <td><span class="metric-dot" style="background:var(--sc-accent);"></span>7-day rolling average</td>
-              <td>Smoothed trend line for calories and weight.</td>
+              <td>A line through the days you weighed in.</td>
             </tr>
           </tbody>
         </table>
@@ -333,6 +329,16 @@
             <h2>3 Months</h2>
             <p>Longer trend lines to see the bigger picture.</p>
           </div>
+          <div class="range-card">
+            <div class="range-card__value">6mo</div>
+            <h2>6 Months</h2>
+            <p>One bar per week: the average of the days you logged that week.</p>
+          </div>
+          <div class="range-card">
+            <div class="range-card__value">1yr</div>
+            <h2>1 Year</h2>
+            <p>A full 365 days, one bar per week. Weeks with only a few days logged are drawn paler.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -347,7 +353,11 @@
         <div class="read-list">
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
-            <p><strong>Bars are daily values; the line is your rolling average.</strong> The line smooths out day-to-day noise so the trend is clear.</p>
+            <p><strong>Bars are daily calories; the line is your body weight.</strong> Each bar is split by colour and pattern into protein, carbs and fat. Calories read off the right-hand scale, weight off the left.</p>
+          </div>
+          <div class="read-item">
+            <span class="read-item__mark" aria-hidden="true">▸</span>
+            <p><strong>The 7-day average smooths out the ups and downs.</strong> It needs at least 3 logged days in the week. Today joins it tomorrow, once the day is over, so the line does not dip every morning.</p>
           </div>
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
@@ -359,7 +369,15 @@
           </div>
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
-            <p><strong>The weight chart is separate.</strong> It appears once you've logged weight, with its own rolling average.</p>
+            <p><strong>Weight shares the chart.</strong> It appears once you have logged a weight. The Today screen also has its own small weight chart after two weigh-ins.</p>
+          </div>
+          <div class="read-item">
+            <span class="read-item__mark" aria-hidden="true">▸</span>
+            <p><strong>Prefer numbers?</strong> Tap <strong>Show as table</strong> under the chart to see every day's figures. A short written summary sits below the chart too.</p>
+          </div>
+          <div class="read-item">
+            <span class="read-item__mark" aria-hidden="true">▸</span>
+            <p><strong>Macro History.</strong> On the Today screen, tap the calorie card to open it. It shows your protein, carbs and fat for the last <strong>7 days</strong> or <strong>30 days</strong>, as <strong>Absolute</strong> amounts or as a percentage (<strong>% of Target</strong>), in <strong>Grams</strong> or <strong>kcal</strong>.</p>
           </div>
         </div>
 

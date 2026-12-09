@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Macrolog — Precision macro tracking as a PWA</title>
-  <meta name="description" content="A precision macro tracker built as a PWA. Fast, private, and yours. Track daily calories and macros with AI-powered meal logging.">
+  <meta name="description" content="A free calorie and macro tracker that installs from your browser. No account, and your data stays on your device.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1321,6 +1321,27 @@
               </div>
             </article>
 
+            <article class="wipe-card" aria-label="Fixed: Help pages match the app">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 12l2 2 4-4"/>
+                  <circle cx="12" cy="12" r="9"/>
+                </svg>
+              </div>
+
+              <h3>Help pages match the app</h3>
+
+              <p class="t-body">
+                The guides now describe what the app really does, with the real button names. On the Manual tab the buttons are now "Log" and "Log &amp; save full details", and the place your foods are kept is called Saved Foods everywhere.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Nothing works differently: only the words changed.
+                </p>
+              </div>
+            </article>
+
             <article class="wipe-card" aria-label="Improved: An extra layer of protection">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1833,7 +1854,7 @@
               </svg>
             </span>
             <h3>Nutrition label parser</h3>
-            <p>Point the camera at any nutrition label to read off the values automatically.</p>
+            <p>Point the camera at a nutrition label to fill in the values, then check them and log.</p>
             <span class="feature-card__more" aria-hidden="true">View details &rarr;</span>
           </a>
 
@@ -1869,7 +1890,7 @@
               </svg>
             </span>
             <h3>Graphs and trends</h3>
-            <p>Weekly and monthly charts for all macros, body weight, and calorie balance over time.</p>
+            <p>Charts of calories, macros and body weight over 2 weeks, 1, 3 or 6 months, or a year, with a 7-day average line.</p>
             <span class="feature-card__more" aria-hidden="true">View details &rarr;</span>
           </a>
 
@@ -1980,7 +2001,7 @@
           <div class="ring-showcase__info">
             <h3>Today's Macros</h3>
             <p class="t-body">
-              The ring at the heart of the app. Each segment fills as you log meals throughout the day, giving you an immediate read on where you stand.
+              An illustration of the Today card, the heart of the app. In the app the ring is one colour and fills with the calories you have eaten. The bars beside it track protein, carbs, fat and fibre.
             </p>
 
             <div class="ring-legend" role="list">
@@ -2052,7 +2073,7 @@
               <span class="step__num" aria-hidden="true">1</span>
               <div class="step__content">
                 <h3>Install as a PWA</h3>
-                <p>Open <a href="https://macroslog.co.uk/">macroslog.co.uk</a> in Safari or Chrome. Tap "Add to Home Screen" (iOS) or "Install app" (Android/Chrome) to install it as a native-feeling app, no app store required.</p>
+                <p>Open <a href="https://macroslog.co.uk/">macroslog.co.uk</a> in Safari or Chrome. On iPhone, tap Share, then "Add to Home Screen". On Android, open the browser menu and tap "Install app" or "Add to Home screen". You can also go to Settings › Data and tap "Install app". No app store required.</p>
               </div>
             </li>
 
@@ -2060,7 +2081,7 @@
               <span class="step__num" aria-hidden="true">2</span>
               <div class="step__content">
                 <h3>Set your targets in Settings</h3>
-                <p>Enter your daily calorie goal, protein, carbohydrate, fat, and sugar limits. Macrolog stores them locally on your device.</p>
+                <p>New here? The app offers to work out your targets from your height, weight, activity and goal. You can change them any time in Settings. Macrolog stores them locally on your device.</p>
               </div>
             </li>
 
@@ -2068,7 +2089,7 @@
               <span class="step__num" aria-hidden="true">3</span>
               <div class="step__content">
                 <h3>Log meals</h3>
-                <p>Type a food item and its macros, search your saved foods or recipes, or scan a barcode — the entry is added to your daily log instantly.</p>
+                <p>Search for a food, scan a barcode, pick one of your saved foods or type the figures in. Recipes are logged from the Recipes tab.</p>
               </div>
             </li>
 
@@ -2076,7 +2097,7 @@
               <span class="step__num" aria-hidden="true">4</span>
               <div class="step__content">
                 <h3>Check the Today ring for progress</h3>
-                <p>The macro ring updates as you log. Tap any segment to see the breakdown. A warning indicator appears if you approach your sugar limit.</p>
+                <p>The calorie ring and the macro bars update as you log. Tap the ring or a bar to see which foods it came from, or tap the card for your Macro History. A warning appears as you near your sugar limit.</p>
               </div>
             </li>
 
@@ -2084,7 +2105,7 @@
               <span class="step__num" aria-hidden="true">5</span>
               <div class="step__content">
                 <h3>Review Trends weekly</h3>
-                <p>Open the Trends tab to see your last 7 or 30 days of macros, calories, and body weight charted over time.</p>
+                <p>Open the Trends tab to see the last 2 weeks, 1, 3 or 6 months, or a year of calories, macros and body weight on one chart.</p>
               </div>
             </li>
           </ol>
