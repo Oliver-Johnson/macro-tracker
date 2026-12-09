@@ -231,6 +231,43 @@
     <h1 class="page-title">Changelog</h1>
     <p class="page-subtitle">A history of every update to Macrolog.</p>
 
+    <!-- ── Beta: the main app's December fixes, and fixes they brought up ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">9 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Clear All Data during a sync</strong> — if an automatic sync was running when you cleared all data, it could put your log back on the device. It now stops and writes nothing</li>
+            <li><strong>A failed import on a synced device</strong> — an import that failed for lack of space no longer makes the next sync bring back what you delete afterwards</li>
+            <li><strong>Files dropped on Log Food</strong> — a barcode picture dropped on Log Food is read as a barcode instead of being turned away as &ldquo;Only a Macrolog backup file&rdquo;, and a Macrolog backup dropped there gets the import question</li>
+            <li><strong>Editing a saved draft</strong> — once a draft had saved itself, Save Recipe and Delete recipe could refuse with &ldquo;out of date&rdquo;. They work now, and a draft no longer says &ldquo;Saved as draft&rdquo; when storage is full</li>
+            <li><strong>Storage full</strong> — choosing a style still applies it, and deleting a draft no longer says &ldquo;Draft deleted&rdquo; when it could not be</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>Restore pre-tour backup on a synced device</strong> — the question now says what sync will do: what the backup lacks comes back from your server, and where it holds an older version of something (an edited entry, a day&rsquo;s water, a weigh-in or a note), that version is kept on every device. Tapping again still brings back what you had</li>
+            <li><strong>Sync messages</strong> — the tip about https or an API key, shown when you save a sync address, now stays on screen with the result of the first sync; messages from automatic syncs wait instead of taking away an Undo; and when the server refuses a sync, the reason it gives is shown</li>
+            <li><strong>No camera</strong> — the message also points to Barcode from Image</li>
+            <li><strong>Screen readers</strong> — the style buttons say which is chosen, a draft&rsquo;s Edit and delete buttons name the recipe, and the sync review&rsquo;s close button is labelled</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Sync server</strong> — the two-way server has the main app&rsquo;s server fixes: uploads up to 32 MB (was 5 MB; <code>SYNC_MAX_UPLOAD_MB</code> changes it), a <code>SYNC_DATA_DIR</code> setting for where it keeps your data, a damaged data file left untouched with a message, and a backup only when the data changes, kept for 14 days counting today</li>
+            <li><strong>Water buttons</strong> — now in the main app&rsquo;s water colour, which is easier to read, instead of the accent colour</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
     <!-- ── Beta: two-way sync follow-ups ── -->
     <div class="release">
       <div class="release-dot"></div>

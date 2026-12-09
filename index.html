@@ -2283,7 +2283,7 @@ function syncBarColour() {
 <!-- ─── Paused sync review ─── -->
 <div class="modal-backdrop" id="sync-review-modal">
   <div class="modal">
-    <button class="modal-close" onclick="closeModal('sync-review-modal')">✕</button>
+    <button class="modal-close" aria-label="Close" onclick="closeModal('sync-review-modal')">✕</button>
     <div class="modal-title">Sync paused</div>
     <div id="sync-review-text" style="font-size:0.875rem; line-height:1.5; margin-bottom:14px;"></div>
     <button class="btn btn-primary" id="sync-review-keep" onclick="syncReviewChoose('keep')">Keep this device's data and upload it</button>
@@ -4099,8 +4099,11 @@ function firstImageFile(files) {
     endDrag();
     const handler = barcodeImageHandler();
     if (!isFileDrag(e) || !handler) return;
+    const files = e.dataTransfer.files;
+    const file = firstImageFile(files);
+    // A Macrolog backup goes on to the window's drop handler, which imports it after asking
+    if (!file && files && files.length === 1 && (/\.json$/i.test(files[0].name) || files[0].type === 'application/json')) return;
     e.preventDefault(); // stop the browser opening the file instead of the app
-    const file = firstImageFile(e.dataTransfer.files);
     if (file) handler(file);
     else toast('Drop a photo or screenshot of a barcode');
   });
@@ -4604,8 +4607,8 @@ function renderRecipes() {
             <div class="recipe-meta">Tap to complete</div>
           </div>
           <div style="display:flex;gap:4px;">
-            <button class="btn-icon" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:0.75rem;padding:4px 8px;">Edit</button>
-            <button class="btn-icon" onclick="event.stopPropagation();deleteDraftRecipe(${esc(JSON.stringify(String(r.id)))})" style="color:var(--danger,#e05252);font-size:0.875rem;padding:4px 8px;" title="Delete draft">🗑</button>
+            <button class="btn-icon" aria-label="Edit draft ${esc(r.name)}" onclick="event.stopPropagation();openEditRecipe(${i})" style="color:var(--accent2);font-size:0.75rem;padding:4px 8px;">Edit</button>
+            <button class="btn-icon" aria-label="Delete draft ${esc(r.name)}" onclick="event.stopPropagation();deleteDraftRecipe(${esc(JSON.stringify(String(r.id)))})" style="color:var(--danger,#e05252);font-size:0.875rem;padding:4px 8px;" title="Delete draft">🗑</button>
           </div>
         </div>
       </div>`;
@@ -4634,7 +4637,7 @@ function deleteDraftRecipe(id) {
   if (idx < 0) { renderRecipes(); toast('That draft was already deleted or finished elsewhere. Nothing was deleted.'); return; }
   syncNoteDeleted('recipes', recipes[idx].id != null ? recipes[idx].id : 'n:' + recipes[idx].name);
   recipes.splice(idx, 1);
-  LS.set('mt_recipes', recipes);
+  if (!LS.set('mt_recipes', recipes)) { renderRecipes(); return; } // storage full: LS.set has said so, the draft stays
   renderRecipes();
   toast('Draft deleted');
 }
@@ -5569,9 +5572,16 @@ function importFromFile(file) {
       if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
       // On a synced device the next sync merges the backup with the server's copy and
       // deletes nothing anywhere, instead of reading what the backup lacks as deletions
+      const baseBefore = localStorage.getItem(SYNC_BASE_KEY);
       if (synced && !localStorage.getItem(TOUR_DEMO_KEY)) LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {}, { importKeep: true }));
       // If the demo could not be taken out, its list would later be applied to the imported data.
       if (localStorage.getItem(TOUR_DEMO_KEY) || !writeBackupParts(result.parts)) {
+        // Nothing was imported, so the next sync must not treat this device as holding an import
+        // (it would bring back what is deleted here or elsewhere meanwhile)
+        try {
+          if (baseBefore === null) localStorage.removeItem(SYNC_BASE_KEY);
+          else localStorage.setItem(SYNC_BASE_KEY, baseBefore);
+        } catch (e) {}
         toast('Import failed: not enough storage space. Your data has not been changed.');
         return;
       }
@@ -5643,7 +5653,8 @@ function saveSyncSettings() {
   }
   toast(url ? 'Sync settings saved!' + warn : 'Sync URL cleared — sync disabled');
   setSyncStatus(syncStatusText());
-  if (url) syncNow();
+  // The sync's result replaces this message at once, so the tip goes with the result too
+  if (url) syncNow(warn ? { tip: warn.trim() } : {});
 }
 
 // ═══════════════════════════════════════════════════
@@ -6660,7 +6671,15 @@ async function syncHttpError(res) {
   if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
   if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
   let detail = '';
-  try { const j = await res.json(); if (j && typeof j.error === 'string') detail = ': ' + j.error; } catch {}
+  try {
+    const text = await res.text();
+    let j = null;
+    try { j = JSON.parse(text); } catch {}
+    // JSON from the two-way route; plain text (first line, kept short) from the rest of the server
+    if (j && typeof j.error === 'string') detail = j.error;
+    else if (!j && !/^\s*</.test(text)) detail = text.trim().split('\n')[0];
+    detail = detail ? ': ' + (detail.length > 200 ? detail.slice(0, 199) + '…' : detail) : '';
+  } catch {}
   return new SyncError('Sync failed — server error ' + res.status + detail);
 }
 
@@ -6671,7 +6690,7 @@ function syncNoteFailure(msg, quiet) {
   const since = new Date(f.since).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const text = msg.startsWith('Sync failed — ') ? msg.replace('Sync failed — ', `Sync failing since ${since} — `) : `${msg} (since ${since})`;
   const long = Date.now() - f.since > 10 * 60 * 1000 || (f.page && f.page !== syncPageId);
-  if (quiet && long && f.told !== syncPageId && document.visibilityState === 'visible') { toast(text); f.told = syncPageId; }
+  if (quiet && long && f.told !== syncPageId && document.visibilityState === 'visible') { toastLater(text); f.told = syncPageId; }
   f.page = syncPageId;
   f.text = text;
   LS.set(SYNC_FAIL_KEY, f);
@@ -6697,6 +6716,8 @@ function scheduleSync(ms) {
 async function syncNow(opts = {}) {
   const quiet = !!opts.quiet;
   const url = getSyncUrl();
+  // A tip from saving the settings stays on screen with the result of the sync they start
+  const withTip = m => opts.tip ? String(m).replace(/[.!?]?$/, e => e || '.') + ' ' + opts.tip : m;
   if (!url) { if (!quiet) toast('Set sync URL in Settings first'); return; }
   if (localStorage.getItem(TOUR_DEMO_KEY)) { if (!quiet) toast('Finish the tour first, then sync'); return; }
   if (quiet && syncLegacyUrl === url) return;
@@ -6709,18 +6730,19 @@ async function syncNow(opts = {}) {
     const result = navigator.locks && navigator.locks.request
       ? await navigator.locks.request('macrolog-sync', run)  // one sync at a time across tabs
       : await run();
+    if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile
     syncLastAt = Date.now();
     localStorage.removeItem(SYNC_FAIL_KEY);
     setSyncStatus(result && result.message ? result.message : syncStatusText());
-    if (!quiet && result && result.toast) toast(result.toast);
-    if (result && result.notice) toast(result.notice);
+    if (!quiet && result && result.toast) toast(withTip(result.toast));
+    if (result && result.notice) (quiet ? toastLater : toast)(result.notice);
     if (result && result.paused) {
       setSyncBadge('paused');
       // Automatic syncs stay paused until someone reviews it, so say so once, not on every retry
       if (!quiet) syncPauseToldUser = true;
       else if (!syncPauseToldUser && document.visibilityState === 'visible') {
         syncPauseToldUser = true;
-        toast('Sync paused — tap ⇅ Sync to review');
+        toastLater('Sync paused — tap ⇅ Sync to review');
       }
     } else {
       setSyncBadge('');
@@ -6731,8 +6753,9 @@ async function syncNow(opts = {}) {
     const offline = err instanceof TypeError && /fetch|network|load failed/i.test(err.message);
     if (!(err instanceof SyncError) && !offline) console.error('Sync failed', err);
     const msg = err instanceof SyncError ? err.message : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
+    if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile: nothing to report
     syncNoteFailure(msg, quiet);
-    if (!quiet) toast(msg);
+    if (!quiet) toast(withTip(msg));
   } finally {
     syncInFlight = false;
     if (syncAgain) { syncAgain = false; scheduleSync(1000); }
@@ -6743,6 +6766,9 @@ const SYNC_NOTICE_REPLACED = "Your sync server's data was replaced, so this devi
 const SYNC_NOTICE_OLDER = "Your sync server's data went back to an older copy, so this device merged its newer records back in. Nothing was deleted.";
 
 async function syncRun(url, quiet, opts = {}) {
+  // Sync turned off or pointed elsewhere (Clear All Data, new settings) while this run waited:
+  // it must write nothing more here, or the cleared log and sync record would come back
+  const left = () => getSyncUrl() !== url;
   for (let attempt = 0; attempt < 4; attempt++) {
     const saved = LS.get(SYNC_BASE_KEY, null);
     const known = saved && typeof saved === 'object' && saved.fp && typeof saved.fp === 'object' ? saved : null;
@@ -6757,6 +6783,7 @@ async function syncRun(url, quiet, opts = {}) {
     if (res.status === 404) return syncWithOldServer(url, quiet);
     if (!res.ok) throw await syncHttpError(res);
     const got = await res.json();
+    if (left()) return null;
     syncLegacyUrl = null;
 
     if (localStorage.getItem(TOUR_DEMO_KEY)) return null; // never sync tour demo data
@@ -6831,7 +6858,9 @@ async function syncRun(url, quiet, opts = {}) {
           `Merging adds them to this device, and this device's ${L.entries.size} to the server.`;
         const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
         if (quiet) return paused;
-        if (await syncAskUser(msg, { merge: true }) !== 'keep') return paused;
+        const merge = await syncAskUser(msg, { merge: true }) === 'keep';
+        if (left()) return null;
+        if (!merge) return paused;
         opts = Object.assign({}, opts, { mergeOk: true });
         if (mode === 'first') mode = 'rejoin'; // this device's targets stay
       }
@@ -6845,6 +6874,7 @@ async function syncRun(url, quiet, opts = {}) {
       const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
       if (quiet) return paused;
       const choice = await syncAskUser(msg);
+      if (left()) return null;
       if (choice === 'keep') { opts = Object.assign({}, opts, { keep: true, full: true }); attempt--; continue; }
       if (choice !== 'delete') return paused;
       confirmed = true;
@@ -6874,9 +6904,11 @@ async function syncRun(url, quiet, opts = {}) {
       const put = await fetch(url + '/sync/state', {
         method: 'PUT', headers: getSyncHeaders(), body: JSON.stringify({ baseRev: got.rev, data: body })
       });
+      if (left()) return null;
       if (put.status === 409) continue; // another device synced in between: merge again
       if (!put.ok) throw await syncHttpError(put);
       const done = await put.json();
+      if (left()) return null;
       rev = done.rev;
       if (typeof done.id === 'string') { sid = done.id; seq = done.seq; }
       // The server put back records this upload left out without a deletion marker
@@ -7129,7 +7161,7 @@ function markPressed(sel, cls) { document.querySelectorAll(sel).forEach(o => o.s
 // Tabs, meal pills, ranges, presets and theme buttons show their choice by a class; say it too, whenever it changes
 const PRESSED_GROUPS = [
   ['.meal-pill, #view-log .tabs .tab, .hist-pill-toggle button, .if-preset-pill', 'active'],
-  ['button[onclick^="setTrendsRange"], [id^="theme-btn-"]', 'btn-primary'],
+  ['button[onclick^="setTrendsRange"], [id^="theme-btn-"], [id^="style-btn-"]', 'btn-primary'],
 ];
 PRESSED_GROUPS.forEach(g => markPressed(g[0], g[1]));
 new MutationObserver(list => list.forEach(m => {
@@ -8297,7 +8329,7 @@ function applyStyle(style) {
   syncBarColour();
 }
 function setStyle(style) {
-  localStorage.setItem('mt_style', style);
+  LS.setText('mt_style', style, true); // with storage full, the style still applies until the app reloads, as the theme does
   applyStyle(style);
 }
 applyStyle(localStorage.getItem('mt_style') || 'current');
@@ -8830,7 +8862,7 @@ function getTrendsData() {
     macroMap[day.date] = { kcal, protein, carbs, fat };
   });
 
-  // Read the targets once, as getTargetsForDate re-parses them on every call (slow for a year of days)
+  // Read the targets once for the whole range
   const dailyTargets = getDailyTargets();
   const settings = getSettings();
 
@@ -10299,7 +10331,7 @@ function restoreTourBackup() {
     if (!confirm('Put back the backup an older version made before its tour?\n\n' +
       'It replaces your ' + found.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that earlier copy' +
       (newest ? ', whose newest record is for ' + formatDate(newest) : '') + '. ' +
-      (getSyncUrl() ? RESTORE_SYNC_NOTE : 'Anything logged since then will be replaced.') + '\n\n' +
+      restoreSyncNote('Anything logged since then will be replaced.') + '\n\n' +
       'What you have now is kept: tap Restore pre-tour backup again to bring it back.')) return;
     const copy = { savedAt: new Date().toISOString(), data: {} };
     found.forEach(k => { copy.data[k] = localStorage.getItem(k); });
@@ -10335,9 +10367,18 @@ function restoreTourBackup() {
 // What an older backup replaced, kept until it is put back (or Clear All Data).
 const RESTORE_UNDO_KEY = 'mt_restore_undo';
 const RESTORE_NAMES = { mt_logs: 'food log', mt_weight_log: 'weigh-ins', mt_water_log: 'water' };
-// Two-way sync only deletes what a delete button deleted: records a restore leaves out are not
-// deletions, so the next sync brings back the server's copies and deletes nothing anywhere
-const RESTORE_SYNC_NOTE = 'This device syncs with your server: anything on the server that this copy lacks comes back on the next sync, and nothing is deleted from the server or your other devices.';
+// Two-way sync only deletes what a delete button deleted, so records a restore leaves out come
+// back from the server on the next sync. A record the copy holds in another version counts as
+// this device's edit, so the copy's version wins, here and then on the other devices. Without
+// two-way sync (none yet, or an old one-way server) the copy simply replaces what is there.
+function restoreSyncNote(fallback) {
+  const url = getSyncUrl();
+  const b = url ? LS.get(SYNC_BASE_KEY, null) : null;
+  const twoWay = !!b && typeof b === 'object' && b.v === 2 && b.url === url && syncLegacyUrl !== url;
+  return twoWay ? 'This device syncs with your server: anything this copy lacks comes back from the server on the next sync, ' +
+    "but where it holds a record in another version (an edited entry, a day's water, a weigh-in or a note), the copy's version " +
+    'is kept, here now and on your other devices after the next sync.' : fallback;
+}
 // True if the stored text holds a food entry, day note, weigh-in or water amount the copy lacks.
 function hasRecordsNotIn(key, nowText, copyText) {
   if (nowText === null || nowText === copyText) return false;
@@ -10381,7 +10422,7 @@ function putBackBeforeRestore(resultEl) {
   if (!confirm('Bring back what you had before the last restore' +
     (isNaN(when) ? '' : ' (' + when.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')') + '?\n\n' +
     'It replaces your ' + keys.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that copy. ' +
-    (getSyncUrl() ? RESTORE_SYNC_NOTE : 'Anything logged since the restore will be replaced.'))) return;
+    restoreSyncNote('Anything logged since the restore will be replaced.'))) return;
   const writes = keys.filter(k => typeof copy.data[k] === 'string').map(k => ({ store: k, text: copy.data[k] }));
   if (!writeBackupParts(writes)) {
     resultEl.style.color = 'var(--danger)';
