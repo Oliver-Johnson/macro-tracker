@@ -294,6 +294,61 @@ details[open] > .site-menu__toggle::after,
 .breadcrumb__link { color: var(--site-ink-soft); text-decoration: none; border-radius: 2px; }
 .breadcrumb__link:hover { color: var(--site-ink); text-decoration: underline; }
 
+/* ── Related guides (end of <main> on each guide) ── */
+.related-guides {
+  padding: 56px 0 72px;
+  border-top: 1px solid var(--site-border);
+  font-family: var(--site-font-text);
+}
+.related-guides__inner {
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: 0 var(--site-gutter);
+}
+.related-guides__title {
+  margin: 0 0 20px;
+  color: var(--site-ink);
+  font-family: var(--site-font-display);
+  font-size: clamp(1.6rem, 3.4vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.related-guides__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related-guides__item {
+  position: relative;
+  padding: 18px 20px;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--site-surface);
+  transition: border-color 0.2s, transform 0.15s;
+}
+.related-guides__item:hover { border-color: var(--site-accent); transform: translateY(-2px); }
+.related-guides__link {
+  color: var(--site-ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.related-guides__link::after { content: " \2192"; color: var(--site-accent2); }
+/* The whole card is the link's click area; the link text alone is its name */
+.related-guides__link::before { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.related-guides__link:hover { color: var(--site-ink); text-decoration: none; }
+.related-guides__desc {
+  margin: 6px 0 0;
+  color: var(--site-ink-soft);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
 /* ── Footer ── */
 .site-footer {
   border-top: 1px solid var(--site-border);
@@ -323,6 +378,11 @@ details[open] > .site-menu__toggle::after,
   margin: 0 10px;
   color: var(--site-ink-soft);
   opacity: 0.6;
+}
+/* Narrow screens: the links wrap, so space them out instead of a dot at the end of a line */
+@media (max-width: 560px) {
+  .site-footer__links { gap: 6px 22px; }
+  .site-footer__links li:not(:last-child)::after { display: none; }
 }
 .site-footer__link {
   color: var(--site-ink-soft);
