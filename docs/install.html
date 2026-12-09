@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Install Macrolog — Add to your home screen</title>
-  <meta name="description" content="How to install Macrolog as a PWA on Safari, Chrome, Edge, Samsung Internet and Firefox. Add it to your home screen in a few taps.">
+  <meta name="description" content="How to install Macrolog on iPhone, Android or a computer, from Settings or your browser's menu.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -471,6 +472,7 @@
         <span class="t-label">Getting Started</span>
         <h1 class="t-display-sm">Install Macrolog</h1>
         <p class="t-lead">Macrolog is a Progressive Web App — add it to your home screen and it behaves just like a native app. Pick your browser below for step-by-step instructions.</p>
+        <p class="t-lead"><strong>The quickest way:</strong> open Macrolog, go to <strong>Settings › Data</strong> and tap <strong>Install app</strong>. If there is no button, your browser's own steps are shown there, and below.</p>
       </div>
     </section>
 
@@ -493,28 +495,35 @@
                 <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
                   <h2>Open the app in Safari</h2>
-                  <p>Visit <strong>macroslog.co.uk</strong> in Safari on your iPhone or iPad.</p>
+                  <p>Visit <strong>macroslog.co.uk</strong> in Safari on your iPhone or iPad. On a Mac with macOS Sonoma or later, choose <strong>File › Add to Dock</strong> instead.</p>
                 </div>
               </div>
               <div class="step">
                 <span class="step__num" aria-hidden="true">2</span>
+                <div class="step__content">
+                  <h2>Already logged something in Safari?</h2>
+                  <p>The Home Screen app keeps its own separate storage and starts empty. First go to <strong>Settings › Data › Export JSON</strong>. After installing, use <strong>Import JSON</strong> in the Home Screen app.</p>
+                </div>
+              </div>
+              <div class="step">
+                <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
                   <h2>Tap the Share button</h2>
                   <p>It's the box with an arrow pointing up, in the bottom toolbar.</p>
                 </div>
               </div>
               <div class="step">
-                <span class="step__num" aria-hidden="true">3</span>
+                <span class="step__num" aria-hidden="true">4</span>
                 <div class="step__content">
                   <h2>Tap "Add to Home Screen"</h2>
                   <p>Scroll down the share sheet until you find it.</p>
                 </div>
               </div>
               <div class="step">
-                <span class="step__num" aria-hidden="true">4</span>
+                <span class="step__num" aria-hidden="true">5</span>
                 <div class="step__content">
                   <h2>Tap "Add"</h2>
-                  <p>Confirm with the Add button in the top right. Macrolog now lives on your home screen.</p>
+                  <p>Confirm with the Add button in the top right. Macrolog is now on your home screen. The icon may be labelled <strong>Macro Tracker</strong>, which is the name the app has today.</p>
                 </div>
               </div>
             </div>
@@ -544,7 +553,7 @@
                 <span class="step__num" aria-hidden="true">3</span>
                 <div class="step__content">
                   <h2>Choose install</h2>
-                  <p>Tap <strong>"Add to Home Screen"</strong> on Android, or <strong>"Install Macrolog…"</strong> on desktop.</p>
+                  <p>Tap <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong> (the wording depends on your version of Chrome). On a computer, use the install icon in the address bar, or the menu.</p>
                 </div>
               </div>
               <div class="step">
@@ -631,21 +640,28 @@
           <div class="install-layout">
             <div class="steps">
               <div class="step">
-                <span class="step__num" aria-hidden="true">!</span>
+                <span class="step__num" aria-hidden="true">1</span>
                 <div class="step__content">
-                  <h2>Firefox doesn't support installing PWAs</h2>
-                  <p>Firefox on Android and iOS does not currently support installing Progressive Web Apps to the home screen.</p>
+                  <h2>Look in the menu</h2>
+                  <p>Open the Firefox menu and look for <strong>"Install app"</strong> or <strong>"Add to Home screen"</strong>. Not every version of Firefox offers it, and the exact words change between versions.</p>
                 </div>
               </div>
               <div class="step">
-                <span class="step__num" aria-hidden="true">→</span>
+                <span class="step__num" aria-hidden="true">2</span>
                 <div class="step__content">
-                  <h2>Use Chrome or Safari instead</h2>
-                  <p>For the best experience, open <strong>macroslog.co.uk</strong> in Chrome (Android) or Safari (iOS) and follow those steps.</p>
+                  <h2>On iPhone and iPad</h2>
+                  <p>Tap <strong>Share</strong>, then <strong>"Add to Home Screen"</strong>. If you don't see it, open <strong>macroslog.co.uk</strong> in Safari and follow the Safari steps, including the export step.</p>
+                </div>
+              </div>
+              <div class="step">
+                <span class="step__num" aria-hidden="true">3</span>
+                <div class="step__content">
+                  <h2>No install option?</h2>
+                  <p>Another browser may offer an install (see the other tabs). You can also keep using Macrolog in the browser as normal.</p>
                 </div>
               </div>
             </div>
-            <div class="phone-frame">Firefox — not supported</div>
+            <div class="phone-frame">Firefox — browser menu</div>
           </div>
         </div>
       </div>
@@ -671,8 +687,8 @@
           </div>
           <div class="info-card">
             <span class="info-card__icon" aria-hidden="true">🔄</span>
-            <h2>Updates silently</h2>
-            <p>New versions download in the background — you always have the latest without an app store.</p>
+            <h2>Updates when you choose</h2>
+            <p>When a new version is ready, a small notice says so. Tap it to update, or it loads the next time you open the app.</p>
           </div>
         </div>
       </div>

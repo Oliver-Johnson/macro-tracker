@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Developer &amp; AI Features — Macrolog</title>
-  <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and nutrition-label parsing.">
+  <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and summaries.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -480,7 +481,7 @@
         <p class="t-label">Feature Guide</p>
         <h1 class="t-display">Developer &amp; AI Features</h1>
         <p class="t-lead">
-          Run your own lightweight sync server to keep your macros on infrastructure you control, and plug in your own AI provider for meal descriptions and label parsing. Both are optional and off by default.
+          Run your own lightweight sync server to keep your macros on infrastructure you control, and plug in your own AI provider for meal descriptions and summaries. Both are optional and off by default.
         </p>
       </div>
     </section>
@@ -500,21 +501,23 @@
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
           <ul class="doc-list">
-            <li>Requires <strong>Python 3.9</strong> or later and <strong>pip</strong>.</li>
+            <li>Requires <strong>Python 3.9</strong> or later (install the dependencies in a virtual environment).</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
+            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
-            <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you.</li>
+            <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you. Set <strong>SYNC_DATA_DIR</strong> to use another folder. Before an upload changes the log file, the previous copy is saved in a <strong>backups</strong> folder beside it (the newest 10 plus one per day for 14 days: at most 24 copies, each about the size of the log file). If that copy cannot be written, or the saved log file is damaged, the upload is refused and the file is left as it was. Uploads up to 32 MB are accepted (<strong>SYNC_MAX_UPLOAD_MB</strong> changes that).</li>
+            <li>A wrong key gets a 401 with a JSON body. Two-way sync&#8217;s own refusals are JSON too, and the app shows their text; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
           </ul>
 
           <div class="code-wrap" style="margin-top: var(--sc-6);">
             <button class="copy-btn" onclick="copyCode(this)" aria-label="Copy commands">Copy</button>
             <pre><code>git clone https://github.com/Oliver-Johnson/macro-tracker
 cd macro-tracker/sync-server
-pip install -r requirements.txt
-python server.py --new-key
-SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server.py --new-key
+SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           </div>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Connecting Macrolog</h3>
@@ -587,23 +590,24 @@ SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Supported providers</h3>
           <ul class="doc-list">
-            <li><strong>OpenAI</strong> — GPT-4o</li>
-            <li><strong>Anthropic</strong> — Claude</li>
-            <li><strong>Google</strong> — Gemini</li>
+            <li><strong>OpenAI</strong> — GPT-4o mini by default</li>
+            <li><strong>Anthropic</strong> — Claude Sonnet 5.5 by default</li>
+            <li><strong>Google</strong> — Gemini 2.5 Flash by default</li>
           </ul>
+          <p class="t-body">Type another model name in <strong>Model override</strong> if you prefer.</p>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Setting up</h3>
           <ul class="step-list">
-            <li>Go to <strong>Settings → AI Features</strong>.</li>
-            <li>Enter your <strong>API key</strong> and select your <strong>provider</strong>.</li>
-            <li>Tap <strong>Save</strong>.</li>
+            <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>.</li>
+            <li>In the <strong>AI Features</strong> card, switch on <strong>Enable AI</strong>, choose your <strong>provider</strong> and paste your <strong>API key</strong>.</li>
+            <li>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food.</li>
           </ul>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">What AI can do</h3>
           <ul class="doc-list">
-            <li><strong>Describe a meal</strong> — tap “Describe” in Log Food and type something like “bowl of oats with blueberries and honey, about 350g”. The AI estimates the macros and logs it directly.</li>
-            <li><strong>Parse a nutrition label</strong> — point your camera at a label or paste text. AI extracts the exact macro values and pre-fills the log form.</li>
-            <li><strong>Interpret OCR output</strong> — when a barcode lookup fails or a label scan is unclear, AI cleans up garbled OCR text and pulls out the correct numbers.</li>
+            <li><strong>Describe a meal</strong> — tap “✨ Describe” in Log Food and type something like “bowl of oats with blueberries and honey, about 350g”. The AI estimates the calories and macros. Check the figures, change any that look wrong, then tap <strong>Add to Log</strong>.</li>
+            <li><strong>Daily summary and weekly review</strong> — tap <strong>Generate</strong> on the AI Daily Summary card on Today or the AI Weekly Review card on Trends.</li>
+            <li><strong>Label scanning does not use AI.</strong> It runs on your device with no API key.</li>
           </ul>
 
           <div class="callout" style="margin-top: var(--sc-9);">
@@ -612,7 +616,7 @@ SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
             <ul class="doc-list">
               <li>Be specific with descriptions — include approximate <strong>weights or portions</strong> for better estimates.</li>
               <li>Review AI-estimated macros before saving — treat them as a <strong>starting point</strong>, not ground truth.</li>
-              <li>API calls use a small amount of tokens; typical daily use costs <strong>less than $0.01</strong>.</li>
+              <li>Each request uses a small number of tokens, charged by your provider at its own rates.</li>
             </ul>
           </div>
         </div>

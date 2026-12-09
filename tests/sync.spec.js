@@ -264,6 +264,34 @@ test('importing an older backup on a synced device deletes nothing elsewhere (SY
   noErrors(phone, desk);
 });
 
+// Restore pre-tour backup (master #48) puts back an older version's copy of whole lists; on a
+// synced device what that copy lacks is not a deletion, so it comes back and nothing is deleted
+test('restoring an older version\'s pre-tour backup on a synced device deletes nothing elsewhere (master #48 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  // The desk has a backup an older version left before its tour: the log as it is now
+  await desk.evaluate(() => localStorage.setItem('mt_tour_backup_mt_logs', localStorage.getItem('mt_logs')));
+  for (let i = 0; i < 9; i++) await addEntry(desk, 'dk' + i, day(i % 3));
+  await sync(desk); await sync(phone);
+  expect(await entries(phone)).toHaveLength(n + 9);
+
+  // Restore: it asks (the backup lacks the 9 new entries), says what sync will do, reloads
+  const reloaded = desk.waitForEvent('load');
+  await desk.evaluate(() => restoreTourBackup());
+  await reloaded;
+  await settle(desk);
+  expect(desk.dialogs.at(-1)).toContain('nothing is deleted from the server or your other devices');
+  expect(await desk.evaluate(() => !!localStorage.getItem('mt_restore_undo'))).toBe(true);
+  await sync(desk, true); await sync(phone, true);
+  for (const p of [phone, desk]) {
+    expect(await entries(p)).toHaveLength(n + 9);
+    expect(await has(p, 'dk0')).toBe(true);
+  }
+  expect(server.entries()).toHaveLength(n + 9);
+  noErrors(phone, desk);
+});
+
 test('a recipe deleted from its edit sheet stays deleted on every device (master #24 on beta)', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server);
   const desk = await device(browser, baseURL, server);
@@ -777,7 +805,7 @@ test('a failing automatic sync shows on Today and says why (SYNC-12)', async ({ 
   const good = fs.readFileSync(server.file, 'utf8');
   server.write('[]');
   const msg = await sync(phone, true);
-  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json does not hold a JSON object$/);
+  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json on the server is damaged and was left as it is; see the server's log$/);
   expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
   // Still failing at the next app open: one toast says so
   await phone.reload();

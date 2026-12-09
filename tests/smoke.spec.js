@@ -18,6 +18,21 @@ const VIEWS = [
   { nav: 'Fasting', view: 'fasting', title: 'Intermittent Fasting' },
 ];
 
+// Content-Security-Policy: every test fails on a violation. Each page reports its violations to
+// the console, and the browser logs its own "Refused to ..." line, which also covers workers.
+const CSP_MESSAGE = /Content Security Policy|CSP violation/i;
+async function watchCsp(context, violations) {
+  await context.addInitScript(() => addEventListener('securitypolicyviolation', e =>
+    console.error('CSP violation: ' + e.violatedDirective + ' blocked ' + (e.blockedURI || '(inline)') + ' at ' + e.sourceFile + ':' + e.lineNumber), true));
+  const onConsole = m => { if (CSP_MESSAGE.test(m.text())) violations.push(m.text()); };
+  const watchPage = p => {
+    p.on('console', onConsole);
+    p.on('worker', w => { if (typeof w.on === 'function') w.on('console', onConsole); });
+  };
+  context.pages().forEach(watchPage);
+  context.on('page', watchPage);
+}
+
 const test = base.extend({
   // Abort every request that is not to the local test server (CDNs, Open Food
   // Facts, USDA, AI providers) so runs behave the same locally and in CI.
@@ -29,6 +44,12 @@ const test = base.extend({
     );
     await use(context);
   },
+  cspViolations: [async ({ context }, use) => {
+    const violations = [];
+    await watchCsp(context, violations);
+    await use(violations);
+    expect(violations, 'Content-Security-Policy violations').toEqual([]);
+  }, { auto: true }],
   // Every test fails if the page throws an uncaught error at any point.
   pageErrors: [async ({ page }, use) => {
     const errors = [];
@@ -731,7 +752,7 @@ test.describe('returning user', () => {
         await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
         await page.fill('#manual-name', 'Smoke sheet food');
         await page.fill('#manual-kcal', '150');
-        await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+        await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
       },
     },
     {
@@ -748,7 +769,7 @@ test.describe('returning user', () => {
       action: 'Set Targets',
       open: async page => {
         await openView(page, 'Settings');
-        await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+        await page.getByRole('button', { name: 'Recalculate targets' }).click();
         await page.fill('#ob-weight', '80');
         await page.fill('#ob-height', '178');
         await page.fill('#ob-age', '30');
@@ -825,7 +846,7 @@ test.describe('returning user', () => {
     test.skip(testInfo.project.name !== 'android-pixel-7', 'reading logic, checked on one device');
     await serveZxing(page);
     const r = await page.evaluate(async b64 => {
-      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'pack.jpg', { type: 'image/jpeg' }); // not fetch(data:), which the page's policy refuses
       const out = {};
       // Stand-in for the phone's own detector (Linux Chromium has none): reports what it was asked for, in this order
       let asked = [], codes = [];
@@ -888,7 +909,7 @@ test.describe('returning user', () => {
     test.skip(testInfo.project.name !== 'android-pixel-7', 'touch-device limits, checked on one phone');
     await serveZxing(page);
     const r = await page.evaluate(async b64 => {
-      const file = await fetch('data:image/jpeg;base64,' + b64).then(x => x.blob()).then(b => new File([b], 'pack.jpg', { type: 'image/jpeg' }));
+      const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'pack.jpg', { type: 'image/jpeg' }); // not fetch(data:), which the page's policy refuses
       const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState, realNow = Date.now;
       const canvases = [], realCreate = document.createElement.bind(document);
       document.createElement = (tag, ...a) => { const el = realCreate(tag, ...a); if (/^canvas$/i.test(tag)) canvases.push(el); return el; };
@@ -920,7 +941,8 @@ test.describe('returning user', () => {
     // must still get to it when it has time (clock frozen here so a slow test machine can't hit the limit)
     const diagonal = await page.evaluate(async b64 => {
       const img = new Image();
-      img.src = 'data:image/jpeg;base64,' + b64; await img.decode();
+      // a blob: address, as the app uses: the page's policy refuses data: images
+      img.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' })); await img.decode();
       const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
       const x = c.getContext('2d');
       x.fillStyle = '#fff'; x.fillRect(0, 0, 4000, 3000);
@@ -1428,6 +1450,7 @@ test.describe('updates', () => {
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
     await context.addInitScript(() => {
       if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
@@ -2019,9 +2042,9 @@ test.describe('backups and damaged data', () => {
     // No fibre recorded (missing), sugar set to 0 by the user
     const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', weight: 100, kcal: 100, protein: 5, carbs: 10, fat: 2, sugar: 0, ...extra });
     await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b'), entry('c')] }] });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       // Beta: a server without two-way sync (no /sync/state) gets the old one-way fibre fetch
@@ -2309,7 +2332,7 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     await page.fill('#manual-name', 'Full storage soup');
     await page.fill('#manual-kcal', '80');
-    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
     await page.fill('#weight-input', '250');
     await page.evaluate(() => {
       window.realSetItem = Storage.prototype.setItem;
@@ -2479,9 +2502,31 @@ test.describe('nutrition maths', () => {
     await expect(page.locator('#edit-kcal')).toHaveValue('1945');
     await expect(page.locator('#edit-protein')).toHaveValue('84.5');
     await page.fill('#edit-fat', '30'); // a figure typed after the weight is kept
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     const e = (await stored(page, 'mt_logs'))[0].entries[0];
     expect([e.weight, e.kcal, e.fat, e.fibre, e.sugar, e.sodium]).toEqual([500, 1945, 30, 53, 5, 0.05]);
+  });
+
+  test('the Manual buttons and the edit sheet\'s save button say what they do', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
+    await expect(page.locator('#log-manual > div:last-child button')).toHaveText(['Log', 'Log & save full details']);
+    // "Log" keeps the basic figures in Saved Foods; the other button keeps the extras too
+    await page.fill('#manual-name', 'Plain'); await page.fill('#manual-kcal', '100'); await page.fill('#manual-fibre', '4');
+    await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    await page.fill('#manual-name', 'Full'); await page.fill('#manual-kcal', '200'); await page.fill('#manual-fibre', '6');
+    await page.locator('#log-manual').getByRole('button', { name: 'Log & save full details', exact: true }).click();
+    await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => [f.name, f.fibre])).toEqual([['Plain', undefined], ['Full', 6]]);
+    // The edit sheet's button can add a food that is not saved yet, so it is not called "Update"
+    await page.evaluate(() => localStorage.setItem('mt_custom_foods', '[]'));
+    await openView(page, 'Today');
+    await page.locator('#food-log-list .log-entry').filter({ hasText: 'Plain' }).getByTitle('Edit').click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Save to your foods', exact: true }).click();
+    expect((await stored(page, 'mt_custom_foods')).map(f => f.name)).toEqual(['Plain']);
   });
 
   test('re-logging from Frequent keeps fibre, sugar and sodium right', async ({ page }) => {
@@ -2507,7 +2552,7 @@ test.describe('nutrition maths', () => {
     await page.fill('#manual-name', 'Crisps');
     await page.fill('#manual-kcal', '520');
     await page.fill('#manual-sodium', '480');
-    await page.getByRole('button', { name: 'Log Only' }).click();
+    await page.getByRole('button', { name: 'Log', exact: true }).click();
     await expect(page.locator('#weight-modal-macros')).toContainText('Na 480mg');
     await page.fill('#weight-input', '30');
     await page.locator('#weight-modal').getByRole('button', { name: 'Add to Log' }).click();
@@ -2579,7 +2624,7 @@ test.describe('nutrition maths', () => {
     // An entry that already holds a negative can still be moved to another meal
     await page.locator('#food-log-list .log-entry').filter({ hasText: 'Old negative' }).getByTitle('Edit').click();
     await page.locator('#edit-meal-pills').getByRole('button', { name: 'Lunch' }).click();
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     const neg = (await stored(page, 'mt_logs'))[0].entries.find(e => e.id === 'n1');
     expect([neg.meal, neg.kcal]).toEqual(['Lunch', -200]);
     // Label figures: a bare whole number is US milligrams, a bare decimal UK grams; never "2" out of "20%"
@@ -2633,7 +2678,7 @@ test.describe('nutrition maths', () => {
     });
     await page.goto('/');
     await openView(page, 'Settings');
-    await page.getByRole('button', { name: 'Recalculate targets (TDEE)' }).click();
+    await page.getByRole('button', { name: 'Recalculate targets' }).click();
     await page.locator('#ob-sex-female').click();
     await page.fill('#ob-weight', '45');
     await page.fill('#ob-height', '150');
@@ -2968,7 +3013,7 @@ test.describe('two tabs, undo and the back button', () => {
     await row(page, 'Bread').getByTitle('Edit').click();
     await write(() => { const l = JSON.parse(localStorage.getItem('mt_logs')); l[0].entries[1].kcal = 999; localStorage.setItem('mt_logs', JSON.stringify(l)); });
     await page.fill('#edit-name', 'Bread X');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#toast')).toContainText('out of date');
     await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
     expect((await stored(page, 'mt_logs'))[0].entries.map(e => [e.name, e.kcal])).toEqual([['Toast', 50], ['Bread', 999]]);
@@ -3112,9 +3157,9 @@ test.describe('two tabs, undo and the back button', () => {
 
   test('a sync result that arrives during an Undo waits for it instead of taking it away', async ({ page }) => {
     await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread')] }] });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3133,10 +3178,10 @@ test.describe('two tabs, undo and the back button', () => {
 
   test('the Sync button reports success only when the server kept the upload', async ({ page }) => {
     await seedWith(page, {});
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let reply = { status: 200, body: '{"ok":true}' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3158,10 +3203,10 @@ test.describe('two tabs, undo and the back button', () => {
   // The sync server (#29) refuses some uploads with a plain-text reason rather than JSON
   test('a refused sync shows the server\'s plain-text reason as text, trimmed and cut short', async ({ page }) => {
     await seedWith(page, {});
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let reply;
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3230,8 +3275,9 @@ test.describe('camera', () => {
     const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL,
       serviceWorkers: 'block', permissions: ['camera'], timezoneId: 'Europe/London' });
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
-    page = await context.newPage();
     errors = [];
+    await watchCsp(context, errors); // a policy violation fails the test like an error
+    page = await context.newPage();
     page.on('pageerror', err => errors.push(err.message));
     await seedWith(page, {});
     await page.addInitScript(() => {
@@ -3439,6 +3485,7 @@ test.describe('offline and updates', () => {
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
   });
   test.afterEach(async () => {
@@ -3511,6 +3558,69 @@ test.describe('offline and updates', () => {
     await page.goto('/?after=503');
     expect(await version(page)).toBe(v);
     expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
+  });
+
+  // A nutrition label drawn in the page, read through the real "Upload Label" path
+  async function scanLabel(page) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 640, 220); x.fillStyle = '#000'; x.font = '34px sans-serif';
+      x.fillText('Energy 1046kJ / 250kcal', 20, 70); x.fillText('Protein 12g', 20, 150);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    const choosing = page.waitForEvent('filechooser');
+    const done = page.evaluate(() => ocrFromFile());
+    const chooser = await choosing;
+    await chooser.setFiles({ name: 'label.png', mimeType: 'image/png', buffer: png });
+    await done;
+    await expect(page.locator('#ocr-status')).not.toContainText('failed');
+    await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+  }
+
+  test('label scanning runs under the page policy, and offline after its first use', async () => {
+    test.setTimeout(120000);
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    const workers = [];
+    page.on('worker', w => workers.push(w.url()));
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await scanLabel(page);
+    // Its worker is started from its own file (not a blob: copy, which the policy does not allow)
+    expect(workers).toEqual([expect.stringMatching(/\/vendor\/tesseract-5\.1\.1\/worker\.min\.js$/)]);
+
+    await context.setOffline(true);
+    await context.route('**/*', route => route.abort('internetdisconnected'));
+    const offline = await context.newPage();
+    await offline.goto('/');
+    await scanLabel(offline);
+  });
+
+  test('an update from the version before the policy shows "new version is ready", and tapping it opens the new version under the policy', async () => {
+    const html = fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+    const sw = fs.readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
+    const v = html.match(/Version (\d{4}-\d{2}-\d{2}\.\d+)/)[1];
+    // The previous version: no policy, an older version number
+    const oldHtml = html.replace(/<!-- Content-Security-Policy\.[\s\S]*?-->\n<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').split(v).join('2026-01-01.1');
+    expect(oldHtml).not.toContain('http-equiv="Content-Security-Policy"');
+    let old = true;
+    await context.route(url => url.pathname === '/' || url.pathname === '/sw.js', route => {
+      if (!old) return route.continue();
+      const isSw = new URL(route.request().url()).pathname === '/sw.js';
+      return route.fulfill({ status: 200, contentType: isSw ? 'text/javascript' : 'text/html', body: isSw ? sw.split(v).join('2026-01-01.1') : oldHtml });
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect(page.locator('#app-version')).toHaveText('Version 2026-01-01.1');
+    old = false;
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    const notice = page.locator('#update-notice');
+    await expect(notice).toBeVisible({ timeout: 10000 });
+    await notice.click();
+    await expect(page.locator('#app-version')).toHaveText('Version ' + v);
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
 });
 
@@ -4110,12 +4220,15 @@ test.describe('keeping data and installing', () => {
   test('no notice on Android or a desktop browser', async ({ browser }) => {
     for (const ua of [undefined, DESKTOP_CHROME]) {
       const context = await browser.newContext(ua ? { userAgent: ua } : {});
+      const violations = [];
+      await watchCsp(context, violations);
       const page = await context.newPage();
       await seedWith(page, REAL_DATA());
       await page.goto('/');
       await page.waitForTimeout(300);
       expect(await noticeShown(page), ua || 'Android').toBe(false);
       expect(await page.evaluate(() => localStorage.getItem('mt_ios_storage_notice'))).toBeNull();
+      expect(violations).toEqual([]);
       await context.close();
     }
   });
@@ -4281,12 +4394,12 @@ test.describe('keyboard and screen readers', () => {
     await expect(search).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(add).toBeFocused();
-    // One sheet straight after another: Log Only opens the weight sheet, which goes back to Log Only
+    // One sheet straight after another: Log opens the weight sheet, which goes back to Log
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     await page.keyboard.press('Tab');
     for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
-    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log Only' });
+    const logOnly = page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true });
     await logOnly.focus();
     await page.keyboard.press('Enter');
     expect((await focusAt(page)).inDialog).toBe(true);
@@ -4884,14 +4997,14 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
     await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
     // A sheet open while the nav is used to change view
     await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
-    // Log Only opens the weight sheet straight away
+    // Log opens the weight sheet straight away
     await openView(page, 'Log Food');
     await page.locator('#view-log .tabs').getByRole('button', { name: /Manual/ }).click();
     for (const [id, v] of [['manual-name', 'Toast'], ['manual-kcal', '250'], ['manual-protein', '8'], ['manual-carbs', '40'], ['manual-fat', '5']]) await page.fill('#' + id, v);
-    await page.locator('#log-manual').getByRole('button', { name: 'Log Only' }).click();
+    await page.locator('#log-manual').getByRole('button', { name: 'Log', exact: true }).click();
     await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
     await page.locator('#weight-modal [data-enter]').click();
-    await expectAlive(page, 'Log Only then the weight sheet');
+    await expectAlive(page, 'Log then the weight sheet');
     // Saving fails because storage is full: the sheet stays open, the notice's buttons work over it
     await sheet(page); await page.fill('#weight-input', '50');
     await page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
@@ -5043,7 +5156,7 @@ test.describe('speed: what is shown is always what is stored', () => {
     await page.keyboard.press('Escape');
     await row(page, 'Apple').getByTitle('Edit').click();
     await page.fill('#edit-kcal', '555');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#edit-entry-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
     await page.evaluate(() => renderToday());
@@ -5064,7 +5177,7 @@ test.describe('speed: what is shown is always what is stored', () => {
     await page.evaluate(() => { Storage.prototype.setItem = window.realSetItem; });
     await row(page, 'Apple').getByTitle('Edit').click();
     await page.fill('#edit-kcal', '555');
-    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update' }).click();
+    await page.locator('#edit-entry-modal').getByRole('button', { name: 'Update', exact: true }).click();
     await expect(page.locator('#kcal-val')).toHaveText('755');
     expect(await inStep(page)).toBe(true);
   });
@@ -5075,11 +5188,11 @@ test.describe('speed: what is shown is always what is stored', () => {
       mt_logs: [{ date: '2026-12-01', entries: [{ ...food('Apple'), fibre: null }] }],
       mt_daily_targets: { '2026-12-01': { kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30 } },
     });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let release;
     const replied = new Promise(r => { release = r; });
-    await page.route('http://sync.test/**', async route => {
+    await page.route('https://sync.test/**', async route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.url().endsWith('/sync/food-log')) {
@@ -5487,5 +5600,382 @@ test.describe('on a computer', () => {
     await drop('macrolog-backup.json', 'application/json', backup);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mt_settings')).kcal)).toBe(1800);
     await expect(page).toHaveURL(/127\.0\.0\.1/);
+  });
+});
+
+// ─── Content-Security-Policy ────────────────────────────────────────────────
+// Every test above already fails on a policy violation. These check what the policy blocks, and
+// that the docs pages (which have their own stricter policy) still work.
+test.describe('Content-Security-Policy', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  // Loads the app in a new context and returns the violations its page reports
+  async function appWithPolicy(browser, userAgent) {
+    const context = await browser.newContext(userAgent ? { userAgent, serviceWorkers: 'block' } : { serviceWorkers: 'block' });
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    const violations = [];
+    await watchCsp(context, violations);
+    const page = await context.newPage();
+    await page.goto('/');
+    // Runs code the way an injected inline handler would (code from page.evaluate is exempt)
+    const run = async code => {
+      await page.evaluate(c => {
+        const b = document.createElement('button');
+        b.id = 'csp-probe'; b.textContent = 'probe'; b.setAttribute('onclick', c);
+        b.style.cssText = 'position:fixed;top:0;left:0;width:60px;height:60px;z-index:2147483647';
+        document.body.appendChild(b);
+      }, code);
+      await page.locator('#csp-probe').click({ force: true });
+      const r = await page.evaluate(() => { const b = document.getElementById('csp-probe'); b.remove(); return window.__probe; });
+      await page.waitForTimeout(150); // violation reports are sent after the event
+      return r;
+    };
+    return { context, page, violations, run };
+  }
+
+  test('scripts, network and other loads are limited to what the app uses', async ({ browser }) => {
+    const { context, run, violations } = await appWithPolicy(browser);
+    expect(await run("var s = document.createElement('script'); s.src = 'https://cdn.example.com/x.js'; document.head.appendChild(s); window.__probe = 1;")).toBe(1);
+    expect(await run("var i = document.createElement('img'); i.src = 'https://tracker.example.com/p.gif'; document.body.appendChild(i); window.__probe = 2;")).toBe(2);
+    expect(await run("var f = document.createElement('iframe'); f.src = 'https://example.com/'; document.body.appendChild(f); window.__probe = 3;")).toBe(3);
+    expect(await run("var b = document.createElement('base'); b.href = 'https://example.com/'; document.head.appendChild(b); var a = document.createElement('a'); a.href = 'x'; window.__probe = a.href;")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/x$/);
+    await expect.poll(() => violations.join('\n')).toContain('base-uri');
+    const all = violations.join('\n');
+    for (const what of ['cdn.example.com', 'tracker.example.com', 'frame-src', 'base-uri']) expect(all, what).toContain(what);
+    await context.close();
+  });
+
+  // A label drawn in the page, read through the real "Upload Label" path; returns the status line
+  async function scanLabelUpload(page) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 640, 220); x.fillStyle = '#000'; x.font = '34px sans-serif';
+      x.fillText('Energy 1046kJ / 250kcal', 20, 70); x.fillText('Protein 12g', 20, 150);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    const choosing = page.waitForEvent('filechooser');
+    const done = page.evaluate(() => ocrFromFile());
+    await (await choosing).setFiles({ name: 'label.png', mimeType: 'image/png', buffer: png });
+    await done;
+  }
+  // Some browsers put the label reader's worker under the page's policy instead of giving it its own.
+  // This serves the worker with the page's policy (or a given one) so current Chromium does the same.
+  async function workerUnder(page, policy) {
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', async route => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy } });
+    });
+  }
+
+  test('the label reader still runs where its worker falls under the page policy', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
+    await workerUnder(page, policy);
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+  });
+
+  test('a browser that refuses the label reader\'s WebAssembly gets a clear message, not a scan that never ends', async ({ page, cspViolations, pageErrors }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await workerUnder(page, "script-src 'self'"); // no eval, so no WebAssembly
+    await page.evaluate(() => { OCR_START_LIMIT_MS = 1500; });
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText(/Label scan failed: the label reader couldn’t start in this browser/, { timeout: 15000 });
+    await expect(page.locator('#ocr-progress-bar')).toBeHidden();
+    // The refusal, and the worker's error that the browser passes to the page, are what this test causes
+    cspViolations.length = 0;
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter(m => !/WebAssembly/.test(m)));
+  });
+
+  test('a label reader that cannot be fetched says to check the connection', async ({ page }) => {
+    await page.goto('/');
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', route => route.fulfill({ status: 404, body: '' }));
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText('Label scan failed: the label reader couldn’t load. Check your connection.');
+  });
+
+  // On the https site the browser itself refuses plain http except to this computer; a copy of the
+  // app opened over http (like these tests) can still reach a server on the local network
+  test('sync reaches a server on https, on this computer and on the local network', async ({ page }) => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001']) {
+      const seen = [];
+      await page.route(server + '/**', route => {
+        seen.push(route.request().method());
+        return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"logs":[]}' });
+      });
+      await seedWith(page, {});
+      await page.addInitScript(s => localStorage.setItem('syncServerUrl', s), server);
+      await page.goto('/');
+      await page.evaluate(() => fetchSyncFoodLog());
+      await expect.poll(() => seen.length, server).toBeGreaterThan(0);
+      await page.unroute(server + '/**');
+    }
+  });
+
+  test('every docs page and the 404 page work under their own policy', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const pages = fs.readdirSync(require('path').join(__dirname, '..', 'docs')).filter(f => f.endsWith('.html'));
+    expect(pages.length).toBeGreaterThan(5);
+    for (const f of pages) {
+      await page.goto('/docs/' + f);
+      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]'), f).toHaveAttribute('content', /object-src 'none'; base-uri 'none'/);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(100);
+    }
+    // Their scripts still run
+    await page.goto('/docs/install.html');
+    await expect(page.locator('.tab-pill.is-active')).toHaveCount(1);
+    await page.goto('/docs/developer.html');
+    const copy = page.locator('.copy-btn').first();
+    await copy.evaluate(b => b.click());
+    await expect(copy).toHaveText('Copied');
+    await page.goto('/docs/index.html');
+    await page.locator('.feature-card').first().scrollIntoViewIfNeeded();
+    await expect(page.locator('.feature-card.is-visible').first()).toBeAttached();
+    await page.goto('/404.html');
+    await expect(page).toHaveURL(/\/$/);
+  });
+});
+
+test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => {
+  test.use({ timezoneId: 'Europe/London' });
+  test.beforeEach(async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
+  });
+
+  // On the beta a draft is shown as a draft (Draft badge, "Tap to complete") and opens its editor;
+  // a finished recipe with no cooked weight (bad data) gets the "needs a cooked weight" card
+  test('a recipe with no cooked weight (a beta draft) cannot be logged, says why, and is no longer a draft when completed', async ({ page }) => {
+    const draft = { id: 'rd', name: 'Beta stew', totalWeight: 0, draft: true, savedAt: '2026-11-30T18:00:00.000Z', panEmpty: '', panPlusFood: '',
+      totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6 },
+      ingredients: [{ name: 'Rice', weight: 200, kcal: 130, protein: 2.7, carbs: 28, fat: 0.3 }] };
+    const other = { id: 'ro', name: 'Old soup', totalWeight: 1000, servings: 4, note: 'kept', totalNutrition: { kcal: 500, protein: 20, carbs: 60, fat: 10 },
+      ingredients: [{ name: 'Leek', weight: 1000, kcal: 50, protein: 2, carbs: 6, fat: 1 }] };
+    await seedWith(page, { mt_recipes: [draft, other] });
+    await page.goto('/');
+    // Never a blank or endless figure, even if asked directly
+    expect(await page.evaluate(r => Object.values(recipeNutritionForWeight(r, 100)), draft)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    await openView(page, 'Recipes');
+    const card = page.locator('.recipe-card').filter({ hasText: 'Beta stew' });
+    await expect(card).toContainText('Draft');
+    await expect(card).toContainText('Tap to complete');
+    await expect(card).not.toContainText('0g total');
+    // A finished recipe that lost its cooked weight cannot be logged either, and says why
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_recipes')); l.push({ ...l[0], id: 'rw', name: 'Weightless', draft: undefined }); localStorage.setItem('mt_recipes', JSON.stringify(l)); });
+    await openView(page, 'Today');
+    await openView(page, 'Recipes');
+    const weightless = page.locator('.recipe-card').filter({ hasText: 'Weightless' });
+    await expect(weightless).toContainText('needs a cooked weight');
+    await weightless.locator('.recipe-name').click();
+    await expect(page.locator('#toast')).toContainText('Tap Edit and enter its cooked weight');
+    await expect(page.locator('#recipe-log-modal')).not.toHaveClass(/\bopen\b/);
+    expect(await page.evaluate(() => localStorage.getItem('mt_logs'))).toBeNull();
+    await page.evaluate(() => localStorage.setItem('mt_recipes', JSON.stringify(JSON.parse(localStorage.getItem('mt_recipes')).filter(r => r.id !== 'rw'))));
+    // Completed here: finished, as the beta site saves a completed draft (its draft-only fields go),
+    // so beta does not go on showing it as a draft that cannot be logged; any other field stays
+    await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('mt_recipes')); l[0].note = 'kept'; localStorage.setItem('mt_recipes', JSON.stringify(l)); });
+    await openView(page, 'Today');
+    await openView(page, 'Recipes');
+    await card.getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-total-weight', '500');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    const saved = (await stored(page, 'mt_recipes'))[0];
+    const { draft: _d, savedAt: _s, panEmpty: _e, panPlusFood: _f, ...finished } = draft;
+    expect(saved).toEqual({ ...finished, note: 'kept', totalWeight: 500, totalNutrition: { kcal: 260, protein: 5.4, carbs: 56, fat: 0.6, fibre: 0, sugar: 0, sodium: 0 } });
+    await expect(card).toContainText('500g total');
+    await card.locator('.recipe-name').click();
+    await page.fill('#recipe-weight-input', '100');
+    await page.locator('#recipe-log-modal').getByRole('button', { name: 'Add to Log' }).click();
+    const e = (await stored(page, 'mt_logs'))[0].entries[0];
+    expect([e.name, e.kcal, e.protein, e.carbs, e.fat]).toEqual(['Beta stew', 52, 1.1, 11.2, 0.1]);
+    // Servings cleared in the editor are gone; other fields stay
+    await page.locator('.recipe-card').filter({ hasText: 'Old soup' }).getByRole('button', { name: 'Edit' }).click();
+    await page.fill('#recipe-servings', '');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: 'Save Recipe' }).click();
+    const soup = (await stored(page, 'mt_recipes'))[1];
+    expect([soup.servings, soup.note, soup.totalWeight]).toEqual([undefined, 'kept', 1000]);
+  });
+
+  test('"Save to your foods" in the edit sheet updates the figures it shows and keeps every other saved detail', async ({ page }) => {
+    const granola = { id: 'cf1', name: 'Granola', kcal: 450, protein: 10, carbs: 60, fat: 18, fibre: 7, sugar: 20, satFat: 3, sodium: 0.2,
+      potassium: 300, cholesterol: 0, barcode: '5012345678900', defaultWeight: 50, brand: 'Kept as it is' };
+    const nuts = { id: 'cf2', name: 'Nuts', kcal: 600, protein: 20, carbs: 10, fat: 50 };
+    await seedWith(page, { mt_custom_foods: [granola, nuts], mt_logs: [{ date: '2026-12-01', entries: [
+      { id: 'e1', name: 'Granola', meal: 'Breakfast', weight: 50, kcal: 225, protein: 5, carbs: 30, fat: 9, fibre: 3.5, sugar: 10, sodium: 0.1, barcode: '5012345678900' },
+      { id: 'e2', name: 'Nuts', meal: 'Snacks', weight: 30, kcal: 180, protein: 6, carbs: 3, fat: 15, fibre: 2.4, sugar: 1.2, sodium: 0.003 }] }] });
+    await page.goto('/');
+    const save = async (name, kcal) => {
+      await page.locator('#food-log-list .log-entry').filter({ hasText: name }).getByTitle('Edit').click();
+      await page.fill('#edit-kcal', kcal);
+      await page.locator('#edit-entry-modal').getByRole('button', { name: 'Save to your foods', exact: true }).click();
+    };
+    await save('Granola', '250');
+    await save('Nuts', '195');
+    const [g, n] = await stored(page, 'mt_custom_foods');
+    expect(g).toEqual({ ...granola, kcal: 500 });
+    // A saved food without fibre, sugar or sodium takes them from the logged entry, per 100 g
+    expect(n).toEqual({ ...nuts, kcal: 650, defaultWeight: 30, barcode: null, fibre: 8, sugar: 4, sodium: 0.01 });
+  });
+
+  test('a barcode lookup that never gets an answer gives up after 10 seconds, like search, and falls back as offline', async ({ page }) => {
+    const remembered = { name: 'Remembered bar', kcal: 400, protein: 8, carbs: 50, fat: 18, defaultWeight: 40, barcode: '5000112637922' };
+    await seedWith(page, { mt_barcode_cache: { '5000112637922': remembered } });
+    let asked = 0;
+    await page.route('https://world.openfoodfacts.org/api/v0/product/**', () => { asked++; }); // never answers
+    await page.goto('/');
+    await openView(page, 'Log Food');
+    const lookUp = code => page.evaluate(c => { document.getElementById('barcode-input').value = c; lookupTypedBarcode(); }, code);
+    // A remembered copy is used
+    await lookUp('5000112637922');
+    await expect(page.locator('#scan-status')).toHaveText('Looking up barcode…');
+    await expect.poll(() => asked).toBe(1);
+    await page.clock.runFor(9000);
+    await expect(page.locator('#weight-modal')).not.toHaveClass(/\bopen\b/);
+    await page.clock.runFor(1500);
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#weight-modal')).toContainText('Remembered bar');
+    await page.locator('#weight-modal .modal-close').click();
+    // With none, the usual "not found" message
+    await lookUp('5000112637939');
+    await expect.poll(() => asked).toBe(2);
+    await page.clock.runFor(10500);
+    await expect(page.locator('#scan-status')).toHaveText('Product not found — try search tab.');
+    await expect(page.locator('#toast')).toHaveText('Barcode not found — try search');
+  });
+
+  test('the tour\'s Trends step describes the one chart Trends has', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const body = await page.evaluate(() => TOUR_STEPS.find(s => s.view === 'trends').body);
+    // The beta's chart also has a 7-day average line, and ranges up to a year
+    expect(body).toContain('One chart shows your calories, split into protein, carbs and fat, with a 7-day average and your weight');
+    expect(body).toContain('2 weeks to a year');
+    expect(body).not.toMatch(/charts/);
+    expect(await page.locator('#view-trends svg#trends-svg').count()).toBe(1);
+  });
+
+  test('Restore pre-tour backup asks before an older backup replaces newer entries, and a second tap brings them back', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    const dialogs = [];
+    let answer = true;
+    page.on('dialog', d => { dialogs.push(d.message()); answer ? d.accept() : d.dismiss(); });
+    const restore = () => Promise.all([page.waitForEvent('load'), page.evaluate(() => restoreTourBackup())]);
+    // Tour examples left behind: taken away with no question, as before
+    await page.evaluate(() => tourStart());
+    await expect(page.locator('#food-log-list')).toContainText('Porridge with Berries');
+    await restore();
+    expect(dialogs).toEqual([]);
+    expect(Object.keys(await allStorage(page)).filter(k => /^mt_(logs|weight_log|water_log|tour_demo_active|restore_undo)$/.test(k))).toEqual([]);
+    // An older version's backup, with newer food and a newer weigh-in logged since
+    const food = (id, date) => ({ date, entries: [{ id, name: 'Food ' + id, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 }] });
+    const older = { logs: [food('a', '2026-11-29')], weights: [{ date: '2026-11-29', weight: 80 }] };
+    const now = { logs: [food('a', '2026-11-29'), food('b', '2026-12-01')], weights: [{ date: '2026-11-29', weight: 80 }, { date: '2026-12-01', weight: 79.5 }], water: { '2026-12-01': 750 } };
+    await page.evaluate(({ older, now }) => {
+      localStorage.setItem('mt_logs', JSON.stringify(now.logs));
+      localStorage.setItem('mt_weight_log', JSON.stringify(now.weights));
+      localStorage.setItem('mt_water_log', JSON.stringify(now.water));
+      localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(older.logs));
+      localStorage.setItem('mt_tour_backup_mt_weight_log', JSON.stringify(older.weights));
+    }, { older, now });
+    const before = await allStorage(page);
+    // Cancel changes nothing at all
+    answer = false;
+    await page.evaluate(() => restoreTourBackup());
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0]).toContain('replaces your food log, weigh-ins on this device with that earlier copy, whose newest record is for');
+    expect(dialogs[0]).toContain('Nov 29');
+    expect(dialogs[0]).toContain('Anything logged since then will be replaced');
+    expect(await allStorage(page)).toEqual(before);
+    // OK puts the backup back and keeps what it replaced
+    answer = true;
+    await restore();
+    let s = await allStorage(page);
+    expect([JSON.parse(s.mt_logs), JSON.parse(s.mt_weight_log), s.mt_water_log]).toEqual([older.logs, older.weights, before.mt_water_log]);
+    expect(Object.keys(s).filter(k => k.startsWith('mt_tour_backup_'))).toEqual([]);
+    expect(JSON.parse(s.mt_restore_undo).data).toEqual({ mt_logs: before.mt_logs, mt_weight_log: before.mt_weight_log });
+    // The same button again asks, then brings back exactly what was there
+    await restore();
+    expect(dialogs).toHaveLength(3);
+    expect(dialogs[2]).toContain('Bring back what you had before the last restore');
+    s = await allStorage(page);
+    const expected = { ...before };
+    delete expected.mt_tour_backup_mt_logs; delete expected.mt_tour_backup_mt_weight_log;
+    expect(s).toEqual(expected);
+    // A backup holding everything there is now needs no question, and keeps no copy
+    await page.evaluate(c => localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(JSON.parse(localStorage.getItem('mt_logs')).concat([c]))), food('c', '2026-11-01'));
+    await restore();
+    expect(dialogs).toHaveLength(3);
+    s = await allStorage(page);
+    expect([JSON.parse(s.mt_logs).length, s.mt_restore_undo]).toEqual([3, undefined]);
+  });
+
+  test('a restore cut short by full storage changes nothing and keeps the backup', async ({ page }) => {
+    await seedWith(page, {});
+    await page.goto('/');
+    page.on('dialog', d => d.accept());
+    const older = [{ date: '2026-11-29', entries: [{ id: 'a', name: 'Food a', meal: 'Lunch', kcal: 100 }] }];
+    const now = older.concat([{ date: '2026-12-01', entries: [{ id: 'b', name: 'Food b', meal: 'Lunch', kcal: 100 }] }]);
+    await page.evaluate(({ older, now }) => {
+      localStorage.setItem('mt_logs', JSON.stringify(now));
+      localStorage.setItem('mt_weight_log', JSON.stringify([{ date: '2026-12-01', weight: 79 }]));
+      localStorage.setItem('mt_tour_backup_mt_logs', JSON.stringify(older));
+      localStorage.setItem('mt_tour_backup_mt_weight_log', JSON.stringify([{ date: '2026-11-29', weight: 80 }]));
+      // The food log goes back, then the weigh-ins do not fit
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) { if (k === 'mt_weight_log') throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); };
+    }, { older, now });
+    const before = await allStorage(page);
+    await page.evaluate(() => restoreTourBackup());
+    await expect(page.locator('#restore-result')).toContainText('storage is full');
+    // Nothing replaced, both backups still there, and no undo copy that a later tap could overwrite
+    expect(await allStorage(page)).toEqual(before);
+  });
+
+  test('at start-up an older version\'s backup is put back only when it holds everything stored now', async ({ page }) => {
+    const real = [{ date: '2026-12-01', entries: [{ id: 'r', name: 'Real food', meal: 'Lunch', kcal: 100 }] }];
+    const ancient = [{ date: '2026-08-29', entries: [{ id: 'o', name: 'Old food', meal: 'Lunch', kcal: 50 }] }];
+    // No tour running: the log is the user's own and the backup lacks it; the water backup holds all there is now
+    await seedWith(page, { mt_logs: real, mt_tour_backup_mt_logs: ancient,
+      mt_water_log: { '2026-08-29': 500 }, mt_tour_backup_mt_water_log: { '2026-08-29': 500, '2026-08-28': 250 } });
+    await page.goto('/');
+    await expect(page.locator('#food-log-list')).toContainText('Real food');
+    expect(await stored(page, 'mt_logs')).toEqual(real);
+    expect(await stored(page, 'mt_tour_backup_mt_logs')).toEqual(ancient); // kept for the Settings button, which asks
+    expect(await stored(page, 'mt_water_log')).toEqual({ '2026-08-29': 500, '2026-08-28': 250 });
+    expect(await stored(page, 'mt_tour_backup_mt_water_log')).toBeNull();
+  });
+
+  test('the Undo after a delete shows above the calorie breakdown and the targets wizard', async ({ page }) => {
+    await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [
+      { id: 'a', name: 'Apple', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 },
+      { id: 'b', name: 'Bread', meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 }] }] });
+    await page.goto('/');
+    const undo = page.locator('#toast .toast-action');
+    const onTop = () => page.evaluate(() => {
+      const b = document.querySelector('#toast .toast-action'), r = b.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b;
+    });
+    const row = name => page.locator('#food-log-list .log-entry').filter({ hasText: name });
+    await row('Apple').getByTitle('Delete').click();
+    await page.evaluate(() => showMacroBreakdown('kcal', 'Calories', 'kcal'));
+    await page.clock.runFor(400); // the toast's move to the top
+    expect(await onTop()).toBe(true);
+    await undo.click();
+    await expect(row('Apple')).toHaveCount(1);
+    await page.evaluate(() => closeMacroBreakdown());
+    await row('Bread').getByTitle('Delete').click();
+    await page.evaluate(() => openTDEEWizard());
+    await page.clock.runFor(400);
+    expect(await onTop()).toBe(true);
+    await undo.click();
+    await expect(row('Bread')).toHaveCount(1);
   });
 });

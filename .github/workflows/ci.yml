@@ -49,6 +49,16 @@ jobs:
           fi
           echo "Versions match."
 
+      - name: Changelog has an entry for this version
+        run: |
+          app_ver=$(grep -oP 'Version \K[\d]{4}-[\d]{2}-[\d]{2}\.\d+' index.html | head -1)
+          echo "index.html version : $app_ver"
+          if ! grep -qF "<span class=\"release-version\">v$app_ver</span>" docs/changelog.html; then
+            echo "docs/changelog.html has no entry for v$app_ver — add one at the top."
+            exit 1
+          fi
+          echo "Changelog entry found."
+
       - name: No conflict markers in source files
         run: |
           matches=$(grep -rl '<<<<<<< \|>>>>>>> \|=======$' --include='*.html' --include='*.js' --include='*.json' . 2>/dev/null || true)
@@ -60,7 +70,7 @@ jobs:
           echo "No conflict markers."
 
   sync-server:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
