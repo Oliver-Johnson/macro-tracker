@@ -141,7 +141,8 @@
 
   /* ─── Tabs ─── */
   .tabs { display: flex; background: var(--bg3); border-radius: 10px; padding: 3px; margin-bottom: 16px; }
-  .tab { flex: 1; background: none; border: none; color: var(--muted); padding: 8px; font-size: 0.8125rem; font-weight: 500; border-radius: 8px; cursor: pointer; transition: all 0.15s; }
+  /* min-width: 0 lets a tab's label wrap instead of pushing the row wider than a small phone (Firefox, larger text) */
+  .tab { flex: 1; min-width: 0; background: none; border: none; color: var(--muted); padding: 8px; font-size: 0.8125rem; font-weight: 500; border-radius: 8px; cursor: pointer; transition: all 0.15s; }
   .tab.active { background: var(--bg2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
 
   /* ─── Inputs ─── */

@@ -192,6 +192,7 @@ test('fresh load shows the welcome screen with nothing broken', async ({ page })
   for (const label of ['Start Tour', 'Skip Tutorial']) {
     const btn = welcome.getByRole('button', { name: label });
     await expect(btn).toBeVisible();
+    await btn.scrollIntoViewIfNeeded(); // a phone held sideways is too short for the whole card
     await expectInsideViewport(page, btn, `"${label}" button`);
   }
 
@@ -495,6 +496,20 @@ test.describe('updates', () => {
     return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
   });
 
+  // The live app before December 2026, opened for the first time, reloads itself once its first worker
+  // takes over (later in Firefox than in Chromium). Waits for that, then opens it again.
+  async function openOldApp() {
+    const page = await context.newPage();
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect.poll(() => loads, { timeout: 5000 }).toBeGreaterThanOrEqual(2).catch(() => {});
+    await page.waitForLoadState();
+    await page.goto('/'); // the old app, opened again
+    return page;
+  }
+
   test('a first visit installs the app for offline use without reloading', async () => {
     const page = await context.newPage();
     let loads = 0;
@@ -512,11 +527,7 @@ test.describe('updates', () => {
   // tests/fixtures (their update code, unchanged, stored as .txt).
   test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
     serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
-    const page = await context.newPage();
-    await page.goto('/');
-    await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
-    await page.goto('/'); // the old app, opened again
+    const page = await openOldApp();
     expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
     const before = await storage(page);
     const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
@@ -524,7 +535,8 @@ test.describe('updates', () => {
     page.on('load', () => loads++);
 
     serve.files = null; // this version is published; the open app looks for it
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    // (the old page reloads itself when the new worker installs, which in Firefox can come before update() answers)
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
     await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
     await page.waitForTimeout(1000);
@@ -602,15 +614,11 @@ test.describe('updates', () => {
     const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
     const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
-    const page = await context.newPage();
-    await page.goto('/');
-    await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await page.waitForTimeout(500);
-    await page.goto('/');
+    const page = await openOldApp();
     const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
 
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {}); // the old page may reload meanwhile
     await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
 
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
@@ -3351,10 +3359,19 @@ async function expectKeyboardDialog(page, opener, name, what) {
 
 // Presses Tab until focus is on something matching `sel`
 async function tabUntil(page, sel, max = 150) {
+  const trail = [];
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
-    if (await page.evaluate(q => document.activeElement.matches(q), sel)) return true;
+    const at = await page.evaluate(q => {
+      const a = document.activeElement;
+      return { hit: a.matches(q), name: a === document.body ? 'BODY' : a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + ' "' + (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 20) + '"' };
+    }, sel);
+    if (at.hit) return true;
+    trail.push(at.name);
   }
+  // Where Tab went instead, for the failure message
+  test.info().annotations.push({ type: 'Tab went to', description: [...new Set(trail)].join(', ') });
+  console.log(`Tab never reached ${sel}; it went to: ${[...new Set(trail)].join(', ')}`);
   return false;
 }
 
@@ -4630,8 +4647,8 @@ test.describe('Content-Security-Policy', () => {
     }
   });
 
-  test('every docs page and the 404 page work under their own policy', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('every docs page and the 404 page work under their own policy', async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']); // Chromium's names
     const pages = fs.readdirSync(require('path').join(__dirname, '..', 'docs')).filter(f => f.endsWith('.html'));
     expect(pages.length).toBeGreaterThan(5);
     for (const f of pages) {

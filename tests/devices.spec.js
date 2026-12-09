@@ -408,8 +408,9 @@ test.describe('offline in every engine', () => {
     await page.evaluate(() => { localStorage.setItem('mt_test_marker', 'kept'); });
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
 
+    // The server refuses every connection: offline as far as the app can tell. (Playwright's
+    // setOffline is not used: in Firefox it fails a navigation before the worker can answer it.)
     server.mode = 'down';
-    await context.setOffline(true);
     for (const at of ['/', '/?x=1', '/index.html?utm_source=x', '/no-such-page']) {
       const p = await context.newPage();
       await p.goto(at).catch(e => { throw new Error(`${at} did not open offline: ${e.message}`); });
