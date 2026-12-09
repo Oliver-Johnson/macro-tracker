@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Backing up and moving your data — Macrolog</title>
+  <meta name="description" content="How to back up Macrolog, put a backup back, and move your log to a new phone or computer. Your data is only on your device.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+
+  <style>
+    /* ── Design tokens ── */
+    :root {
+      --sc-canvas:   #0a0a0e;
+      --sc-surface:  #13131a;
+      --sc-surface2: #1c1c27;
+      --sc-ink:      #f0f0f8;
+      --sc-ink-soft: #8888a8;
+      --sc-accent:   #675eff;
+      --sc-accent2:  #9c94ff;
+      --sc-protein:  #4ade80;
+      --sc-carbs:    #facc15;
+      --sc-fat:      #f97316;
+      --sc-kcal:     #e879f9;
+      --sc-border:   rgba(255,255,255,0.08);
+
+      --sc-font-display: 'DM Serif Display', Georgia, serif;
+      --sc-font-text:    'DM Sans', system-ui, sans-serif;
+
+      --sc-1:  4px;
+      --sc-2:  8px;
+      --sc-3:  12px;
+      --sc-4:  16px;
+      --sc-5:  20px;
+      --sc-6:  24px;
+      --sc-7:  32px;
+      --sc-8:  40px;
+      --sc-9:  56px;
+      --sc-10: 80px;
+      --sc-11: 120px;
+      --sc-gutter: clamp(24px, 6vw, 80px);
+      --sc-measure: 68ch;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --sc-canvas:   #f8f7f4;
+        --sc-surface:  #eeecea;
+        --sc-surface2: #e4e1dc;
+        --sc-ink:      #0e0e14;
+        --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
+        --sc-ink-soft: #555570;
+      }
+    }
+
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--sc-font-text);
+      background: var(--sc-canvas);
+      color: var(--sc-ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: var(--sc-accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
+    a:focus-visible {
+      outline: 2px solid var(--sc-accent);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+
+    img { display: block; max-width: 100%; }
+
+    /* ── Typography scale ── */
+    .t-display {
+      font-family: var(--sc-font-display);
+      font-size: clamp(2.6rem, 7vw, 5.4rem);
+      line-height: 1.03;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-display-sm {
+      font-family: var(--sc-font-display);
+      font-size: clamp(1.9rem, 4.5vw, 3.2rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-lead {
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+      max-width: 52ch;
+    }
+    .t-body {
+      font-size: 1rem;
+      line-height: 1.7;
+      color: var(--sc-ink-soft);
+      max-width: var(--sc-measure);
+    }
+    .t-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--sc-ink-soft);
+    }
+    .t-caption {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--sc-ink-soft);
+    }
+
+    /* ── Chapter marker ── */
+    .chapter-marker {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-4);
+      margin-bottom: var(--sc-7);
+    }
+    .chapter-marker__text {
+      font-family: var(--sc-font-text);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--sc-ink-soft);
+      white-space: nowrap;
+    }
+    .chapter-marker__rule {
+      flex: 1;
+      height: 1px;
+      background: var(--sc-border);
+    }
+
+    /* ── Layout utilities ── */
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding-left: var(--sc-gutter);
+      padding-right: var(--sc-gutter);
+    }
+
+    /* ── Header ── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(10, 10, 14, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--sc-border);
+      padding: var(--sc-4) var(--sc-gutter);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sc-6);
+    }
+
+    @media (prefers-color-scheme: light) {
+      .site-header { background: rgba(248, 247, 244, 0.88); }
+    }
+
+    .site-logo {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-3);
+      text-decoration: none;
+      color: var(--sc-ink);
+    }
+    .site-logo:hover { text-decoration: none; }
+    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
+    .site-logo__name {
+      font-family: var(--sc-font-display);
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-6);
+    }
+    .site-nav__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #fff;
+      background: var(--sc-accent);
+      padding: 7px 16px;
+      border-radius: 64px;
+      text-decoration: none;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .site-nav__cta:hover {
+      opacity: 0.88;
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+    .site-nav__cta:focus-visible {
+      outline: 2px solid var(--sc-accent2);
+      outline-offset: 3px;
+    }
+    .site-nav__cta:active { transform: translateY(0); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb {
+      border-bottom: 1px solid var(--sc-border);
+      background: var(--sc-canvas);
+    }
+    .breadcrumb__inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: var(--sc-4) var(--sc-gutter);
+      font-size: 0.82rem;
+      color: var(--sc-ink-soft);
+    }
+    .breadcrumb a {
+      color: var(--sc-ink-soft);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
+    .breadcrumb__sep { margin: 0 var(--sc-2); color: var(--sc-border); }
+    .breadcrumb__current { color: var(--sc-ink); }
+
+    /* ── Page hero ── */
+    .page-hero {
+      padding-top: clamp(56px, 9vw, 100px);
+      padding-bottom: clamp(40px, 7vw, 72px);
+    }
+    .page-hero .t-label { margin-bottom: var(--sc-5); }
+    .page-hero h1 { margin-bottom: var(--sc-6); }
+
+    /* ── Chapters ── */
+    section.chapter {
+      padding-top: var(--sc-10);
+      padding-bottom: var(--sc-10);
+      border-top: 1px solid var(--sc-border);
+    }
+    .chapter-body { max-width: var(--sc-measure); }
+    .chapter-body h2 { margin-bottom: var(--sc-5); }
+    .chapter-body .t-body { margin-bottom: var(--sc-6); }
+
+    /* ── Documentation list ── */
+    .doc-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-4);
+      margin-top: var(--sc-2);
+    }
+    .doc-list li {
+      position: relative;
+      padding-left: var(--sc-6);
+      font-size: 0.95rem;
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+    }
+    .doc-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.62em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--sc-accent);
+    }
+    .doc-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Numbered step list ── */
+    .step-list {
+      list-style: none;
+      counter-reset: step;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-5);
+      margin-top: var(--sc-2);
+    }
+    .step-list li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: var(--sc-4);
+      align-items: start;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: var(--sc-ink-soft);
+    }
+    .step-list li::before {
+      content: counter(step);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--sc-accent2);
+      background: rgba(108,99,255,0.12);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+    .step-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Callout / tip box ── */
+    .callout {
+      background: rgba(108,99,255,0.06);
+      border: 1px solid rgba(108,99,255,0.3);
+      border-radius: 16px;
+      padding: var(--sc-8);
+      max-width: var(--sc-measure);
+    }
+    .callout__tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--sc-accent2);
+      background: rgba(108, 99, 255, 0.1);
+      border: 1px solid rgba(108, 99, 255, 0.2);
+      border-radius: 4px;
+      padding: 3px 8px;
+      margin-bottom: var(--sc-5);
+    }
+    .callout h2 { margin-bottom: var(--sc-4); }
+    .callout .t-body { margin-bottom: var(--sc-5); }
+    .callout .step-list li::before {
+      background: rgba(108,99,255,0.18);
+    }
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1px solid var(--sc-border);
+      padding: var(--sc-8) var(--sc-gutter);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sc-4);
+    }
+    .footer__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: #fff;
+      background: var(--sc-accent);
+      padding: 11px 24px;
+      border-radius: 64px;
+      text-decoration: none;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    }
+    .footer__cta:hover {
+      opacity: 0.9;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(108, 99, 255, 0.35);
+      text-decoration: none;
+    }
+    .footer__cta:active { transform: translateY(0); }
+    .footer__copy {
+      font-size: 0.82rem;
+      color: var(--sc-ink-soft);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+    /* ── Sub-headings, notes and callouts inside a chapter ── */
+    .chapter-body { overflow-wrap: anywhere; }
+    .chapter-body h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--sc-ink);
+      margin-top: var(--sc-7);
+      margin-bottom: var(--sc-3);
+    }
+    .chapter-body .doc-list + .t-body,
+    .chapter-body .step-list + .t-body { margin-top: var(--sc-6); }
+    .chapter-body .t-body:last-child { margin-bottom: 0; }
+    .chapter-body .callout { margin-top: var(--sc-7); padding: var(--sc-6); }
+    .callout .t-body:last-child, .callout .doc-list:last-child { margin-bottom: 0; }
+    .t-body strong { color: var(--sc-ink); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- SHARED-HEADER-START -->
+  <!-- ── Header ── -->
+  <header class="site-header" role="banner">
+    <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
+      <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="#6c63ff"/>
+        <circle cx="15" cy="15" r="8" fill="none" stroke="#fff" stroke-width="2" opacity="0.3"/>
+        <path d="M15 7 A8 8 0 0 1 21.93 19" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M21.93 19 A8 8 0 0 1 10.5 22.4" fill="none" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M10.5 22.4 A8 8 0 0 1 15 7" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="15" cy="15" r="5" fill="#6c63ff"/>
+      </svg>
+      <span class="site-logo__name">Macrolog</span>
+    </a>
+
+    <nav class="site-nav" role="navigation" aria-label="Main">
+      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    </nav>
+  </header>
+
+  <!-- ── Breadcrumb ── -->
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <div class="breadcrumb__inner">
+      <a href="index.html">Docs</a>
+      <span class="breadcrumb__sep">/</span>
+      <span class="breadcrumb__current">Backing up your data</span>
+    </div>
+  </nav>
+
+  <!-- SHARED-HEADER-END -->
+
+  <main id="main">
+
+    <!-- ── Page hero ── -->
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="t-label">Guide</p>
+        <h1 class="t-display">Backing up and moving your data</h1>
+        <p class="t-lead">
+          Macrolog keeps everything on your device, not on a server. That keeps it private, but it also means a backup is up to you. This page shows how to make one, put it back, and move to a new phone or computer.
+        </p>
+      </div>
+    </section>
+
+    <!-- ── Chapter 01 ── -->
+    <section class="chapter" aria-labelledby="ch01">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">01 — Where Your Data Lives</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch01" class="t-display-sm">Only in this browser, on this device.</h2>
+          <p class="t-body">
+            Your food log, recipes, saved foods, weight, water, exercise, fasting, targets and settings are saved in the browser you use Macrolog in. There is no Macrolog account, and no Macrolog server keeps a copy.
+          </p>
+          <ul class="doc-list">
+            <li>Each browser keeps its own copy. Chrome and Firefox on the same computer do not share it, and neither do macroslog.co.uk and the beta site.</li>
+            <li>On iPhone and iPad, the Home Screen app keeps its own storage, separate from Safari. See <a href="#ch05">iPhone and iPad</a> below.</li>
+            <li>Clearing your browser’s data for this site deletes it. So does closing a private or incognito window. Removing the installed app can delete it too.</li>
+            <li>If you run your own sync server (see <a href="developer.html#ch01">Developer and AI</a>), each time you tap <strong>⇅ Sync</strong> or <strong>Sync to Server</strong> it keeps a copy of your food log, recipes, saved foods and targets. It does not copy your weight, water, exercise or fasting, and there is no button in the app to restore from it, so it does not replace a backup.</li>
+          </ul>
+          <div class="callout" role="note">
+            <span class="callout__tag">Important</span>
+            <p class="t-body">
+              <strong>If you clear your browser’s data, your log is gone unless you have a backup.</strong> Use <strong>Export JSON</strong> now and then, and keep the file somewhere other than this device, such as your email or a cloud drive.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 02 ── -->
+    <section class="chapter" aria-labelledby="ch02">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">02 — Export JSON</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch02" class="t-display-sm">Make a backup.</h2>
+          <ol class="step-list">
+            <li><span>Open <strong>Settings</strong> and tap <strong>Data</strong> to open that section.</span></li>
+            <li><span>Tap <strong>Export JSON</strong>.</span></li>
+            <li><span>Your browser saves a file named <strong>macro-tracker-</strong> followed by today’s date, for example <strong>macro-tracker-2026-12-09.json</strong>. On a phone it usually goes to Downloads or Files.</span></li>
+            <li><span>Keep a copy somewhere other than this device: email it to yourself, or save it to a cloud drive.</span></li>
+          </ol>
+
+          <h3>What is in the file</h3>
+          <ul class="doc-list">
+            <li>Your food log, with each day’s notes.</li>
+            <li>Recipes, a new recipe you have not saved yet, and saved foods.</li>
+            <li>Your targets (including any you changed for a single day) and settings.</li>
+            <li>Weight, water and exercise.</li>
+            <li>Fasting settings and history.</li>
+            <li>Your Appearance choices and colour theme, products you have scanned, and AI summaries if you use them.</li>
+          </ul>
+
+          <h3>What is left out</h3>
+          <ul class="doc-list">
+            <li>Your AI API key and AI settings.</li>
+            <li>Your sync server address and key.</li>
+          </ul>
+          <p class="t-body">
+            The file is not locked or encrypted. Anyone who has it can read your log, so keep it somewhere private.
+          </p>
+
+          <h3>The last-backup line</h3>
+          <p class="t-body">
+            Settings › Data shows when you last exported on this device, for example <strong>Last backup exported on this device: 9 Dec 2026, 14:05.</strong> Before your first export it says <strong>No backup recorded yet on this device.</strong> It records when you exported, not where the file went, so check the file is somewhere safe.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 03 ── -->
+    <section class="chapter" aria-labelledby="ch03">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">03 — Import JSON</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch03" class="t-display-sm">Put a backup back.</h2>
+          <ol class="step-list">
+            <li><span>Open <strong>Settings</strong>, tap <strong>Data</strong>, then tap <strong>Import JSON</strong>.</span></li>
+            <li><span>Choose your backup file.</span></li>
+            <li><span>Macrolog checks the file first. If it is not a Macrolog backup, it says so and nothing is imported.</span></li>
+            <li><span>It then lists what the file holds, such as “1 day of food logs” or “12 weigh-ins”, and asks before anything is replaced. Tap <strong>OK</strong> to import, or <strong>Cancel</strong> to stop.</span></li>
+            <li><span>The app reloads with the data from the backup.</span></li>
+          </ol>
+
+          <h3>What gets replaced</h3>
+          <ul class="doc-list">
+            <li>Each part in the file replaces the same part on this device. A file made with Export JSON has every part, so it replaces your whole log, recipes, saved foods, targets and the rest.</li>
+            <li>Importing does not merge. Anything on this device that is not in the backup is lost, so export from this device first if you might want it.</li>
+            <li>Your AI key, your sync settings and the Developer Mode switch on this device stay as they are.</li>
+            <li>Damaged entries in a file are left out, and the question tells you how many.</li>
+            <li>If there is not enough room, nothing changes: you see <strong>Import failed: not enough storage space. Your data has not been changed.</strong></li>
+          </ul>
+
+          <h3>Drag and drop on a computer</h3>
+          <p class="t-body">
+            You can also drag one backup file from a folder onto the Macrolog window. It gets the same checks and the same question as Import JSON. Any other file, or more than one at a time, is turned away with a message.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 04 ── -->
+    <section class="chapter" aria-labelledby="ch04">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">04 — A New Phone or Computer</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch04" class="t-display-sm">Move to a new device.</h2>
+          <ol class="step-list">
+            <li><span>On the old device, open <strong>Settings › Data</strong> and tap <strong>Export JSON</strong>.</span></li>
+            <li><span>Get the file to the new device, for example by emailing it to yourself or saving it to a cloud drive.</span></li>
+            <li><span>On the new device, open <a href="https://macroslog.co.uk/">macroslog.co.uk</a>. If you want to install it, do that first and open the installed app (see <a href="install.html">Installing</a>). On iPhone and iPad the Home Screen app has its own storage, so import there.</span></li>
+            <li><span>If the welcome screen or the targets wizard appears, you can skip or close it. Your targets come with the backup.</span></li>
+            <li><span>Open <strong>Settings › Data</strong>, tap <strong>Import JSON</strong> and choose the file. Check the list and tap <strong>OK</strong>.</span></li>
+            <li><span>The app reloads. Open <strong>📅 History</strong> on the Today screen and check a few days.</span></li>
+            <li><span>If you use AI or a sync server, turn on <strong>Developer Mode</strong> at the bottom of Settings and enter your key or server details again.</span></li>
+          </ol>
+          <p class="t-body">
+            When you are happy with the new device, you can delete the old copy with <a href="#ch08">Clear All Data</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 05 ── -->
+    <section class="chapter" aria-labelledby="ch05">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">05 — iPhone and iPad</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch05" class="t-display-sm">Use one place on iPhone and iPad.</h2>
+          <ul class="doc-list">
+            <li>In a Safari tab, Safari can delete a website’s saved data if you use Safari for 7 days without using that website. If you have logged something there, Macrolog shows a note about this on the Today screen, at most once every 90 days. Settings › Data says it too.</li>
+            <li>Adding Macrolog to your Home Screen avoids this. See <a href="install.html">Installing</a>.</li>
+            <li>The Home Screen app keeps its own storage, separate from Safari. It starts empty, and what you log in one does not appear in the other. So log in one place.</li>
+          </ul>
+          <h3>Moving from Safari to the Home Screen app</h3>
+          <ol class="step-list">
+            <li><span>In Safari, open <strong>Settings › Data</strong>, tap <strong>Export JSON</strong> and save the file to Files.</span></li>
+            <li><span>Add Macrolog to your Home Screen and open it from there.</span></li>
+            <li><span>In the Home Screen app, open <strong>Settings › Data</strong>, tap <strong>Import JSON</strong> and choose the file.</span></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 06 ── -->
+    <section class="chapter" aria-labelledby="ch06">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">06 — Storage</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch06" class="t-display-sm">Check your storage, and ask the browser to keep it.</h2>
+          <p class="t-body">
+            Open <strong>Settings › Data</strong>. Above the buttons you will see:
+          </p>
+          <ul class="doc-list">
+            <li><strong>How much space is used.</strong> A browser lets a website keep roughly 5 MB, and this line says how much of that Macrolog uses. Once you have logged for a month, it also says how many years of room are left at your pace. If space runs low, it asks you to export a backup.</li>
+            <li><strong>Whether your browser will keep the data.</strong> If your browser has not agreed to keep it, the browser may clear it by itself, for example when the device is short of space.</li>
+            <li><strong>Ask browser to keep data.</strong> This button appears when the browser has not agreed. Tap it to ask. Some browsers ask you, others decide by themselves, so the answer may still be no. Macrolog also asks once by itself, the first time you log something.</li>
+          </ul>
+          <p class="t-body">
+            Even when the browser agrees, clearing the site’s data yourself still deletes it. A backup file is the only copy you control.
+          </p>
+
+          <h3>“Not saved: storage is full”</h3>
+          <p class="t-body">
+            This means there is no room left for Macrolog’s data, so your last change was not saved. Nothing has been deleted.
+          </p>
+          <ol class="step-list">
+            <li><span>Tap <strong>Export backup</strong> on the message, and keep the file safe.</span></li>
+            <li><span>Make room by deleting things you no longer need, such as old log entries, saved foods or recipes.</span></li>
+            <li><span>Try your change again.</span></li>
+          </ol>
+
+          <h3>“Some saved data couldn’t be read”</h3>
+          <p class="t-body">
+            Part of what is saved is damaged, so parts of the app may look empty. Nothing has been deleted: the original is kept on the device. Tap <strong>Export backup</strong> on the message (the damaged part goes into the file as it was found), then import a good backup if you have one.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 07 ── -->
+    <section class="chapter" aria-labelledby="ch07">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">07 — Spreadsheets</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch07" class="t-display-sm">Download your log for a spreadsheet.</h2>
+          <p class="t-body">
+            Two buttons in Settings › Data save a CSV file you can open in Excel, Numbers or Google Sheets.
+          </p>
+          <ul class="doc-list">
+            <li><strong>Download food log (CSV)</strong>: one row for each food, with the date, meal, food name, calories, protein, carbs, fat and fibre, and the weight in grams.</li>
+            <li><strong>Download weight log (CSV)</strong>: one row for each weigh-in, with the date and weight in kg.</li>
+          </ul>
+          <p class="t-body">
+            These files are for reading, not for restoring: Macrolog cannot import a CSV file. For a backup, use Export JSON.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 08 ── -->
+    <section class="chapter" aria-labelledby="ch08">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">08 — Clear All Data</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch08" class="t-display-sm">Delete everything on this device.</h2>
+          <p class="t-body">
+            <strong>Clear All Data</strong> is the red button at the end of Settings › Data. It asks twice, then deletes and restarts the app. It cannot be undone, so export a backup first if you might want anything back.
+          </p>
+          <h3>It deletes</h3>
+          <ul class="doc-list">
+            <li>Your food log and notes, recipes and saved foods.</li>
+            <li>Your weight, water, exercise and fasting history.</li>
+            <li>Your targets, settings and Appearance choices.</li>
+            <li>AI summaries, your saved AI API key, and your sync server address and key.</li>
+            <li>Food searches the app kept so they work offline.</li>
+          </ul>
+          <h3>It keeps</h3>
+          <ul class="doc-list">
+            <li>Your colour theme, and the fact that you have seen the welcome tour.</li>
+            <li>Backup files you have exported, and anything on a sync server. It only clears this browser on this device.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 09 ── -->
+    <section class="chapter" aria-labelledby="ch09">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">09 — Restore Pre-tour Backup</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch09" class="t-display-sm">Tidy up after the tour.</h2>
+          <p class="t-body">
+            The welcome tour fills the Today screen with example entries, such as Porridge with Berries, and takes them away when it ends. If any are ever left behind, the <strong>🔄 Restore pre-tour backup</strong> button at the bottom of Settings removes them, and nothing else.
+          </p>
+          <p class="t-body">
+            Older versions of Macrolog made a backup before the tour instead. If the button finds one, it puts back that copy of your food log, weigh-ins and water. If you have logged anything since, it asks first and keeps what you have now, so a second tap brings it back. If there is nothing to do, it says <strong>No backup found.</strong>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- RELATED-GUIDES -->
+
+  </main>
+
+  <!-- SHARED-FOOTER-START -->
+  <!-- ── Footer ── -->
+  <footer role="contentinfo">
+    <a class="footer__cta" href="https://macroslog.co.uk">Open Macrolog &rarr;</a>
+    <span class="footer__copy">macroslog.co.uk &middot; Free &amp; private</span>
+  </footer>
+  <!-- SHARED-FOOTER-END -->
+
+</body>
+</html>
