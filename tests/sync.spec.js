@@ -288,8 +288,9 @@ test('restoring an older version\'s pre-tour backup on a synced device deletes n
   await desk.evaluate(() => restoreTourBackup());
   await reloaded;
   await settle(desk);
-  expect(desk.dialogs.at(-1)).toContain('anything this copy lacks comes back from the server on the next sync');
+  expect(desk.dialogs.at(-1)).toContain('anything on the server that this copy lacks comes back on the next sync');
   expect(desk.dialogs.at(-1)).toContain("the copy's version is kept, here now and on your other devices after the next sync");
+  expect(desk.dialogs.at(-1)).not.toContain('not reached the server');
   expect(await desk.evaluate(() => !!localStorage.getItem('mt_restore_undo'))).toBe(true);
   await sync(desk, true); await sync(phone, true);
   // Nothing is deleted anywhere; what the copy holds in an older version is that version everywhere, as it said
@@ -312,6 +313,11 @@ test('restoring an older version\'s pre-tour backup on a synced device deletes n
     expect(await water(p)).toBe(oldWater + 1000);
     expect(await entries(p)).toHaveLength(n + 9);
   }
+  // Changes not yet on the server can't come back from it: the question says so while there are any
+  await addEntry(desk, 'unsynced1', day(0));
+  expect(await desk.evaluate(() => restoreSyncNote('x'))).toContain('Changes made on this device that have not reached the server yet are replaced too.');
+  await sync(desk);
+  expect(await desk.evaluate(() => restoreSyncNote('x'))).not.toContain('not reached the server');
   // A device that has not two-way synced with its address (none yet, or an old one-way server)
   // gets the main app's sentence: the copy replaces what is there
   expect(await desk.evaluate(() => {

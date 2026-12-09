@@ -6642,7 +6642,7 @@ function syncShouldWait() {
     Date.now() - syncTypedAt < 5000;
 }
 
-let syncInFlight = false, syncAgain = false, syncTimer = null, syncLastAt = 0, syncLegacyUrl = null, syncStatusMsg = '';
+let syncInFlight = false, syncAgain = false, syncAgainLoud = null, syncTimer = null, syncLastAt = 0, syncLegacyUrl = null, syncStatusMsg = '';
 let syncPauseToldUser = false;
 
 function setSyncStatus(text) {
@@ -6667,7 +6667,7 @@ function syncKeyMessage() {
 
 // The text of a failed request: the server's own error where it gives one
 async function syncHttpError(res) {
-  if (res.status === 401) return new SyncError(syncKeyMessage());
+  if (res.status === 401) return Object.assign(new SyncError(syncKeyMessage()), { key: true });
   if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
   if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
   let detail = '';
@@ -6719,10 +6719,13 @@ async function syncNow(opts = {}) {
   // A tip from saving the settings stays on screen with the result of the sync they start
   const withTip = m => opts.tip ? String(m).replace(/[.!?]?$/, e => e || '.') + ' ' + opts.tip : m;
   if (!url) { if (!quiet) toast('Set sync URL in Settings first'); return; }
-  if (localStorage.getItem(TOUR_DEMO_KEY)) { if (!quiet) toast('Finish the tour first, then sync'); return; }
+  if (localStorage.getItem(TOUR_DEMO_KEY)) { if (!quiet) toast(withTip('Finish the tour first, then sync')); return; }
   if (quiet && syncLegacyUrl === url) return;
   // Uploading never waits; applying what other devices sent waits for typing (in syncRun)
-  if (syncInFlight) { syncAgain = true; return; }
+  // A sync someone asked for (saving the settings, Sync now) still reports its result when it has to wait
+  if (syncInFlight) { syncAgain = true; if (!quiet) syncAgainLoud = opts; return; }
+  // This sync covers one still waiting to start (an earlier request's, which would report after this one)
+  if (!quiet && syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
   syncInFlight = true;
   setSyncStatus('Syncing…');
   try {
@@ -6755,10 +6758,16 @@ async function syncNow(opts = {}) {
     const msg = err instanceof SyncError ? err.message : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
     if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile: nothing to report
     syncNoteFailure(msg, quiet);
-    if (!quiet) toast(withTip(msg));
+    if (!quiet) toast(err instanceof SyncError && err.key ? msg : withTip(msg)); // a key message already says what the tip would
   } finally {
     syncInFlight = false;
-    if (syncAgain) { syncAgain = false; scheduleSync(1000); }
+    if (syncAgain) {
+      syncAgain = false;
+      const loud = syncAgainLoud;
+      syncAgainLoud = null;
+      if (!loud) scheduleSync(1000);
+      else if (getSyncUrl()) { clearTimeout(syncTimer); syncTimer = setTimeout(() => { syncTimer = null; syncNow(loud); }, 1000); }
+    }
   }
 }
 
@@ -6780,6 +6789,7 @@ async function syncRun(url, quiet, opts = {}) {
     const fast = !!base && (!!base.sid || base.v === 2) && base.url === url && !away && !opts.full;
     const res = await fetch(url + '/sync/state' + (fast ? '?rev=' + encodeURIComponent(base.rev) : ''),
       { headers: getSyncHeaders(), cache: 'no-store' });
+    if (left()) return null;
     if (res.status === 404) return syncWithOldServer(url, quiet);
     if (!res.ok) throw await syncHttpError(res);
     const got = await res.json();
@@ -10375,9 +10385,14 @@ function restoreSyncNote(fallback) {
   const url = getSyncUrl();
   const b = url ? LS.get(SYNC_BASE_KEY, null) : null;
   const twoWay = !!b && typeof b === 'object' && b.v === 2 && b.url === url && syncLegacyUrl !== url;
-  return twoWay ? 'This device syncs with your server: anything this copy lacks comes back from the server on the next sync, ' +
-    "but where it holds a record in another version (an edited entry, a day's water, a weigh-in or a note), the copy's version " +
-    'is kept, here now and on your other devices after the next sync.' : fallback;
+  if (!twoWay) return fallback;
+  // Changes made here that have not reached the server cannot come back from it
+  let unsynced = !!localStorage.getItem(SYNC_FAIL_KEY);
+  try { unsynced = unsynced || syncChangedSinceBase(syncToRecords(getSyncableData()), b.fp || {}); } catch (e) { unsynced = true; }
+  return 'This device syncs with your server: anything on the server that this copy lacks comes back on the next sync, ' +
+    "but where the copy holds a record in another version (an edited entry, a day's water, a weigh-in or a note), the copy's " +
+    'version is kept, here now and on your other devices after the next sync.' +
+    (unsynced ? ' Changes made on this device that have not reached the server yet are replaced too.' : '');
 }
 // True if the stored text holds a food entry, day note, weigh-in or water amount the copy lacks.
 function hasRecordsNotIn(key, nowText, copyText) {

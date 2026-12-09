@@ -2314,8 +2314,9 @@ test.describe('hostile stored values', () => {
     const [nokey, s2] = await save('https://abc.trycloudflare.com', '');
     expect(s2).toBe('https://abc.trycloudflare.com');
     expect(nokey).toContain('API key');
-    // Saving starts a sync, whose result replaces that message at once (beta): the tip goes with it
-    await page.waitForFunction(() => !syncInFlight);
+    // Saving starts a sync, whose result replaces that message at once (beta): the tip goes with it,
+    // also when that sync had to wait for one still running from an earlier save
+    await page.waitForFunction(() => !syncInFlight && !syncTimer);
     await expect(page.locator('#toast')).toContainText(/^Sync failed.* Tip: set an API key/);
     expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
   });
