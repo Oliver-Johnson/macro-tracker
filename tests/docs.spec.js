@@ -2,7 +2,6 @@
 const { test, expect } = require('playwright/test');
 
 test('docs: all What\'s New cards are revealed when there are at least 20 of them', async ({ page }) => {
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   // Serve the page with its cards copied up to at least 20, before its script runs
   await page.route('**/docs/index.html', async route => {
     const html = await (await route.fetch()).text();
@@ -40,7 +39,6 @@ const path = require('path');
 const SIZES = [[320, 568], [360, 740], [390, 844], [1440, 900]];
 
 async function openDocs(page) {
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await page.goto('/docs/index.html');
 }
 

@@ -17,8 +17,9 @@ uploaded.
 
 - Text you type into food search is sent to Open Food Facts and USDA FoodData
   Central. A scanned barcode is sent to Open Food Facts.
-- The docs pages and the beta site load fonts from Google Fonts, so Google can see
-  the visitor's IP address.
+- The beta site's docs pages load fonts from Google Fonts, so Google can see the
+  visitor's IP address. The docs pages on macroslog.co.uk serve their own copies of
+  the fonts (`docs/fonts/`) and load nothing from other sites.
 
 **Optional, off by default (set up under Developer Mode).**
 
