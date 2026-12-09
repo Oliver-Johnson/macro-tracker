@@ -1080,6 +1080,91 @@
     html.style-bold #view-today, html.style-bold .view { padding-bottom: 40px; }
   }
 
+  /* ─── Desktop extras: day stepping, sidebar sync status, keyboard shortcuts, wider layouts ─── */
+  .day-step, #day-today-btn, #side-foot { display: none; }
+  @media (hover: none), (pointer: coarse), (pointer: none) { .pointer-only { display: none !important; } }
+  .today-title { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  #log-date-note { font-size: 0.8125rem; color: var(--text); background: var(--bg3); border: 1px solid var(--sugar-warn); border-radius: 10px; padding: 8px 12px; margin: -4px 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #log-date-note[hidden] { display: none; }
+  #log-date-note button { background: none; border: none; color: var(--accent2); font: inherit; font-weight: 600; cursor: pointer; padding: 4px 0; white-space: nowrap; }
+  .keys-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-bottom: 8px; }
+  .keys-table th { text-align: left; font-size: 0.6875rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 12px 0 6px; }
+  .keys-table td { padding: 7px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .keys-table td:first-child { width: 42%; white-space: nowrap; }
+  kbd { display: inline-block; min-width: 1.6em; padding: 2px 6px; border: 1px solid var(--border-ctl); border-bottom-width: 2px; border-radius: 6px; background: var(--bg3); color: var(--text); font: 600 0.75rem/1.3 inherit; text-align: center; }
+  #shortcuts-off-note { font-size: 0.8125rem; color: var(--muted); margin: 0 0 10px; }
+  #shortcuts-off-note[hidden] { display: none; }
+  @media (min-width: 1024px) {
+    /* Previous and next day beside the date; "Back to today" when looking at another day */
+    .day-step {
+      display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
+      background: none; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-size: 1.375rem; line-height: 1; cursor: pointer; padding: 0 0 3px;
+    }
+    .day-step:hover:not(:disabled) { background: var(--bg3); border-color: var(--border); color: var(--text); }
+    .day-step:disabled { opacity: 0.35; cursor: default; }
+    #day-prev-btn { margin-left: -8px; }
+    #day-today-btn:not([hidden]) { display: inline-block; margin-left: 8px; }
+
+    /* The foot of the sidebar: sync status and the shortcuts hint, with the Ko-fi card above them */
+    #side-foot {
+      display: flex; flex-direction: column; gap: 6px; position: fixed; left: 12px; bottom: 12px; z-index: 8002;
+      width: calc(var(--sidebar-w) - 24px);
+    }
+    #kofi-overlay { bottom: calc(12px + var(--side-foot-h, 0px)); }
+    #side-sync {
+      display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; cursor: pointer;
+      background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; color: var(--text); font: inherit;
+    }
+    #side-sync[hidden], #side-keys[hidden] { display: none; }
+    #side-sync:hover { border-color: var(--border-ctl); background: var(--bg3); }
+    .side-sync-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+    #side-sync[data-state="ok"] .side-sync-dot { background: var(--ok); }
+    #side-sync[data-state="busy"] .side-sync-dot { background: var(--accent2); animation: side-sync-pulse 1s ease-in-out infinite alternate; }
+    #side-sync[data-state="paused"] .side-sync-dot, #side-sync[data-state="old"] .side-sync-dot { background: var(--sugar-warn); }
+    #side-sync[data-state="failed"] .side-sync-dot { background: var(--danger); }
+    #side-sync[data-state="failed"], #side-sync[data-state="paused"] { border-color: currentColor; }
+    #side-sync[data-state="failed"] { color: var(--danger); }
+    #side-sync[data-state="paused"] { color: var(--sugar-warn); }
+    .side-sync-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+    #side-sync-state { font-size: 0.8125rem; font-weight: 600; }
+    #side-sync-when { font-size: 0.6875rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #side-keys {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; cursor: pointer;
+      background: none; border: none; border-radius: 8px; padding: 6px 12px; color: var(--muted); font: inherit; font-size: 0.75rem;
+    }
+    #side-keys:hover { background: var(--bg3); color: var(--text); }
+    @keyframes side-sync-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+
+    /* Recipes: cards side by side, as wide as the other pages */
+    #view-recipes {
+      padding-left: max(40px, calc((100% - var(--sidebar-w) - 1160px) / 2));
+      padding-right: max(40px, calc((100% - var(--sidebar-w) - 1160px) / 2));
+    }
+    #recipes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: stretch; }
+    #recipes-list > .recipe-card { margin-bottom: 0; }
+    #recipes-list > .empty-state { grid-column: 1 / -1; }
+  }
+  /* Only a mouse and keyboard get the shortcuts hint */
+  @media (hover: none), (pointer: coarse), (pointer: none) { #side-keys { display: none !important; } }
+
+  /* Large monitors: Today runs in three columns (summary, food log, the rest) and Recipes widen with it */
+  @media (min-width: 1600px) {
+    #view-today, #view-recipes {
+      padding-left: max(40px, calc((100% - var(--sidebar-w) - 1440px) / 2));
+      padding-right: max(40px, calc((100% - var(--sidebar-w) - 1440px) / 2));
+    }
+    #view-today.active { grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); }
+    #view-today .today-main {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr;
+      column-gap: 20px; align-items: start;
+    }
+    #view-today .today-main > * { grid-column: 1; }
+    #view-today #dashboard-card { grid-row: 1; }
+    #view-today #meal-breakdown-card { grid-row: 2; }
+    #view-today #today-streak-weight-row { grid-row: 3; }
+    #view-today #today-food-log-card { grid-column: 2; grid-row: 1 / span 4; }
+  }
+
   /* iOS zooms the page when a field under 16px gets focus. 16px on touch screens
      stops that without blocking pinch-zoom (no maximum-scale anywhere). Never below 16px, even
      with a smaller text size set; larger with a larger one. */
@@ -1156,7 +1241,12 @@ function syncBarColour() {
   <!-- ═══ TODAY VIEW ═══ -->
   <div id="view-today" role="main" class="view active">
     <div class="section-header">
-      <span class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" id="today-date-label">Today</span>
+      <div class="today-title">
+        <button type="button" class="day-step" id="day-prev-btn" onclick="stepDay(-1)" aria-label="Previous day" title="Previous day (←)">&#8249;</button>
+        <span class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" id="today-date-label">Today</span>
+        <button type="button" class="day-step" id="day-next-btn" onclick="stepDay(1)" aria-label="Next day" title="Next day (→)">&#8250;</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="day-today-btn" onclick="goToToday()" title="Back to today (T)" hidden>Back to today</button>
+      </div>
       <div style="display:flex;gap:6px;">
         <button id="today-sync-btn" class="btn btn-secondary btn-sm" onclick="syncNow()" title="Sync with your server">⇅ Sync</button>
         <button class="btn btn-secondary btn-sm" onclick="showDatePicker()">📅 History</button>
@@ -1322,6 +1412,8 @@ function syncBarColour() {
   <!-- ═══ LOG FOOD VIEW ═══ -->
   <div id="view-log" role="main" class="view">
     <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Log Food</div>
+    <!-- Shown when Today is showing another day, because food is added to that day -->
+    <div id="log-date-note" role="note" hidden><span>Adding to <b id="log-date-name"></b></span><button type="button" onclick="goToToday(true)">Add to today instead</button></div>
     <div class="tabs">
       <button class="tab active" onclick="switchLogTab('scan', this)">📷 Scan</button>
       <button class="tab" onclick="switchLogTab('search', this)">🔍 Search</button>
@@ -1672,6 +1764,7 @@ function syncBarColour() {
     <!-- ─── Tour button ─── -->
     <div class="card" style="margin-top:8px;">
       <button class="btn btn-secondary" style="width:100%;" onclick="tourStart()">&#127908; Take the tour again</button>
+      <button class="btn btn-secondary pointer-only" id="settings-shortcuts-btn" style="width:100%;margin-top:8px;" onclick="openShortcuts()">&#9000;&#65039; Keyboard shortcuts</button>
     </div>
 
     <!-- ─── Appearance settings ─── -->
@@ -2030,6 +2123,14 @@ function syncBarColour() {
       Fasting
     </button>
   </nav>
+  <!-- Desktop sidebar foot: sync status (when a sync server is set up) and the keyboard shortcuts hint -->
+  <div id="side-foot">
+    <button type="button" id="side-sync" onclick="syncNow()" data-state="" hidden>
+      <span class="side-sync-dot"></span>
+      <span class="side-sync-text"><span id="side-sync-state">Sync</span><span id="side-sync-when"></span></span>
+    </button>
+    <button type="button" id="side-keys" onclick="openShortcuts()" aria-label="Keyboard shortcuts" aria-keyshortcuts="?">Keyboard shortcuts <kbd>?</kbd></button>
+  </div>
 </div>
 
 <!-- ═══ MACRO HISTORY SCREEN ═══ -->
@@ -2390,6 +2491,23 @@ function syncBarColour() {
 </div>
 
 <!-- ─── Calendar Picker modal ─── -->
+<!-- ─── Keyboard shortcuts (filled in by renderShortcuts) ─── -->
+<div class="modal-backdrop" id="shortcuts-modal">
+  <div class="modal">
+    <button class="modal-close" aria-label="Close" onclick="closeModal('shortcuts-modal')">✕</button>
+    <div class="modal-title" role="heading" aria-level="2">Keyboard shortcuts</div>
+    <p id="shortcuts-off-note" hidden>Single-key shortcuts are off. Esc and Enter still work.</p>
+    <table class="keys-table" id="shortcuts-table"></table>
+    <div class="toggle-row" style="border-bottom:none;">
+      <div class="toggle-label" id="pref-shortcuts-label">Single-key shortcuts<div style="font-size:0.75rem;color:var(--muted);margin-top:2px;">Turn off if they get in the way of your screen reader or other keyboard tools</div></div>
+      <label class="toggle-switch">
+        <input type="checkbox" id="pref-shortcuts" aria-labelledby="pref-shortcuts-label" onchange="setShortcutsOn(this.checked)">
+        <span class="toggle-track"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="date-modal">
   <div class="modal">
     <button class="modal-close" aria-label="Close" onclick="closeModal('date-modal')">✕</button>
@@ -2898,6 +3016,7 @@ function applyDisplayPrefs() {
       }
     }
   });
+  updateNavShortcutHints();
 }
 
 function saveDisplayPrefs() {
@@ -3142,6 +3261,7 @@ function renderToday() {
   const day = getDayLog(viewingDate);
   const isToday = viewingDate === todayKey();
   document.getElementById('today-date-label').textContent = isToday ? 'Today' : formatDate(viewingDate);
+  updateDayStepper();
 
   const totals = sumEntries(day.entries);
 
@@ -6599,16 +6719,20 @@ function syncShouldWait() {
 
 let syncInFlight = false, syncAgain = false, syncTimer = null, syncLastAt = 0, syncLegacyUrl = null, syncStatusMsg = '';
 let syncPauseToldUser = false;
+let syncBadgeState = ''; // 'paused', 'failed' or '' (see setSyncBadge); the desktop sidebar shows it too
 
 function setSyncStatus(text) {
   syncStatusMsg = text;
   const el = document.getElementById('sync-status');
   if (el) el.textContent = text;
+  renderSideSync();
 }
 
 // While sync is paused or failing the Today button says so, so it isn't only a passing
 // toast or a line in Settings. state: 'paused', 'failed' or '' (working)
 function setSyncBadge(state, detail) {
+  syncBadgeState = state;
+  renderSideSync();
   const btn = document.getElementById('today-sync-btn');
   if (!btn) return;
   btn.textContent = state === 'paused' ? '⇅ Sync paused' : state === 'failed' ? '⇅ Sync failed' : '⇅ Sync';
@@ -6701,6 +6825,7 @@ async function syncNow(opts = {}) {
     if (!quiet) toast(msg);
   } finally {
     syncInFlight = false;
+    renderSideSync();
     if (syncAgain) { syncAgain = false; scheduleSync(1000); }
   }
 }
@@ -7686,6 +7811,220 @@ function debounceSearch() {
 }
 
 // ═══════════════════════════════════════════════════
+//  DESKTOP: DAY STEPPING, SYNC STATUS, KEYBOARD SHORTCUTS
+// ═══════════════════════════════════════════════════
+// ─── Previous and next day on Today ───
+// Today shows one day at a time (viewingDate). The arrows beside the date move it a day either way,
+// up to today: planning ahead stays in the calendar. Food logged meanwhile goes to the day shown,
+// so Log Food says which day that is when it isn't today.
+function stepDay(n) {
+  if (overlayStack.length) return;
+  const next = shiftDateKey(viewingDate, n);
+  if (n > 0 && next > todayKey()) return;
+  viewingDate = next;
+  renderToday();
+  announce(document.getElementById('today-date-label').textContent);
+}
+function goToToday(fromLog) {
+  checkDayRollover();
+  if (viewingDate === todayKey()) return;
+  viewingDate = todayKey();
+  renderToday();
+  announce(fromLog ? 'Adding to today' : 'Today');
+}
+function updateDayStepper() {
+  const today = todayKey(), isToday = viewingDate === today;
+  const next = document.getElementById('day-next-btn'), back = document.getElementById('day-today-btn');
+  if (next) next.disabled = viewingDate >= today;
+  if (back) back.hidden = isToday;
+  const note = document.getElementById('log-date-note');
+  if (note) {
+    note.hidden = isToday;
+    document.getElementById('log-date-name').textContent = isToday ? '' : new Date(viewingDate + 'T00:00:00')
+      .toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  }
+}
+
+// ─── Today's layout on a computer ───
+// Between 1024 and 1599 px wide, Meal Breakdown sits at the top of the right-hand column, beside the
+// calorie card, so the food log starts higher. From 1600 px the stylesheet gives Today three columns
+// and the card goes back under the calorie card. Moving the element keeps the Tab order as seen.
+function placeMealBreakdown() {
+  const card = document.getElementById('meal-breakdown-card');
+  const side = document.querySelector('#view-today .today-side');
+  const ring = document.getElementById('dashboard-card');
+  if (!card || !side || !ring) return;
+  if (window.matchMedia('(min-width: 1024px) and (max-width: 1599.98px)').matches) {
+    if (card.parentNode !== side) side.insertBefore(card, side.firstChild);
+  } else if (card.previousElementSibling !== ring) ring.after(card);
+}
+['(min-width: 1024px)', '(min-width: 1600px)'].forEach(q => {
+  const mql = window.matchMedia(q);
+  if (mql.addEventListener) mql.addEventListener('change', placeMealBreakdown); else mql.addListener(placeMealBreakdown);
+});
+
+// ─── Sync status in the sidebar ───
+// With a sync server set up, the foot of the desktop sidebar always says how sync stands: syncing,
+// when it last synced, paused (waiting for a review) or failing, and why. Clicking it syncs now.
+let sideSyncAt = 0; // when this device last finished a two-way sync with the server set now
+function sideSyncAgo(at) {
+  const secs = (Date.now() - at) / 1000;
+  if (secs < 60) return 'just now';
+  if (secs < 3600) return Math.floor(secs / 60) + ' min ago';
+  const d = new Date(at);
+  const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (localDateKey(d) === todayKey()) return 'today at ' + time;
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + time;
+}
+// fromStore false only redraws the time (the half-minute timer), without reading storage
+function renderSideSync(fromStore = true) {
+  const btn = document.getElementById('side-sync');
+  if (!btn) return;
+  const url = getSyncUrl();
+  btn.hidden = !url;
+  if (!url) return;
+  let fail = null;
+  if (fromStore) {
+    const base = LS.get(SYNC_BASE_KEY, null);
+    sideSyncAt = base && base.at && base.url === url ? base.at : 0;
+  }
+  if (fromStore || syncBadgeState === 'failed') fail = LS.get(SYNC_FAIL_KEY, null);
+  let state = '', label, when = '', title = '';
+  if (syncInFlight) { state = 'busy'; label = 'Syncing…'; }
+  else if (syncBadgeState === 'paused') { state = 'paused'; label = 'Sync paused'; when = 'Click to review'; }
+  else if (syncBadgeState === 'failed' || (fail && fail.text)) {
+    state = 'failed'; label = 'Sync failing';
+    title = (fail && fail.text) || 'Sync failed';
+    when = title.includes(' — ') ? title.slice(title.indexOf(' — ') + 3) : 'Click to try again';
+  }
+  else if (syncLegacyUrl === url) { state = 'old'; label = 'Sending only'; when = 'Update the sync server'; title = 'Your sync server is an older version: this device sends its log but gets nothing back. Update the server for two-way sync.'; }
+  else if (navigator.onLine === false) { label = 'Offline'; when = 'Syncs when you are back online'; }
+  else if (sideSyncAt) { state = 'ok'; label = 'Synced'; when = sideSyncAgo(sideSyncAt); }
+  else { label = 'Not synced yet'; when = 'Click to sync now'; }
+  btn.dataset.state = state;
+  document.getElementById('side-sync-state').textContent = label;
+  document.getElementById('side-sync-when').textContent = when;
+  const stop = t => /[.?!…]$/.test(t) ? t : t + '.';
+  btn.title = stop(title || label + (when ? ': ' + when : '')) + (state === 'paused' ? '' : ' Click to sync now.');
+  btn.setAttribute('aria-label', 'Sync status: ' + stop(label + (when ? ', ' + when : '')) + (state === 'paused' ? ' Review' : ' Sync now'));
+}
+setInterval(() => { if (getSyncUrl() && document.visibilityState === 'visible') renderSideSync(false); }, 30000);
+window.addEventListener('online', () => renderSideSync());
+window.addEventListener('offline', () => renderSideSync());
+// The Ko-fi card sits above the sidebar foot, however tall the text size makes it
+(function watchSideFoot() {
+  const foot = document.getElementById('side-foot');
+  const measure = () => document.documentElement.style.setProperty('--side-foot-h', foot.offsetHeight ? (foot.offsetHeight + 8) + 'px' : '0px');
+  if (window.ResizeObserver) new ResizeObserver(measure).observe(foot);
+  else window.addEventListener('resize', measure);
+})();
+
+// ─── Keyboard shortcuts ───
+// Single keys, only when no box has the cursor and nothing is open over the page: 1 to 6 for the
+// pages in the menu (counting only those shown), / for food search, ← and → for the day on Today,
+// T for today, S to sync, ? for the list. Ctrl, Alt and Cmd combinations are left to the browser.
+// They can be turned off (screen readers and voice control can send single keys too).
+const SHORTCUTS_KEY = 'mt_shortcuts'; // 'off' when turned off
+function shortcutsOn() { try { return localStorage.getItem(SHORTCUTS_KEY) !== 'off'; } catch (e) { return true; } }
+function setShortcutsOn(on) {
+  if (on) { try { localStorage.removeItem(SHORTCUTS_KEY); } catch (e) {} }
+  else if (!LS.setText(SHORTCUTS_KEY, 'off')) { renderShortcuts(); return; }
+  renderShortcuts();
+  updateNavShortcutHints();
+  announce(on ? 'Keyboard shortcuts on' : 'Keyboard shortcuts off');
+}
+function shownNavButtons() {
+  return Array.from(document.querySelectorAll('nav button')).filter(b => b.style.display !== 'none');
+}
+function navLabel(b) { return b.textContent.trim(); }
+// The menu's buttons say their key in their tooltip and to assistive technology
+function updateNavShortcutHints() {
+  const on = shortcutsOn();
+  shownNavButtons().forEach((b, i) => {
+    if (on && i < 9) { b.title = navLabel(b) + ' (' + (i + 1) + ')'; b.setAttribute('aria-keyshortcuts', String(i + 1)); }
+    else { b.removeAttribute('title'); b.removeAttribute('aria-keyshortcuts'); }
+  });
+  const hint = document.getElementById('side-keys');
+  if (hint) hint.hidden = !on;
+}
+function renderShortcuts() {
+  const on = shortcutsOn();
+  const row = (keys, what) => `<tr><td>${keys.map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</td><td>${what}</td></tr>`;
+  const head = text => `<tr><th colspan="2">${text}</th></tr>`;
+  let html = '';
+  if (on) {
+    html += head('Pages');
+    shownNavButtons().slice(0, 9).forEach((b, i) => { html += row([String(i + 1)], esc(navLabel(b))); });
+    html += head('Today');
+    html += row(['←', '→'], 'Previous or next day');
+    html += row(['T'], 'Back to today');
+    html += head('Anywhere');
+    if (shownNavButtons().some(b => /switchView\('log'/.test(b.getAttribute('onclick') || ''))) html += row(['/'], 'Search for a food');
+    if (getSyncUrl()) html += row(['S'], 'Sync now');
+    html += row(['?'], 'This list');
+  }
+  html += head(on ? 'Always' : 'Keys that always work');
+  html += row(['Esc'], 'Close the sheet or page on top, or leave the search box');
+  html += row(['Enter'], 'In a sheet\'s box: add, save or update');
+  document.getElementById('shortcuts-table').innerHTML = html;
+  document.getElementById('shortcuts-off-note').hidden = on;
+  document.getElementById('pref-shortcuts').checked = on;
+}
+function openShortcuts() {
+  renderShortcuts();
+  openModal('shortcuts-modal');
+}
+function shortcutSearch() {
+  const btn = shownNavButtons().find(b => /switchView\('log'/.test(b.getAttribute('onclick') || ''));
+  if (!btn) return;
+  if (currentView !== 'log') btn.click();
+  if (document.getElementById('log-search').style.display === 'none') {
+    switchLogTab('search', document.querySelector('#view-log .tab[onclick*="\'search\'"]'));
+  }
+  const input = document.getElementById('search-input');
+  input.focus();
+  input.select();
+}
+function shortcutAction(e) {
+  const k = e.key;
+  if (k === '?') return openShortcuts;
+  if (k === '/') return shortcutSearch;
+  if (e.shiftKey && k.length > 1) return null; // Shift+arrow selects text
+  if (/^[1-9]$/.test(k)) {
+    if (e.repeat) return null;
+    const b = shownNavButtons()[Number(k) - 1];
+    return b ? () => b.click() : null;
+  }
+  if ((k === 'ArrowLeft' || k === 'ArrowRight') && currentView === 'today') return () => stepDay(k === 'ArrowLeft' ? -1 : 1);
+  if (k === 't' || k === 'T') {
+    if (e.repeat) return null;
+    return () => {
+      const b = shownNavButtons().find(x => /switchView\('today'/.test(x.getAttribute('onclick') || ''));
+      if (currentView !== 'today' && b) b.click();
+      goToToday();
+    };
+  }
+  if ((k === 's' || k === 'S') && getSyncUrl() && !e.repeat) return () => syncNow();
+  return null;
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || overlayStack.length) return;
+  const t = e.target;
+  // On a computer Log Food opens with the cursor in the search box; Esc leaves it, so the keys work again
+  if (e.key === 'Escape' && t && t.id === 'search-input') {
+    e.preventDefault();
+    focusQuietly(document.querySelector('#view-log [aria-level="1"]'));
+    return;
+  }
+  if (!shortcutsOn()) return;
+  if (t && t.closest && t.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="radiogroup"], [role="tablist"], [role="listbox"], [role="menu"], [role="grid"]')) return;
+  const run = shortcutAction(e);
+  if (!run) return;
+  e.preventDefault();
+  run();
+});
+
+// ═══════════════════════════════════════════════════
 //  PWA / SERVICE WORKER
 // ═══════════════════════════════════════════════════
 // The page never reloads by itself. When the service worker in charge is a newer version than
@@ -7832,6 +8171,7 @@ startupStep('merge duplicate days', deduplicateLogs);
 startupStep('record today\'s targets', recordTodayTargets);
 startupStep('apply display preferences', applyDisplayPrefs);
 startupStep('show Today', renderToday);
+startupStep('desktop layout and sync status', () => { placeMealBreakdown(); renderSideSync(); });
 // Log Food opens on Search on desktop, and on Scan everywhere else
 startupStep('open Search on desktop', () => { if (isDesktopPointer()) switchLogTab('search', document.querySelector('#view-log .tab[onclick*="\'search\'"]')); });
 startupStep('fetch sync targets', fetchSyncTargets);
