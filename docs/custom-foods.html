@@ -8,6 +8,7 @@
   <meta name="description" content="Build your own food library in Macrolog. Manually logged foods are saved automatically, and Quick Add lets you log macros directly with no food name.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 
   <style>
     :root {
@@ -96,38 +97,6 @@
 
     .wrap { max-width: 1160px; margin: 0 auto; padding-left: var(--sc-gutter); padding-right: var(--sc-gutter); }
 
-    .site-header {
-      position: sticky; top: 0; z-index: 100;
-      background: rgba(10, 10, 14, 0.88);
-      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--sc-border);
-      padding: var(--sc-4) var(--sc-gutter);
-      display: flex; align-items: center; justify-content: space-between; gap: var(--sc-6);
-    }
-    @media (prefers-color-scheme: light) { .site-header { background: rgba(248, 247, 244, 0.88); } }
-    .site-logo { display: flex; align-items: center; gap: var(--sc-3); text-decoration: none; color: var(--sc-ink); }
-    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
-    .site-logo__name { font-family: var(--sc-font-display); font-size: 1.1rem; letter-spacing: -0.01em; }
-    .site-nav { display: flex; align-items: center; gap: var(--sc-6); }
-    .site-nav__cta {
-      display: inline-flex; align-items: center; gap: var(--sc-2);
-      font-size: 0.85rem; font-weight: 500; color: #fff;
-      background: var(--sc-accent); padding: 7px 16px; border-radius: 64px;
-      text-decoration: none; transition: opacity 0.2s, transform 0.15s;
-    }
-    .site-nav__cta:hover { opacity: 0.88; text-decoration: none; transform: translateY(-1px); }
-    .site-nav__cta:focus-visible { outline: 2px solid var(--sc-accent2); outline-offset: 3px; }
-    .site-nav__cta:active { transform: translateY(0); }
-
-    .breadcrumb {
-      max-width: 1160px; margin: 0 auto;
-      padding: var(--sc-6) var(--sc-gutter) 0;
-      font-size: 0.8rem; color: var(--sc-ink-soft);
-    }
-    .breadcrumb a { color: var(--sc-ink-soft); text-decoration: none; }
-    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
-    .breadcrumb__sep { margin: 0 8px; opacity: 0.5; }
-
     .page-hero { padding-top: var(--sc-9); padding-bottom: var(--sc-8); }
     .page-hero .t-label { display: block; margin-bottom: var(--sc-4); }
     .page-hero h1 { margin-bottom: var(--sc-5); }
@@ -138,16 +107,6 @@
       border-top: 1px solid var(--sc-border);
       border-bottom: 1px solid var(--sc-border);
     }
-
-    footer {
-      border-top: 1px solid var(--sc-border);
-      padding: var(--sc-8) var(--sc-gutter);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sc-4);
-    }
-    .footer__links { display: flex; align-items: center; gap: var(--sc-5); flex-wrap: wrap; }
-    .footer__links a { font-size: 0.82rem; color: var(--sc-ink-soft); text-decoration: none; }
-    .footer__links a:hover { color: var(--sc-ink); }
-    .footer__copy { font-size: 0.78rem; color: var(--sc-ink-soft); }
 
     /* ══ Custom foods: point list ══ */
     .point-list { display: flex; flex-direction: column; gap: var(--sc-2); max-width: 720px; }
@@ -178,7 +137,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="site-header" role="banner">
+  <header class="site-header">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
       <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="30" height="30" rx="7" fill="#6c63ff"/>
@@ -190,13 +149,36 @@
       </svg>
       <span class="site-logo__name">Macrolog</span>
     </a>
-    <nav class="site-nav" role="navigation" aria-label="Main">
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
       <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="index.html">Docs</a><span class="breadcrumb__sep">/</span>Custom Foods & Quick Add
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Custom foods</li>
+    </ol>
   </nav>
 
   <main id="main">
@@ -277,13 +259,20 @@
     </section>
   </main>
 
-  <footer>
-    <div class="footer__links">
-      <a href="index.html">Docs</a>
-      <a href="https://macroslog.co.uk/">Open App</a>
-      <a href="changelog.html">Changelog</a>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
     </div>
-    <div class="footer__copy">Macrolog — precision macro tracking, private and yours.</div>
   </footer>
 
 </body>
