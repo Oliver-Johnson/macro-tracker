@@ -501,21 +501,23 @@
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
           <ul class="doc-list">
-            <li>Requires <strong>Python 3.9</strong> or later and <strong>pip</strong>.</li>
+            <li>Requires <strong>Python 3.9</strong> or later (install the dependencies in a virtual environment).</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
+            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
-            <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you.</li>
+            <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you. Set <strong>SYNC_DATA_DIR</strong> to use another folder. Before an upload changes the log file, the previous copy is saved in a <strong>backups</strong> folder beside it (the newest 10 plus one per day for 14 days: at most 24 copies, each about the size of the log file). If that copy cannot be written, or the saved log file is damaged, the upload is refused and the file is left as it was. Uploads up to 32 MB are accepted (<strong>SYNC_MAX_UPLOAD_MB</strong> changes that).</li>
+            <li>A wrong key gets a 401 with a JSON body. Two-way sync&#8217;s own refusals are JSON too, and the app shows their text; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
           </ul>
 
           <div class="code-wrap" style="margin-top: var(--sc-6);">
             <button class="copy-btn" onclick="copyCode(this)" aria-label="Copy commands">Copy</button>
             <pre><code>git clone https://github.com/Oliver-Johnson/macro-tracker
 cd macro-tracker/sync-server
-pip install -r requirements.txt
-python server.py --new-key
-SYNC_API_KEY=paste-the-key-here python server.py</code></pre>
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python server.py --new-key
+SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           </div>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Connecting Macrolog</h3>

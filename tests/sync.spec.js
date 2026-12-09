@@ -805,7 +805,7 @@ test('a failing automatic sync shows on Today and says why (SYNC-12)', async ({ 
   const good = fs.readFileSync(server.file, 'utf8');
   server.write('[]');
   const msg = await sync(phone, true);
-  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json does not hold a JSON object$/);
+  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json on the server is damaged and was left as it is; see the server's log$/);
   expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
   // Still failing at the next app open: one toast says so
   await phone.reload();
