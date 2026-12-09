@@ -178,6 +178,8 @@
   /* A keyboard-only way in to something the whole card does on a tap: unseen until it has focus */
   .sr-only-focusable:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .sr-only-focusable:focus { position: absolute; top: 8px; right: 8px; z-index: 2; background: var(--bg3); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.8125rem; cursor: pointer; }
+  .skip-link:focus { right: auto; left: 8px; z-index: 9500; }
+  @media (max-width: 1023px) { .skip-link { display: none; } } /* the menu is at the foot of the page there */
   label { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; display: block; }
   .field { margin-bottom: 12px; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -199,6 +201,13 @@
   .pointer-hint { display: none; font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: 6px; }
   @media (hover: hover) and (pointer: fine) { .pointer-hint { display: block; } }
   body.barcode-drop::after { content: 'Drop the image to read its barcode'; position: fixed; top: 12px; right: 12px; bottom: 12px; left: 12px; z-index: 10000; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 16px; background: rgba(0,0,0,0.55); color: #fff; font-size: 1.125rem; font-weight: 600; pointer-events: none; }
+
+  /* Typing a barcode: on a computer (mouse and keyboard), and wherever no camera was found */
+  #barcode-entry { display: none; gap: 8px; margin-bottom: 12px; }
+  #barcode-entry input { flex: 1; min-width: 0; }
+  #barcode-entry button { flex-shrink: 0; }
+  #log-scan.no-camera #barcode-entry { display: flex; }
+  @media (hover: hover) and (pointer: fine) { #barcode-entry { display: flex; } }
 
   /* ─── Search results ─── */
   .result-item { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
@@ -903,6 +912,19 @@
   html.style-retro.theme-light .card, html.style-retro.theme-light .water-card, html.style-retro.theme-light .exercise-card { background:var(--bg2); }
   .hidden { display: none; }
 
+  /* ─── Pointer feedback: only where there is a pointer that hovers, so nothing stays lit after a tap.
+     Only borders and text change (text to the stronger --text colour), so no contrast is lost. ─── */
+  @media (hover: hover) {
+    .btn-primary:hover { filter: brightness(0.9); } /* darker behind white text */
+    .btn-secondary:hover { border-color: var(--border-ctl); }
+    .tab:not(.active):hover, .hist-pill-toggle button:not(.active):hover { color: var(--text); }
+    .meal-pill:not(.active):hover, .if-preset-pill:not(.active):hover, .water-btn:hover { border-color: var(--border-ctl); color: var(--text); }
+    .water-btn:hover { color: var(--water); }
+    #dashboard-card:hover, .recipe-card:hover, .stat-chip[role="button"]:hover { border-color: var(--border-ctl); }
+    .card-title[role="button"]:hover { color: var(--text); }
+    .btn-icon[title="Edit"]:hover { color: var(--text) !important; } /* the bin turns red; the pencil brightens */
+  }
+
   /* ─── Tablet (≥768px): keep the phone layout, but centre it and float sheets ─── */
   @media (min-width: 768px) {
     .view { padding-left: max(16px, calc((100% - 760px) / 2)); padding-right: max(16px, calc((100% - 760px) / 2)); }
@@ -1075,6 +1097,27 @@
     }
     html { scroll-behavior: auto !important; }
   }
+
+  /* Printing (or saving as PDF) gives the whole page in view, over as many sheets of paper as it
+     needs: black text on white, no menu, buttons or messages. With Macro History open, that is printed. */
+  @media print {
+    html {
+      --bg: #fff !important; --bg2: #fff !important; --bg3: #eee !important; --border: #999 !important; --border-ctl: #666 !important;
+      --text: #000 !important; --muted: #333 !important; --accent2: #3d32d6 !important; --kcal: #8a0a9e !important;
+      --protein: #17813e !important; --carbs: #6b5600 !important; --fat: #8f3d03 !important; --fibre: #127f69 !important;
+      --water: #0671a1 !important; --danger: #c00 !important; --ok: #15803d !important; --sugar-warn: #8a5805 !important;
+    }
+    html, body { height: auto !important; overflow: visible !important; background: #fff !important; color: #000 !important; }
+    #app { display: block !important; height: auto !important; padding: 0 !important; background: none !important; } /* Gradient's backdrop too */
+    .view.active, #view-today.active { display: block !important; overflow: visible !important; padding: 0 !important; }
+    nav, .skip-link, #kofi-overlay, .kofi-mobile-card, #toast, #update-notice, #notice-stack, .modal-backdrop, #tour-overlay,
+    #tour-welcome-backdrop, #onboarding-backdrop, button, .sr-only-focusable, #view-history:not(.open), #hist-tooltip { display: none !important; }
+    .card, .hist-chart-wrap, .log-entry { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; }
+    .bar-fill, .bar-track { -webkit-print-color-adjust: exact; print-color-adjust: exact; } /* the macro bars print too */
+    html.history-open #app { display: none !important; }
+    html.history-open #view-history { position: static !important; transform: none !important; display: block !important; }
+    .history-body { overflow: visible !important; display: block !important; padding: 0 !important; }
+  }
 </style>
 <script>
 // Runs before the page is drawn: puts the saved style and theme on <html> and colours the phone's
@@ -1107,6 +1150,8 @@ function syncBarColour() {
 </script>
 </head>
 <body>
+<!-- On a computer the menu is drawn first but comes last in the Tab order: this is the way to it -->
+<button type="button" class="sr-only-focusable skip-link" onclick="skipToMenu()">Skip to menu</button>
 <div id="app">
   <!-- ═══ TODAY VIEW ═══ -->
   <div id="view-today" role="main" class="view active">
@@ -1136,7 +1181,7 @@ function syncBarColour() {
     <!-- Main column on desktop; a plain block on phones -->
     <div class="today-main">
     <!-- Kcal ring -->
-    <div class="card" id="dashboard-card" data-section="today-macro-card" onclick="openHistoryScreen()" style="cursor:pointer;position:relative;">
+    <div class="card" id="dashboard-card" data-section="today-macro-card" onclick="if (!String(getSelection())) openHistoryScreen()" style="cursor:pointer;position:relative;">
       <button class="sr-only-focusable" onclick="event.stopPropagation(); openHistoryScreen()">Macro history</button>
       <div class="big-cal" aria-hidden="true">
         <div class="big-cal-kicker">Calories Today</div>
@@ -1295,6 +1340,10 @@ function syncBarColour() {
       </div>
       <div id="scan-status" style="text-align:center; color:var(--muted); font-size:0.8125rem; margin-bottom:12px;">
         Point camera at a barcode
+      </div>
+      <div id="barcode-entry">
+        <input type="text" inputmode="numeric" autocomplete="off" enterkeyhint="search" id="barcode-input" aria-label="Barcode number" placeholder="Type a barcode number" onkeydown="if(event.key==='Enter')lookupTypedBarcode()">
+        <button class="btn btn-primary btn-sm" onclick="lookupTypedBarcode()">Look up</button>
       </div>
       <div style="display:flex;gap:8px;box-sizing:border-box;max-width:100%;">
         <button class="btn btn-secondary" onclick="toggleScan()" style="flex:1;min-width:0;height:48px;padding:0;display:flex;align-items:center;justify-content:center;">Start Camera</button>
@@ -1555,7 +1604,7 @@ function syncBarColour() {
         <label for="set-water">Water target (ml)</label>
         <input type="number" inputmode="numeric" enterkeyhint="done" id="set-water" placeholder="2000" min="500" max="5000" step="250">
       </div>
-      <button class="btn btn-primary" onclick="saveSettings()">Save Targets</button>
+      <button class="btn btn-primary" data-enter onclick="saveSettings()">Save Targets</button>
       <button class="btn btn-secondary" style="margin-top:8px;" onclick="openTDEEWizard()">Recalculate targets (TDEE)</button>
     </div>
     <div class="card" id="settings-sync-card" style="margin-top:8px;">
@@ -1779,7 +1828,7 @@ function syncBarColour() {
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.1</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-04.2</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
@@ -3043,12 +3092,18 @@ function checkDayRolloverWhenIdle() {
 
 const NAV_ORDER = ['today', 'log', 'recipes', 'settings', 'trends', 'fasting'];
 function switchView(name, btn) {
+  const pressed = !!btn && (document.activeElement === btn || (window.event && window.event.type === 'click')); // chosen by the user, not by the app
+  // A page chosen in the menu is shown: what is open over the page closes first, as Escape
+  // would close it (the tour and the targets wizard move between pages themselves)
+  if (pressed && btn.closest && btn.closest('nav') && !overlayStack.some(id => /^(tour|tour-welcome|wizard)$/.test(id))) {
+    for (let n = overlayStack.length; n > 0 && overlayStack.length; n--) closeTopOverlay();
+  }
+  if (currentView === 'settings' && name !== 'settings') warnUnsavedTargets();
   checkDayRollover();
   // Leaving a screen releases its camera
   if (name !== 'log' && scanActive) stopScan();
   if (name !== 'recipes') stopIngredientScan();
   if (name !== 'log') stopOcrWorker();
-  const pressed = !!btn && (document.activeElement === btn || (window.event && window.event.type === 'click')); // chosen by the user, not by the app
   if (!btn) btn = document.querySelectorAll('nav button')[NAV_ORDER.indexOf(name)];
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('nav button').forEach(b => { b.classList.remove('active'); b.removeAttribute('aria-current'); });
@@ -3671,20 +3726,14 @@ function setScanButton(text) {
   if (b) b.textContent = text;
 }
 
-function isNoCameraError(e) {
-  return !!e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError');
-}
-
 function showCameraError(e) {
   scanActive = false;
-  // Most desktops have no camera at all, so point to the image option rather than permissions
-  if (isNoCameraError(e)) {
-    document.getElementById('scan-container').style.display = 'none'; // no point showing an empty viewfinder
-    document.getElementById('scan-status').textContent = 'No camera found. Use "Barcode from Image" below instead.';
-    return;
-  }
-  document.getElementById('scan-status').textContent = 'Camera error: ' + e.message;
-  toast('Camera unavailable — check permissions');
+  // Most desktops have no camera at all: no empty viewfinder, and the other ways in instead of permissions
+  cameraFailed(e, (m, none) => {
+    if (none) document.getElementById('scan-container').style.display = 'none';
+    document.getElementById('scan-status').textContent = none
+      ? 'No camera found on this device. You can type the barcode number, or use "Barcode from Image" below.' : m;
+  });
 }
 
 // The built-in detector failed: stop it and use ZXing instead (startScan now skips the detector)
@@ -3692,6 +3741,39 @@ function nativeScanFailed() {
   nativeScanBroken = true;
   stopScan();
   startScan();
+}
+
+// Says why the camera did not start. With no camera at all (most computers) it says so, and
+// points to typing the barcode, instead of sending the user to look for a permission.
+const NO_CAMERA_ERRORS = /^(NotFoundError|DevicesNotFoundError|OverconstrainedError)$/;
+function cameraFailed(e, showStatus) {
+  const none = !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (e && NO_CAMERA_ERRORS.test(e.name));
+  if (none) {
+    showStatus('No camera found on this device. You can type the barcode number instead.', true);
+    document.getElementById('log-scan').classList.add('no-camera');
+    toast('No camera found');
+  } else {
+    showStatus('Camera error: ' + (e && e.message));
+    toast('Camera unavailable — check permissions');
+  }
+}
+
+// The number printed under a barcode, typed in: looked up the way a scanned one is
+async function lookupTypedBarcode() {
+  const input = document.getElementById('barcode-input');
+  const code = input.value.replace(/[\s-]/g, '');
+  if (!/^\d{8,14}$/.test(code)) { toast('Enter the 8 to 14 digits printed under the barcode'); return; }
+  if (scanActive) stopScan();
+  const status = document.getElementById('scan-status');
+  status.textContent = 'Looking up barcode…';
+  const gen = scanGen;
+  const food = await lookupBarcode(code);
+  if (gen !== scanGen || !scanTabShown()) return; // moved on meanwhile
+  if (food) { status.textContent = ''; showWeightModal(food); }
+  else {
+    status.textContent = lastBarcodeRejected ? 'Not a product barcode.' : 'Product not found — try search tab.';
+    toast(barcodeFailMessage());
+  }
 }
 
 async function startScanNative(formats) {
@@ -4711,6 +4793,7 @@ function renderRecipeIngredients() {
 }
 
 function removeIngredient(i) {
+  if (isRepeatClick()) return;
   editingRecipeIngredients.splice(i, 1);
   renderRecipeIngredients();
   saveRecipeDraft();
@@ -4824,7 +4907,6 @@ async function startIngredientScanNative(formats) {
     ingRafId = setTimeout(tick, 0);
   } catch(e) {
     if (gen !== ingScanGen) return;
-    ingredientScanStopped('Camera error: ' + e.message);
     showIngredientCameraError(e);
   }
 }
@@ -4850,17 +4932,17 @@ async function startIngredientScanZXing() {
     if (statusEl) statusEl.textContent = 'Point camera at a barcode';
   } catch(e) {
     if (gen !== ingScanGen) return;
-    ingredientScanStopped('Camera error: ' + e.message);
     showIngredientCameraError(e);
   }
 }
 
+// The recipe scanner stops and says why; with no camera, no empty viewfinder either
 function showIngredientCameraError(e) {
-  const box = document.getElementById('ing-scan-box'), statusEl = document.getElementById('ing-scan-status');
-  if (isNoCameraError(e) && box && statusEl) {
-    box.style.display = 'none';
-    statusEl.textContent = 'No camera found. Use "Barcode from Image" below instead.';
-  } else toast('Camera unavailable — check permissions');
+  cameraFailed(e, (m, none) => {
+    ingredientScanStopped(none ? 'No camera found on this device. Use Search, or "Barcode from Image" below.' : m);
+    const box = document.getElementById('ing-scan-box');
+    if (none && box) box.style.display = 'none';
+  });
 }
 
 function stopIngredientScan() {
@@ -4984,11 +5066,7 @@ function showIngredientWeight(food) {
     <div style="font-size:0.75rem;color:var(--muted);margin-bottom:12px;">Per 100g: ${num(food.kcal)} kcal · P ${num(food.protein)}g · C ${num(food.carbs)}g · F ${num(food.fat)}g</div>
     <div class="field"><label for="ing-weight-final">Weight (g)</label><input type="number" inputmode="decimal" enterkeyhint="done" id="ing-weight-final" value="100" min="1"></div>
     <button class="btn btn-primary" data-enter onclick="confirmIngredient()">Add to Recipe</button>`;
-  if (isDesktopPointer()) {
-    const w = document.getElementById('ing-weight-final');
-    w.focus();
-    w.select();
-  }
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) focusMainField('ingredient-modal');
 }
 
 // Enter adds the ingredient on the weight step ("Add to Recipe"). On the manual form it moves to the
@@ -5153,6 +5231,20 @@ function recalcKcal() {
   document.getElementById('set-kcal').value = Math.round(p * 4 + c * 4 + f * 9);
 }
 
+// Daily targets typed in Settings but not saved: leaving the page says so and offers Save
+const TARGET_FIELDS = ['set-kcal', 'set-protein', 'set-carbs', 'set-fat', 'set-fibre', 'set-sugar-limit', 'set-water'];
+let targetsShown = null; // the target fields as last filled from storage or saved
+function targetFieldValues() { return TARGET_FIELDS.map(id => document.getElementById(id).value).join('|'); }
+function warnUnsavedTargets() {
+  if (targetsShown === null || targetFieldValues() === targetsShown) return;
+  const typed = TARGET_FIELDS.map(id => document.getElementById(id).value);
+  toast('Targets not saved', { label: 'Save', run: () => {
+    // Back on Settings, the fields were filled again from storage: Save stores what was typed
+    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { document.getElementById(id).value = typed[i]; });
+    saveSettings();
+  } });
+}
+
 function renderSettings() {
   const s = getSettings();
   document.getElementById('set-kcal').value = s.kcal;
@@ -5177,6 +5269,7 @@ function renderSettings() {
   populateDisplayPrefToggles();
   applyDisplayPrefs();
 
+  targetsShown = targetFieldValues();
   renderCustomFoodsList();
 }
 
@@ -5211,6 +5304,7 @@ function saveSettings() {
     s[key] = v;
   }
   if (!LS.set('mt_settings', s)) return;
+  targetsShown = targetFieldValues();
   const daily = getDailyTargets();
   daily[todayKey()] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre };
   if (!LS.set('mt_daily_targets', daily)) return;
@@ -5416,7 +5510,13 @@ function importData() {
   input.accept = '.json,application/json';
   input.onchange = e => {
     const file = e.target.files[0];
-    if (!file) return;
+    if (file) importFromFile(file);
+  };
+  input.click();
+}
+
+// The checked import, for a file picked with Import JSON or dropped on the window
+function importFromFile(file) {
     const reader = new FileReader();
     reader.onload = ev => {
       let data;
@@ -5445,9 +5545,29 @@ function importData() {
       setTimeout(() => location.reload(), 800);
     };
     reader.readAsText(file);
-  };
-  input.click();
 }
+
+// A file dragged onto the window never opens in place of the app. One backup file goes through
+// the same checks and question as Import JSON; anything else is turned away with a word.
+function dragHasFiles(e) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
+window.addEventListener('dragover', e => {
+  if (!dragHasFiles(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+});
+window.addEventListener('drop', e => {
+  // On Log Food and the recipe Scan sheet a dropped file is a barcode picture: the barcode reader's
+  // own drop handler (on document, so it runs first) has already taken it
+  if (!dragHasFiles(e) || e.defaultPrevented) return;
+  e.preventDefault();
+  const files = e.dataTransfer.files;
+  const f = files && files.length === 1 ? files[0] : null;
+  if (!f || !(/\.json$/i.test(f.name) || f.type === 'application/json')) {
+    toast('Only a Macrolog backup file (.json) can be dropped here, one at a time');
+    return;
+  }
+  importFromFile(f);
+});
 
 function getSyncUrl() {
   // "https://host/" and "https://host" are the same server
@@ -6925,7 +7045,7 @@ document.addEventListener('keydown', e => {
   const t = e.target;
   if (!t || !t.matches || !t.matches('input') || t.hasAttribute('onkeydown')) return;
   if (/^(checkbox|radio|button|submit|file|range)$/.test(t.type) || /pan-/.test(t.id)) return;
-  const scope = t.closest('.modal, #log-manual, #log-quickadd');
+  const scope = t.closest('.modal, #log-manual, #log-quickadd, #settings-targets-card');
   const btn = scope && scope.querySelector('[data-enter]');
   if (!btn) return;
   e.preventDefault();
@@ -6934,6 +7054,33 @@ document.addEventListener('keydown', e => {
   if (Date.now() - (btn._enterAt || 0) < 400) return;
   btn._enterAt = Date.now();
   btn.click();
+});
+
+function skipToMenu() {
+  const b = document.querySelector('nav button.active') || document.querySelector('nav button');
+  if (b) b.focus();
+}
+
+// The mouse wheel over a number field with focus would change the number (a browser default).
+// It never does here: the wheel scrolls the page or sheet instead, and the field keeps its value
+// and its focus. The listener goes on each number field once it has focus, so scrolling anywhere
+// else stays as smooth as before.
+function numberFieldWheel(e) {
+  const t = e.currentTarget;
+  if (document.activeElement !== t || e.ctrlKey) return; // Ctrl+wheel is the browser's zoom
+  e.preventDefault();
+  const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  for (let el = t.parentElement; el && el !== document.documentElement; el = el.parentElement) {
+    const oy = getComputedStyle(el).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight) { el.scrollTop += dy; return; }
+  }
+}
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (t && t.tagName === 'INPUT' && t.type === 'number' && !t._wheelGuard) {
+    t._wheelGuard = true;
+    t.addEventListener('wheel', numberFieldWheel, { passive: false });
+  }
 });
 
 // ═══════════════════════════════════════════════════
@@ -6976,7 +7123,7 @@ function announce(msg, urgent) {
   clearTimeout(el._timer);
   el._timer = setTimeout(() => { el.textContent = msg; }, 60);
 }
-const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
+const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import failed|Not saved|Could not|AI error|Set sync URL|Enable AI|Camera unavailable|No camera|Barcode)|must be|can't be|less than 1|failed|unavailable|not found|nothing (was )?(deleted|estimated)|not restored/i;
 
 // With larger text the bottom menu wraps onto two or three rows. --nav-h holds its height (0 when it is the
 // desktop sidebar), so the toast, the "new version" button and the bottom of every sheet stay above it.
@@ -7045,6 +7192,24 @@ function dialogOpened(id) {
   dialogBackground();
   placeToast();
   if (!panel.contains(document.activeElement)) focusQuietly(panel);
+  // With a mouse, the cursor starts in the sheet's main field, ready to type. Not on a touch
+  // screen, where a field with focus would bring the keyboard up over the sheet.
+  if (SHEET_MAIN_FIELD && SHEET_MAIN_FIELD[id] && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    setTimeout(() => { if (overlayStack[overlayStack.length - 1] === id) focusMainField(id); }, 0); // after the opener has filled it in
+  }
+}
+var SHEET_MAIN_FIELD = { // var: a sheet can open before this line has run
+  'weight-modal': '#weight-input', 'edit-entry-modal': '#edit-weight', 'recipe-log-modal': '#recipe-weight-input',
+  'exercise-modal': '#ex-name', 'edit-targets-modal': '#tgt-protein',
+  'ingredient-modal': '#ing-search, #ing-name, #ing-weight-final', 'recipe-edit-modal': '#recipe-name-input'
+};
+function focusMainField(id) {
+  const panel = dialogPanel(id), a = document.activeElement;
+  if (!panel || (a !== panel && a !== document.body && panel.contains(a))) return; // already somewhere in the sheet
+  const f = panel.querySelector(SHEET_MAIN_FIELD[id]);
+  if (!f || !isShown(f) || (id === 'recipe-edit-modal' && f.value)) return; // a named recipe opens as it was
+  try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); }
+  if (f.select) f.select();
 }
 function dialogClosed(id) {
   const panel = dialogPanel(id);
@@ -7215,8 +7380,8 @@ let toastTimer;
 function toast(msg, action) {
   const el = document.getElementById('toast');
   el.textContent = msg;
-  if (!action) pendingUndo = null;
-  else {
+  pendingUndo = null; // a new message takes the Undo on screen away; deleteWithUndo sets it again
+  if (action) {
     const b = document.createElement('button');
     b.className = 'toast-action';
     b.textContent = action.label;
@@ -7242,35 +7407,49 @@ function toastLater(msg) {
 }
 
 // ─── Undo after a delete ───
-// One undo at a time. It puts back exactly the record that was removed: at the same place if
-// the list is still as the delete left it, otherwise added to the same day or list. It never
-// brings a record back twice: if the list already holds as many copies as before the delete
-// (another tab, a sync or an earlier Undo put it back), nothing is added.
-var pendingUndo = null;
+// One Undo at a time, covering every delete made while its toast is showing. It puts back
+// exactly the records that were removed, newest first: each at the same place if its list is
+// still as the delete left it, otherwise added to the same day or list. It never brings a
+// record back twice: if the list already holds as many copies as before the delete (another
+// tab, a sync or an earlier Undo put it back), nothing is added.
+var pendingUndo = null; // the deletes the Undo on screen covers, oldest first
 function countSame(list, json) { return list.reduce((n, e) => n + (JSON.stringify(e) === json ? 1 : 0), 0); }
+// The second click of a double-click (or of a bouncing mouse button) lands on whichever row
+// slid under the pointer after the first one removed its row: it must not delete that too.
+function isRepeatClick() { const e = window.event; return !!(e && e.type === 'click' && e.detail > 1); }
 // o: { read() -> list, write(list) -> saved?, redraw(), add(list, record) -> false to refuse (optional) }
 function deleteWithUndo(list, idx, o) {
+  if (isRepeatClick()) return false;
   const json = JSON.stringify(list[idx]);
   const countBefore = countSame(list, json);
   list.splice(idx, 1);
   if (!o.write(list)) return false;
   const u = { ...o, idx, json, countBefore, after: JSON.stringify(list) };
-  toast('Deleted', { label: 'Undo', run: () => undoDelete(u) });
-  pendingUndo = u;
+  const batch = (pendingUndo || []).concat([u]);
+  toast(batch.length > 1 ? 'Deleted ' + batch.length : 'Deleted', { label: 'Undo', run: () => undoDelete(batch) });
+  pendingUndo = batch;
   return true;
 }
-function undoDelete(u) {
-  if (pendingUndo !== u) return; // already used, or replaced by a newer delete
-  pendingUndo = null;
+// Puts one record back; says how it went: 'done', 'already', 'refused' or 'failed'
+function restoreDeleted(u) {
   const list = u.read();
-  if (countSame(list, u.json) >= u.countBefore) { u.redraw(); toast('Already restored'); return; }
+  if (countSame(list, u.json) >= u.countBefore) return 'already';
   const record = JSON.parse(u.json);
   if (JSON.stringify(list) === u.after) list.splice(u.idx, 0, record);
-  else if (u.add) { if (u.add(list, record) === false) { u.redraw(); return; } }
+  else if (u.add) { if (u.add(list, record) === false) return 'refused'; }
   else list.push(record);
-  if (!u.write(list)) { u.redraw(); return; } // storage full: the notice says so; nothing is claimed
-  u.redraw();
-  toast('Restored');
+  return u.write(list) ? 'done' : 'failed'; // storage full: the notice says so; nothing is claimed
+}
+function undoDelete(batch) {
+  if (pendingUndo !== batch) return; // already used, or replaced by a newer message
+  pendingUndo = null;
+  const results = batch.slice().reverse().map(restoreDeleted);
+  const redraws = [];
+  batch.forEach(u => { if (redraws.indexOf(u.redraw) < 0) redraws.push(u.redraw); });
+  redraws.forEach(r => r());
+  if (results.indexOf('refused') >= 0 || results.indexOf('failed') >= 0) return;
+  if (results.indexOf('done') < 0) toast('Already restored');
+  else toast('Restored');
 }
 
 // ═══════════════════════════════════════════════════
@@ -8103,12 +8282,14 @@ const HIST_AMBER = '#F39C12';
 
 function openHistoryScreen() {
   document.getElementById('view-history').classList.add('open');
+  document.documentElement.classList.add('history-open'); // for printing
   overlayOpened('history');
   renderHistoryScreen();
 }
 
 function closeHistoryScreen() {
   document.getElementById('view-history').classList.remove('open');
+  document.documentElement.classList.remove('history-open');
   document.getElementById('hist-tooltip').style.display = 'none';
   overlayClosed('history');
 }
@@ -8203,7 +8384,7 @@ function renderHistChart() {
   const legend = document.getElementById('hist-legend');
   const n = data.length;
 
-  const { W, H } = chartDims(400, 210);
+  const { W, H } = chartDims(400, 210, svg);
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const PL = 38, PR = 6, PT = 10, PB = 48;
   const chartW = W - PL - PR;
@@ -8651,8 +8832,15 @@ function trendsByWeek(daily) {
 
 // Charts draw in viewBox units, so on tablet and desktop widths they get a wider,
 // taller viewBox; otherwise labels would scale up with the much wider card.
-function chartDims(W, H) {
-  if (window.matchMedia('(min-width: 1024px)').matches) return { W: 760, H: 300 };
+// On a computer the chart is drawn no wider than 1 unit to 1.47 pixels of its real width, so its
+// smallest text (7.5 units) is never under 11px, even in a 1024 to 1200 wide window.
+const CHART_MIN_SCALE = 1.47;
+function chartDims(W, H, svg) {
+  if (window.matchMedia('(min-width: 1024px)').matches) {
+    const px = svg ? svg.getBoundingClientRect().width : 0;
+    const units = px ? Math.min(760, Math.max(W, Math.floor(px / CHART_MIN_SCALE))) : 760;
+    return { W: units, H: Math.round(H + (300 - H) * (units - W) / (760 - W)) };
+  }
   if (window.matchMedia('(min-width: 768px)').matches) return { W: 600, H: 260 };
   return { W, H };
 }
@@ -8665,6 +8853,16 @@ function chartDims(W, H) {
   // Safari before 14 only has the older addListener
   if (mql.addEventListener) mql.addEventListener('change', onChange);
   else if (mql.addListener) mql.addListener(onChange);
+});
+// On a computer the drawing follows the window's width (see chartDims): redrawn once resizing stops
+let chartResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!window.matchMedia('(min-width: 1024px)').matches) return;
+  clearTimeout(chartResizeTimer);
+  chartResizeTimer = setTimeout(() => {
+    if (document.getElementById('view-trends').classList.contains('active')) renderTrends();
+    if (document.getElementById('view-history').classList.contains('open')) renderHistChart();
+  }, 200);
 });
 
 function renderTrends() {
@@ -8681,7 +8879,7 @@ function renderTrends() {
   const svg = document.getElementById('trends-svg');
   if (!svg) return;
 
-  const { W, H } = chartDims(420, 220);
+  const { W, H } = chartDims(420, 220, svg);
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const wide = W > 420;
   const PL = 38, PR = 38, PT = 20, PB = wide ? 30 : 44;
@@ -10273,6 +10471,7 @@ const TOUR_STEPS = [
   },
   {
     view: 'log',
+    logTab: 'search',
     title: 'Log Food — Search',
     body: 'Search thousands of foods by name here. Results come from Open Food Facts, a free community database with millions of products.',
     getTarget: () => document.getElementById('search-input')
@@ -10284,10 +10483,10 @@ const TOUR_STEPS = [
     getTarget: () => document.querySelector('.tab[onclick*="scan"]') || null
   },
   {
-    view: 'log',
+    view: 'settings',
     title: 'Saved Foods',
     body: 'Every food you scan or add manually is saved here for quick re-logging. No searching required next time — just tap and log.',
-    getTarget: () => document.getElementById('saved-foods-header') || null
+    getTarget: () => { const h = document.getElementById('saved-foods-header'); return (h && h.closest('.card')) || null; }
   },
   {
     view: 'recipes',
@@ -10318,12 +10517,21 @@ const TOUR_STEPS = [
     view: null,
     title: 'Add to your Home Screen',
     body: 'Install Macrolog for a full-screen app experience with an icon on your home screen — no browser bar needed.',
+    titleMouse: 'Install Macrolog',
+    bodyMouse: 'Install Macrolog for an app of its own, in its own window with its own icon — no browser bar needed.',
     getTarget: () => null,
     install: true
   }
 ];
 
 let tourStep = 0;
+
+// The tour's words for a mouse ("click") or a touch screen ("tap")
+function tourWords(step, key) {
+  const mouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const text = (mouse && step[key + 'Mouse']) || step[key];
+  return mouse ? text.replace(/\b([Tt])ap\b/g, (m, t) => (t === 'T' ? 'C' : 'c') + 'lick') : text;
+}
 
 function tourShowStep() {
   const overlay = document.getElementById('tour-overlay');
@@ -10332,10 +10540,13 @@ function tourShowStep() {
 
   const step = TOUR_STEPS[tourStep];
   if (step.view) tourSwitchView(step.view);
-  document.getElementById('tour-tt-title').textContent = step.title;
+  // A step about one Log Food tab shows that tab (never the Scan tab, which would start the camera)
+  if (step.logTab) switchLogTab(step.logTab, document.querySelector('#view-log .tab[onclick*="\'' + step.logTab + '\'"]'));
+  const title = tourWords(step, 'title'), body = tourWords(step, 'body');
+  document.getElementById('tour-tt-title').textContent = title;
   const bodyEl = document.getElementById('tour-tt-body');
-  bodyEl.textContent = step.body;
-  announce(step.title + '. ' + step.body); // the tour's buttons keep focus, so each step is read out
+  bodyEl.textContent = body;
+  announce(title + '. ' + body); // the tour's buttons keep focus, so each step is read out
 
   // Ko-fi step: append a link below the body text
   const existingKofiLink = bodyEl.querySelector('.tour-kofi-link');
@@ -10398,16 +10609,14 @@ function tourShowStep() {
   backBtn.style.display = tourStep === 0 ? 'none' : '';
   nextBtn.textContent = tourStep === TOUR_STEPS.length - 1 ? 'Finish' : 'Next';
 
-  // Make sure we're on the Today tab for step 0 and 1 and 7
-  // (other steps still show Today since we don't switch tabs)
-  if (tourStep <= 1 || tourStep === 7) {
-    const todayBtn = document.querySelector('nav button');
-    if (todayBtn && !todayBtn.classList.contains('active')) {
-      switchView('today', todayBtn);
-    }
-  }
-
+  // Each step's own view has been shown above (steps with no view keep the page behind as it is)
   const target = step.getTarget();
+  // A target below the fold (Saved Foods, far down Settings) is scrolled into sight first
+  if (target) {
+    const r = target.getBoundingClientRect();
+    const view = target.closest('.view');
+    if (view && r.height && r.height < innerHeight / 2 && (r.top < 0 || r.bottom > innerHeight * 0.6)) view.scrollTop += r.top + r.height / 2 - innerHeight / 3;
+  }
   tourPositionSpotlight(target);
 }
 
