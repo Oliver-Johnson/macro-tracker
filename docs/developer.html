@@ -496,7 +496,7 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Sync across every device.</h2>
           <p class="t-body">
-            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself, so your data never touches anyone else's infrastructure. Today it is a one-way backup: Macrolog sends your log, recipes, custom foods and targets to the server, and fills in fibre, sugar and sodium values that were added on the server.
+            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Today it is a one-way backup: Macrolog sends your log, recipes, custom foods and targets to the server, and fills in fibre, sugar and sodium values that were added on the server.
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
@@ -504,7 +504,7 @@
             <li>Requires <strong>Python 3.9</strong> or later (install the dependencies in a virtual environment).</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
+            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only. In that case, enter <strong>http://localhost:5001</strong> as the address in Macrolog, on that same computer (some browsers may still refuse it).</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
             <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you. Set <strong>SYNC_DATA_DIR</strong> to use another folder. Before an upload changes the log file, the previous copy is saved in a <strong>backups</strong> folder beside it (the newest 10 plus one per day for 14 days: at most 24 copies, each about the size of the log file). If that copy cannot be written, or the saved log file is damaged, the upload is refused and the file is left as it was. Uploads up to 32 MB are accepted (<strong>SYNC_MAX_UPLOAD_MB</strong> changes that).</li>
             <li>A wrong key gets a 401 with a JSON body; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
@@ -524,7 +524,7 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           <ul class="step-list">
             <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>. This shows the Sync Server card.</li>
             <li>In <strong>Settings → Sync Server</strong>, enter your server's HTTPS address (see Remote Access below), e.g. <strong>https://your-tunnel.trycloudflare.com</strong>, and the API key, then tap <strong>Save</strong>.</li>
-            <li>Tap <strong>⇅ Sync</strong> on the Today page whenever you want to send your log to the server. Targets and fibre values are fetched each time the app opens.</li>
+            <li>Tap <strong>⇅ Sync</strong> on the Today page, or <strong>Sync to Server</strong> in <strong>Settings › Data</strong>, whenever you want to send your log to the server. Nothing is sent until you do. Targets and fibre values are fetched each time the app opens.</li>
           </ul>
         </div>
       </div>
@@ -545,7 +545,7 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">1 — LAN only</h3>
           <p class="t-body">
-            Connect while on the same Wi-Fi network using the server's local IP address. Macrolog is served over HTTPS, and browsers block it from talking to a plain <strong>http://</strong> address, so this only works if you put the server behind HTTPS yourself (for example with a reverse proxy and a certificate). For most setups, a tunnel below is easier.
+            Connect while on the same Wi-Fi network using the server's local IP address. Macrolog is served over HTTPS, and browsers block it from talking to a plain <strong>http://</strong> address, so another device on your Wi-Fi will not work unless you put the server behind HTTPS yourself (for example with a reverse proxy and a certificate). Macrolog lets you save an http:// address, but the browser may still refuse to use it. For most setups, a tunnel below is easier.
           </p>
 
           <h3 class="t-label" style="margin-top: var(--sc-7); margin-bottom: var(--sc-4);">2 — Cloudflare Quick Tunnel <span style="color: var(--sc-ink-soft); font-weight: 400;">(simplest)</span></h3>
@@ -575,7 +575,10 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
         <div class="chapter-body">
           <h2 id="ch03" class="t-display-sm">Bring your own AI.</h2>
           <p class="t-body">
-            AI features require an API key from one of the supported providers. All processing happens through the API you choose — your key is stored in your browser on that device, and the summaries it generates are saved there too.
+            AI features require an API key from one of the supported providers. All processing happens through the API you choose — your key is stored in your browser on that device, and the summaries it generates are saved there too. The key is sent to the provider you chose with each request, and to no one else.
+          </p>
+          <p class="t-body">
+            <strong>What is sent:</strong> for Describe, the text you type; for the daily summary, that day's foods with their calories and macros, and your targets; for the weekly review, each day's totals and your targets. Nothing else, and no photos. It goes straight from your browser to the provider you chose.
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Supported providers</h3>
