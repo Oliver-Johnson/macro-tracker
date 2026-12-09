@@ -23,9 +23,10 @@ body:
       label: Steps to reproduce
       placeholder: |
         1. Open the app
-        2. Tap "Add food"
+        2. Tap "Log Food"
         3. Search for "chicken breast"
-        4. ...
+        4. Tap "Add to Log"
+        5. ...
     validations:
       required: true
 

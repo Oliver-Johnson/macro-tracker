@@ -101,15 +101,6 @@
       border-bottom: 1px solid var(--sc-border);
     }
 
-    .phone-frame {
-      width: 240px; aspect-ratio: 9/19.5; border-radius: 36px;
-      border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
-      display: flex; align-items: center; justify-content: center; text-align: center;
-      color: rgba(255,255,255,.62); font-size: 13px; padding: var(--sc-5); flex-shrink: 0;
-    }
-    @media (prefers-color-scheme: light) {
-      .phone-frame { border-color: rgba(0,0,0,.12); background: rgba(0,0,0,.03); color: rgba(0,0,0,.62); }
-    }
 
     /* ══ Trends: metric table ══ */
     .metric-table {
@@ -168,13 +159,6 @@
     .read-item__mark { color: var(--sc-accent2); font-size: 1rem; line-height: 1.5; }
     .read-item p { font-size: 0.92rem; line-height: 1.6; color: var(--sc-ink-soft); }
     .read-item strong { color: var(--sc-ink); font-weight: 500; }
-
-    .frame-row {
-      display: flex; gap: var(--sc-6); flex-wrap: wrap;
-    }
-    .frame-row .frame-item { text-align: center; }
-    .frame-row .phone-frame { margin-bottom: var(--sc-3); }
-    .frame-row .frame-item__label { font-size: 0.82rem; color: var(--sc-ink-soft); }
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
@@ -256,15 +240,15 @@
             </tr>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-protein);"></span>Protein</td>
-              <td>Grams per day.</td>
+              <td>The coloured parts of each bar show how many of that day’s calories came from it. Tap a bar for the grams.</td>
             </tr>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-carbs);"></span>Carbs</td>
-              <td>Grams per day.</td>
+              <td>The coloured parts of each bar show how many of that day’s calories came from it. Tap a bar for the grams.</td>
             </tr>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-fat);"></span>Fat</td>
-              <td>Grams per day.</td>
+              <td>The coloured parts of each bar show how many of that day’s calories came from it. Tap a bar for the grams.</td>
             </tr>
             <tr>
               <td><span class="metric-dot" style="background:var(--sc-ink-soft);"></span>Body weight</td>
@@ -282,21 +266,22 @@
           <span class="chapter-marker__text">02 — Time Ranges</span>
           <span class="chapter-marker__rule"></span>
         </div>
+        <p class="t-body" style="margin-bottom: var(--sc-6);">Open the <strong>Trends</strong> tab and tap <strong>2W</strong>, <strong>1M</strong> or <strong>3M</strong> at the top.</p>
         <div class="range-grid">
           <div class="range-card">
-            <div class="range-card__value">2wk</div>
+            <div class="range-card__value">2W</div>
             <h2>2 Weeks</h2>
-            <p>A detailed daily view — every bar, day by day.</p>
+            <p>The last 14 days, a bar for every day.</p>
           </div>
           <div class="range-card">
-            <div class="range-card__value">1mo</div>
+            <div class="range-card__value">1M</div>
             <h2>1 Month</h2>
-            <p>Zoom out to spot weekly patterns and habits.</p>
+            <p>The last 30 days, to spot weekly patterns and habits. This is the view Trends opens on.</p>
           </div>
           <div class="range-card">
-            <div class="range-card__value">3mo</div>
+            <div class="range-card__value">3M</div>
             <h2>3 Months</h2>
-            <p>Longer trend lines to see the bigger picture.</p>
+            <p>The last 90 days, for the bigger picture.</p>
           </div>
         </div>
       </div>
@@ -324,22 +309,16 @@
           </div>
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
-            <p><strong>Weight shares the chart.</strong> It appears once you have logged a weight. The Today screen also has its own small weight chart after two weigh-ins.</p>
+            <p><strong>Weight shares the chart.</strong> The weight line appears once you have logged a weight (the kg scale on the left is only a guide until then). The Today screen also has its own small weight chart after two weigh-ins.</p>
           </div>
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
-            <p><strong>Prefer numbers?</strong> Tap <strong>Show as table</strong> under the chart to see every day's figures. A short written summary sits below the chart too.</p>
+            <p><strong>Prefer numbers?</strong> Tap <strong>Show as table</strong> under the chart to see every day's figures. Under the chart, a summary card shows your average calories a day against your target, whether that is a surplus or a deficit, and how much your weight changed over the period.</p>
           </div>
           <div class="read-item">
             <span class="read-item__mark" aria-hidden="true">▸</span>
             <p><strong>Macro History.</strong> On the Today screen, tap the calorie card to open it. It shows your protein, carbs and fat for the last <strong>7 days</strong> or <strong>30 days</strong>, as <strong>Absolute</strong> amounts or as a percentage (<strong>% of Target</strong>), in <strong>Grams</strong> or <strong>kcal</strong>.</p>
           </div>
-        </div>
-
-        <div class="frame-row" style="margin-top: var(--sc-8);">
-          <div class="frame-item"><div class="phone-frame">Calories — 1 month view</div><div class="frame-item__label">Calories — 1 month view</div></div>
-          <div class="frame-item"><div class="phone-frame">Macros breakdown</div><div class="frame-item__label">Macros breakdown</div></div>
-          <div class="frame-item"><div class="phone-frame">Weight trend</div><div class="frame-item__label">Weight trend</div></div>
         </div>
       </div>
     </section>
