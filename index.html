@@ -1115,7 +1115,6 @@
       display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex-shrink: 0;
       background: none; border: 1px solid transparent; border-radius: 8px; color: var(--muted); font-size: 1.375rem; line-height: 1; cursor: pointer; padding: 0 0 3px;
     }
-    .day-step:hover:not(:disabled) { background: var(--bg3); border-color: var(--border); color: var(--text); }
     .day-step:disabled { opacity: 0.35; cursor: default; }
     #day-prev-btn { margin-left: -8px; }
     #day-today-btn:not([hidden]) { display: inline-block; margin-left: 8px; }
@@ -1137,7 +1136,9 @@
       background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 12px; color: var(--text); font: inherit;
     }
     #side-sync[hidden], #side-keys[hidden] { display: none; }
-    #side-sync:hover { border-color: var(--border-ctl); background: var(--bg3); }
+    /* A very short window: one line, no shortcuts hint; shorter still, the foot steps aside (Today keeps its Sync button) */
+    html.side-foot-cramped #side-keys, html.side-foot-cramped #side-sync-when { display: none; }
+    html.side-foot-hidden #side-foot { display: none; }
     .side-sync-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
     #side-sync[data-state="ok"] .side-sync-dot { background: var(--ok); }
     #side-sync[data-state="busy"] .side-sync-dot { background: var(--accent2); animation: side-sync-pulse 1s ease-in-out infinite alternate; }
@@ -1154,6 +1155,11 @@
       background: none; border: none; border-radius: 8px; padding: 6px 12px; color: var(--muted); font: inherit; font-size: 0.75rem;
     }
     #side-keys:hover { background: var(--bg3); color: var(--text); }
+    /* Hover looks only where there is a mouse: on a touch screen they would stick after a tap */
+    @media (hover: hover) {
+      .day-step:hover:not(:disabled) { background: var(--bg3); border-color: var(--border); color: var(--text); }
+      #side-sync:hover { border-color: var(--border-ctl); background: var(--bg3); }
+    }
     @keyframes side-sync-pulse { from { opacity: 1; } to { opacity: 0.3; } }
 
     /* Recipes: cards side by side, as wide as the other pages */
@@ -1164,6 +1170,12 @@
     #recipes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: stretch; }
     #recipes-list > .recipe-card { margin-bottom: 0; }
     #recipes-list > .empty-state { grid-column: 1 / -1; }
+  }
+  /* A touch screen wide enough for the sidebar (a tablet held sideways) gets finger-sized targets */
+  @media (min-width: 1024px) and (pointer: coarse) {
+    .day-step { width: 44px; height: 44px; }
+    #day-prev-btn { margin-left: -12px; }
+    #day-today-btn:not([hidden]), #side-sync { min-height: 44px; }
   }
   /* Only a mouse and keyboard get the shortcuts hint */
   @media (hover: none), (pointer: coarse), (pointer: none) { #side-keys { display: none !important; } }
@@ -1443,7 +1455,7 @@ function syncBarColour() {
   <div id="view-log" role="main" class="view">
     <div class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" style="margin-bottom:14px;">Log Food</div>
     <!-- Shown when Today is showing another day, because food is added to that day -->
-    <div id="log-date-note" role="note" hidden><span>Adding to <b id="log-date-name"></b></span><button type="button" onclick="goToToday(true)">Add to today instead</button></div>
+    <div id="log-date-note" role="note" hidden><span id="log-date-text">Adding to <b id="log-date-name"></b></span><button type="button" onclick="goToToday(true)">Add to today instead</button></div>
     <div class="tabs">
       <button class="tab active" onclick="switchLogTab('scan', this)">📷 Scan</button>
       <button class="tab" onclick="switchLogTab('search', this)">🔍 Search</button>
@@ -2368,6 +2380,7 @@ function syncBarColour() {
     <div class="modal-title" role="heading" aria-level="2" id="weight-modal-title">Log Food</div>
     <div id="weight-modal-macros" style="font-size:0.75rem; color:var(--muted); margin-bottom:12px;"></div>
     <div id="weight-modal-warning" style="display:none;background:#3d1f1f;border:1px solid #7a2e2e;border-radius:8px;padding:10px 12px;font-size:0.75rem;color:#f87171;margin-bottom:12px;">⚠️ Nutritional data missing for this product — edit before logging</div>
+    <div class="log-day-note" id="weight-log-day" role="note" hidden></div>
     <div class="meal-pills" id="meal-pills">
       <button class="meal-pill" onclick="selectMeal('Breakfast',this)">Breakfast</button>
       <button class="meal-pill" onclick="selectMeal('Lunch',this)">Lunch</button>
@@ -7909,8 +7922,13 @@ function updateDayStepper() {
   // Food logged now goes to the day shown on Today, so the places that log say which day that is
   const note = document.getElementById('log-date-note');
   if (note) { note.hidden = isToday; document.getElementById('log-date-name').textContent = name; }
-  const recipeNote = document.getElementById('recipe-log-day');
-  if (recipeNote) { recipeNote.hidden = isToday; recipeNote.textContent = isToday ? '' : 'Adding to ' + name; }
+  ['recipe-log-day', 'weight-log-day'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { el.hidden = isToday; el.textContent = isToday ? '' : 'Adding to ' + name; }
+  });
+  // A screen reader hears the day with the search box, which has the cursor when Log Food opens
+  const search = document.getElementById('search-input');
+  if (search) { if (isToday) search.removeAttribute('aria-describedby'); else search.setAttribute('aria-describedby', 'log-date-text'); }
   // The big calorie figure (Bold and Zen) says whose calories they are
   const kicker = document.getElementById('big-cal-kicker');
   if (kicker) kicker.textContent = isToday ? 'Calories Today' : 'Calories · ' + formatDate(viewingDate);
@@ -7995,14 +8013,23 @@ window.addEventListener('offline', () => renderSideSync());
 // in a window too short for both it and the menu
 (function watchSideFoot() {
   const foot = document.getElementById('side-foot');
+  const root = document.documentElement;
   const measure = () => {
-    const h = foot.offsetHeight ? foot.offsetHeight + 8 : 0;
-    document.documentElement.style.setProperty('--side-foot-h', h + 'px');
-    const kofi = document.getElementById('kofi-overlay');
     const last = shownNavButtons().pop();
-    const cramped = !!(h && kofi && last && DESKTOP_MQ.matches &&
-      innerHeight - 12 - h - kofi.offsetHeight < last.getBoundingClientRect().bottom + 8);
-    document.documentElement.classList.toggle('kofi-cramped', cramped);
+    const menuEnd = last && DESKTOP_MQ.matches ? last.getBoundingClientRect().bottom + 8 : 0;
+    const covers = h => !!(h && menuEnd && innerHeight - 12 - h < menuEnd);
+    // The foot sits over the menu, so in a very short window it would hide the last menu items:
+    // first it drops to one line, and if that still doesn't fit it steps aside
+    root.classList.remove('side-foot-cramped', 'side-foot-hidden');
+    let h = foot.offsetHeight ? foot.offsetHeight + 8 : 0;
+    if (covers(h)) {
+      root.classList.add('side-foot-cramped');
+      h = foot.offsetHeight ? foot.offsetHeight + 8 : 0;
+      if (covers(h)) { root.classList.add('side-foot-hidden'); h = 0; }
+    }
+    root.style.setProperty('--side-foot-h', h + 'px');
+    const kofi = document.getElementById('kofi-overlay');
+    root.classList.toggle('kofi-cramped', !!(kofi && menuEnd && innerHeight - 12 - h - kofi.offsetHeight < menuEnd));
   };
   if (window.ResizeObserver) new ResizeObserver(measure).observe(foot);
   window.addEventListener('resize', measure);
@@ -8050,7 +8077,7 @@ function renderShortcuts() {
   if (on) {
     html += head('Pages');
     shownNavButtons().slice(0, 9).forEach((b, i) => { html += row([String(i + 1)], esc(navLabel(b))); });
-    if (navButtonFor('today')) {
+    if (navButtonFor('today') || currentView === 'today') {
       html += head('Today');
       html += row(['←', '→'], 'Previous or next day');
       html += row(['T'], 'Back to today');
@@ -8102,7 +8129,7 @@ function shortcutAction(e) {
     return b ? () => shortcutGoTo(b) : null;
   }
   if ((k === 'ArrowLeft' || k === 'ArrowRight') && currentView === 'today') return () => stepDay(k === 'ArrowLeft' ? -1 : 1);
-  if ((k === 't' || k === 'T') && navButtonFor('today')) {
+  if ((k === 't' || k === 'T') && (navButtonFor('today') || currentView === 'today')) {
     if (e.repeat) return null;
     return () => {
       if (currentView !== 'today') shortcutGoTo(navButtonFor('today'));

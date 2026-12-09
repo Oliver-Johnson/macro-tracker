@@ -74,8 +74,17 @@ test.describe('previous and next day', () => {
     await expect(note).toBeVisible();
     const yesterdayName = await page.evaluate(k => new Date(k + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), dayKey(-1));
     await expect(note).toContainText('Adding to ' + yesterdayName);
+    // A screen reader hears it with the search box, and the weight sheet (Search, Scan, Frequent, Manual) says it too
+    await expect(page.locator('#search-input')).toHaveAttribute('aria-describedby', 'log-date-text');
+    await page.evaluate(() => showWeightModal({ name: 'Oats', kcal100: 380, protein100: 13, carbs100: 60, fat100: 7 }));
+    await expect(page.locator('#weight-log-day')).toHaveText('Adding to ' + yesterdayName);
+    await page.keyboard.press('Escape');
     await note.getByRole('button', { name: 'Add to today instead' }).click();
     await expect(note).toBeHidden();
+    await expect(page.locator('#search-input')).not.toHaveAttribute('aria-describedby', /.*/);
+    await page.evaluate(() => showWeightModal({ name: 'Oats', kcal100: 380, protein100: 13, carbs100: 60, fat100: 7 }));
+    await expect(page.locator('#weight-log-day')).toBeHidden();
+    await page.keyboard.press('Escape');
     await nav(page, 'Today').click();
     await expect(label).toHaveText('Today');
 
@@ -249,6 +258,32 @@ test.describe('keyboard shortcuts', () => {
     await page.keyboard.press('1');
     expect(await activeView(page)).toBe('view-today');
   });
+
+  test('with Today hidden from the menu, the day keys still work on Today and are listed there', async ({ page }) => {
+    await seed(page, { mt_display_prefs: { tabs: { today: false } } });
+    await page.goto('/');
+    expect(await activeView(page)).toBe('view-today'); // the app still opens on Today
+    const label = page.locator('#today-date-label');
+    await label.click();
+    await page.keyboard.press('?');
+    const sheet = page.locator('#shortcuts-modal');
+    await expect(sheet).toContainText('Previous or next day');
+    await expect(sheet).toContainText('Back to today');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('ArrowLeft');
+    await expect(label).not.toHaveText('Today');
+    await page.keyboard.press('t');
+    await expect(label).toHaveText('Today');
+    // On another page there is no Today to go back to, so T does nothing and the list leaves it out
+    await page.keyboard.press('1');
+    const now = await activeView(page);
+    expect(now).not.toBe('view-today');
+    await page.locator('.view.active [aria-level="1"]').first().click();
+    await page.keyboard.press('t');
+    expect(await activeView(page)).toBe(now);
+    await page.keyboard.press('?');
+    await expect(sheet).not.toContainText('Back to today');
+  });
 });
 
 test.describe('sync status in the sidebar', () => {
@@ -327,6 +362,32 @@ test.describe('sync status in the sidebar', () => {
     await expect(kofi).toBeVisible();
   });
 
+  test('in a very short window the foot never covers the menu', async ({ page }) => {
+    await page.route(SYNC_URL + '/**', route => route.abort());
+    await seed(page, { syncServerUrl: SYNC_URL });
+    await page.goto('/');
+    const foot = page.locator('#side-foot'), fasting = nav(page, 'Fasting');
+    await expect(page.locator('#side-keys')).toBeVisible();
+    for (const height of [600, 470, 430, 380, 330]) {
+      await page.setViewportSize({ width: 1280, height });
+      await page.waitForTimeout(100);
+      const f = await fasting.boundingBox();
+      if (await foot.isVisible()) {
+        const b = await foot.boundingBox();
+        expect(b.y, 'foot top at ' + height + 'px').toBeGreaterThanOrEqual(f.y + f.height);
+      }
+    }
+    // At its shortest the foot has stepped aside and Fasting can be clicked
+    await expect(foot).toBeHidden();
+    await fasting.click();
+    expect(await activeView(page)).toBe('view-fasting');
+    // Room again: everything is back
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(foot).toBeVisible();
+    await expect(page.locator('#side-keys')).toBeVisible();
+    await expect(page.locator('#side-sync-when')).toBeVisible();
+  });
+
   test('looks unusable while a sheet is open, and hides during the tour', async ({ page }) => {
     await page.route(SYNC_URL + '/**', route => route.abort());
     await seed(page, { syncServerUrl: SYNC_URL });
@@ -399,5 +460,31 @@ test.describe('phones, tablets and narrow windows', () => {
     }
     await expect(page.locator('#settings-shortcuts-btn')).toBeHidden();
     await expect(page.locator('#side-foot')).toBeHidden();
+  });
+});
+
+test.describe('a touch screen wide enough for the sidebar', () => {
+  // A tablet held sideways, such as an iPad Pro 11 (1194 x 834): it gets the desktop layout, with
+  // finger-sized day arrows and sync status, and no keyboard shortcuts or key hints
+  test.use({ viewport: { width: 1194, height: 834 }, isMobile: true, hasTouch: true });
+  desktopOnly();
+  test('the day arrows and sync status are finger-sized, and the keys stay off', async ({ page }) => {
+    await page.route(SYNC_URL + '/**', route => route.abort());
+    await seed(page, { syncServerUrl: SYNC_URL });
+    await page.goto('/');
+    for (const id of ['#day-prev-btn', '#day-next-btn', '#side-sync']) {
+      const b = await page.locator(id).boundingBox();
+      expect(b.height, id).toBeGreaterThanOrEqual(44);
+    }
+    expect((await page.locator('#day-prev-btn').boundingBox()).width).toBeGreaterThanOrEqual(44);
+    await page.locator('#day-prev-btn').tap();
+    await expect(page.locator('#day-today-btn')).toBeVisible();
+    expect((await page.locator('#day-today-btn').boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('#side-keys')).toBeHidden();
+    await expect(page.locator('#settings-shortcuts-btn')).toBeHidden();
+    for (const b of await page.locator('nav button').all()) expect(await b.getAttribute('data-key')).toBeNull();
+    await page.locator('#today-date-label').click();
+    await page.keyboard.press('3');
+    expect(await activeView(page)).toBe('view-today');
   });
 });
