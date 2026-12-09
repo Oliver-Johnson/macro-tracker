@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-04.2';
-const APP_VERSION = '2026-12-04.2';
+const CACHE_NAME = 'macro-tracker-2026-12-04.3';
+const APP_VERSION = '2026-12-04.3';
 // Web fonts live in their own cache so an app update (new CACHE_NAME) does not throw them away
 const FONT_CACHE = 'macro-tracker-fonts-1';
 // Paths are relative to this file, so the app also works from a sub-folder (BASE is "/" on

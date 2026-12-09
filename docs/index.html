@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Macrolog — Precision macro tracking as a PWA</title>
   <meta name="description" content="A precision macro tracker built as a PWA. Fast, private, and yours. Track daily calories and macros with AI-powered meal logging.">
@@ -1316,6 +1317,26 @@
               <div class="wipe-card__detail">
                 <p>
                   Anything that goes missing on one device without being deleted comes back from your sync server. If a sync would remove records that no delete button removed, it pauses and lists them, and you can keep this device's data and upload it, delete them, or decide later. When sync fails, the Sync button on Today says so. The sync server also keeps recent copies of your data so a mistake can be undone. It now needs an API key: if you run your own, start it with a key and enter the same key under Settings → Sync Server on each device.
+                </p>
+              </div>
+            </article>
+
+            <article class="wipe-card" aria-label="Improved: An extra layer of protection">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2l8 3v6c0 5-3.5 9.5-8 11-4.5-1.5-8-6-8-11V5l8-3z"/>
+                </svg>
+              </div>
+
+              <h3>An extra layer of protection</h3>
+
+              <p class="t-body">
+                The app and these help pages now tell your browser exactly where they may load code and send data from, so if something harmful ever slipped into a page, the browser would refuse to fetch code from other sites, open hidden frames or post forms elsewhere. Nothing should look or work any differently.
+              </p>
+
+              <div class="wipe-card__detail">
+                <p>
+                  Label scanning now says so, after a short wait, if the label reader cannot load or start, instead of staying on "Starting label reader…" for ever.
                 </p>
               </div>
             </article>

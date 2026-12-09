@@ -18,6 +18,21 @@ const VIEWS = [
   { nav: 'Fasting', view: 'fasting', title: 'Intermittent Fasting' },
 ];
 
+// Content-Security-Policy: every test fails on a violation. Each page reports its violations to
+// the console, and the browser logs its own "Refused to ..." line, which also covers workers.
+const CSP_MESSAGE = /Content Security Policy|CSP violation/i;
+async function watchCsp(context, violations) {
+  await context.addInitScript(() => addEventListener('securitypolicyviolation', e =>
+    console.error('CSP violation: ' + e.violatedDirective + ' blocked ' + (e.blockedURI || '(inline)') + ' at ' + e.sourceFile + ':' + e.lineNumber), true));
+  const onConsole = m => { if (CSP_MESSAGE.test(m.text())) violations.push(m.text()); };
+  const watchPage = p => {
+    p.on('console', onConsole);
+    p.on('worker', w => { if (typeof w.on === 'function') w.on('console', onConsole); });
+  };
+  context.pages().forEach(watchPage);
+  context.on('page', watchPage);
+}
+
 const test = base.extend({
   // Abort every request that is not to the local test server (CDNs, Open Food
   // Facts, USDA, AI providers) so runs behave the same locally and in CI.
@@ -29,6 +44,12 @@ const test = base.extend({
     );
     await use(context);
   },
+  cspViolations: [async ({ context }, use) => {
+    const violations = [];
+    await watchCsp(context, violations);
+    await use(violations);
+    expect(violations, 'Content-Security-Policy violations').toEqual([]);
+  }, { auto: true }],
   // Every test fails if the page throws an uncaught error at any point.
   pageErrors: [async ({ page }, use) => {
     const errors = [];
@@ -1428,6 +1449,7 @@ test.describe('updates', () => {
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
     await context.addInitScript(() => {
       if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
@@ -2019,9 +2041,9 @@ test.describe('backups and damaged data', () => {
     // No fibre recorded (missing), sugar set to 0 by the user
     const entry = (id, extra) => ({ id, name: 'Food ' + id, meal: 'Lunch', weight: 100, kcal: 100, protein: 5, carbs: 10, fat: 2, sugar: 0, ...extra });
     await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [entry('a'), entry('b'), entry('c')] }] });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       // Beta: a server without two-way sync (no /sync/state) gets the old one-way fibre fetch
@@ -3112,9 +3134,9 @@ test.describe('two tabs, undo and the back button', () => {
 
   test('a sync result that arrives during an Undo waits for it instead of taking it away', async ({ page }) => {
     await seedWith(page, { mt_logs: [{ date: '2026-12-01', entries: [food('Apple'), food('Bread')] }] });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3133,10 +3155,10 @@ test.describe('two tabs, undo and the back button', () => {
 
   test('the Sync button reports success only when the server kept the upload', async ({ page }) => {
     await seedWith(page, {});
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let reply = { status: 200, body: '{"ok":true}' };
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3158,10 +3180,10 @@ test.describe('two tabs, undo and the back button', () => {
   // The sync server (#29) refuses some uploads with a plain-text reason rather than JSON
   test('a refused sync shows the server\'s plain-text reason as text, trimmed and cut short', async ({ page }) => {
     await seedWith(page, {});
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let reply;
-    await page.route('http://sync.test/**', route => {
+    await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.method() !== 'POST') return route.fulfill({ status: 404, headers: cors, body: '' });
@@ -3230,8 +3252,9 @@ test.describe('camera', () => {
     const context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL,
       serviceWorkers: 'block', permissions: ['camera'], timezoneId: 'Europe/London' });
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
-    page = await context.newPage();
     errors = [];
+    await watchCsp(context, errors); // a policy violation fails the test like an error
+    page = await context.newPage();
     page.on('pageerror', err => errors.push(err.message));
     await seedWith(page, {});
     await page.addInitScript(() => {
@@ -3439,6 +3462,7 @@ test.describe('offline and updates', () => {
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
+    await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
   });
   test.afterEach(async () => {
@@ -3511,6 +3535,69 @@ test.describe('offline and updates', () => {
     await page.goto('/?after=503');
     expect(await version(page)).toBe(v);
     expect(await page.evaluate(async () => (await (await caches.match('/')).text()).includes('id="app-version"'))).toBe(true);
+  });
+
+  // A nutrition label drawn in the page, read through the real "Upload Label" path
+  async function scanLabel(page) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 640, 220); x.fillStyle = '#000'; x.font = '34px sans-serif';
+      x.fillText('Energy 1046kJ / 250kcal', 20, 70); x.fillText('Protein 12g', 20, 150);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    const choosing = page.waitForEvent('filechooser');
+    const done = page.evaluate(() => ocrFromFile());
+    const chooser = await choosing;
+    await chooser.setFiles({ name: 'label.png', mimeType: 'image/png', buffer: png });
+    await done;
+    await expect(page.locator('#ocr-status')).not.toContainText('failed');
+    await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+  }
+
+  test('label scanning runs under the page policy, and offline after its first use', async () => {
+    test.setTimeout(120000);
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    const workers = [];
+    page.on('worker', w => workers.push(w.url()));
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await scanLabel(page);
+    // Its worker is started from its own file (not a blob: copy, which the policy does not allow)
+    expect(workers).toEqual([expect.stringMatching(/\/vendor\/tesseract-5\.1\.1\/worker\.min\.js$/)]);
+
+    await context.setOffline(true);
+    await context.route('**/*', route => route.abort('internetdisconnected'));
+    const offline = await context.newPage();
+    await offline.goto('/');
+    await scanLabel(offline);
+  });
+
+  test('an update from the version before the policy shows "new version is ready", and tapping it opens the new version under the policy', async () => {
+    const html = fs.readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+    const sw = fs.readFileSync(require('path').join(__dirname, '..', 'sw.js'), 'utf8');
+    const v = html.match(/Version (\d{4}-\d{2}-\d{2}\.\d+)/)[1];
+    // The previous version: no policy, an older version number
+    const oldHtml = html.replace(/<!-- Content-Security-Policy\.[\s\S]*?-->\n<meta http-equiv="Content-Security-Policy"[^>]*>\n/, '').split(v).join('2026-01-01.1');
+    expect(oldHtml).not.toContain('http-equiv="Content-Security-Policy"');
+    let old = true;
+    await context.route(url => url.pathname === '/' || url.pathname === '/sw.js', route => {
+      if (!old) return route.continue();
+      const isSw = new URL(route.request().url()).pathname === '/sw.js';
+      return route.fulfill({ status: 200, contentType: isSw ? 'text/javascript' : 'text/html', body: isSw ? sw.split(v).join('2026-01-01.1') : oldHtml });
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => { localStorage.setItem('mt_tour_complete', '1'); localStorage.setItem('mt_onboarding_offered', '1'); });
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect(page.locator('#app-version')).toHaveText('Version 2026-01-01.1');
+    old = false;
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    const notice = page.locator('#update-notice');
+    await expect(notice).toBeVisible({ timeout: 10000 });
+    await notice.click();
+    await expect(page.locator('#app-version')).toHaveText('Version ' + v);
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
 });
 
@@ -4110,12 +4197,15 @@ test.describe('keeping data and installing', () => {
   test('no notice on Android or a desktop browser', async ({ browser }) => {
     for (const ua of [undefined, DESKTOP_CHROME]) {
       const context = await browser.newContext(ua ? { userAgent: ua } : {});
+      const violations = [];
+      await watchCsp(context, violations);
       const page = await context.newPage();
       await seedWith(page, REAL_DATA());
       await page.goto('/');
       await page.waitForTimeout(300);
       expect(await noticeShown(page), ua || 'Android').toBe(false);
       expect(await page.evaluate(() => localStorage.getItem('mt_ios_storage_notice'))).toBeNull();
+      expect(violations).toEqual([]);
       await context.close();
     }
   });
@@ -5075,11 +5165,11 @@ test.describe('speed: what is shown is always what is stored', () => {
       mt_logs: [{ date: '2026-12-01', entries: [{ ...food('Apple'), fibre: null }] }],
       mt_daily_targets: { '2026-12-01': { kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30 } },
     });
-    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'http://sync.test'));
+    await page.addInitScript(() => localStorage.setItem('syncServerUrl', 'https://sync.test'));
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
     let release;
     const replied = new Promise(r => { release = r; });
-    await page.route('http://sync.test/**', async route => {
+    await page.route('https://sync.test/**', async route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (req.url().endsWith('/sync/food-log')) {
@@ -5487,5 +5577,145 @@ test.describe('on a computer', () => {
     await drop('macrolog-backup.json', 'application/json', backup);
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('mt_settings')).kcal)).toBe(1800);
     await expect(page).toHaveURL(/127\.0\.0\.1/);
+  });
+});
+
+// ─── Content-Security-Policy ────────────────────────────────────────────────
+// Every test above already fails on a policy violation. These check what the policy blocks, and
+// that the docs pages (which have their own stricter policy) still work.
+test.describe('Content-Security-Policy', () => {
+  test.beforeEach(async ({}, testInfo) => {
+    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+  });
+
+  // Loads the app in a new context and returns the violations its page reports
+  async function appWithPolicy(browser, userAgent) {
+    const context = await browser.newContext(userAgent ? { userAgent, serviceWorkers: 'block' } : { serviceWorkers: 'block' });
+    await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    const violations = [];
+    await watchCsp(context, violations);
+    const page = await context.newPage();
+    await page.goto('/');
+    // Runs code the way an injected inline handler would (code from page.evaluate is exempt)
+    const run = async code => {
+      await page.evaluate(c => {
+        const b = document.createElement('button');
+        b.id = 'csp-probe'; b.textContent = 'probe'; b.setAttribute('onclick', c);
+        b.style.cssText = 'position:fixed;top:0;left:0;width:60px;height:60px;z-index:2147483647';
+        document.body.appendChild(b);
+      }, code);
+      await page.locator('#csp-probe').click({ force: true });
+      const r = await page.evaluate(() => { const b = document.getElementById('csp-probe'); b.remove(); return window.__probe; });
+      await page.waitForTimeout(150); // violation reports are sent after the event
+      return r;
+    };
+    return { context, page, violations, run };
+  }
+
+  test('scripts, network and other loads are limited to what the app uses', async ({ browser }) => {
+    const { context, run, violations } = await appWithPolicy(browser);
+    expect(await run("var s = document.createElement('script'); s.src = 'https://cdn.example.com/x.js'; document.head.appendChild(s); window.__probe = 1;")).toBe(1);
+    expect(await run("var i = document.createElement('img'); i.src = 'https://tracker.example.com/p.gif'; document.body.appendChild(i); window.__probe = 2;")).toBe(2);
+    expect(await run("var f = document.createElement('iframe'); f.src = 'https://example.com/'; document.body.appendChild(f); window.__probe = 3;")).toBe(3);
+    expect(await run("var b = document.createElement('base'); b.href = 'https://example.com/'; document.head.appendChild(b); var a = document.createElement('a'); a.href = 'x'; window.__probe = a.href;")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/x$/);
+    await expect.poll(() => violations.join('\n')).toContain('base-uri');
+    const all = violations.join('\n');
+    for (const what of ['cdn.example.com', 'tracker.example.com', 'frame-src', 'base-uri']) expect(all, what).toContain(what);
+    await context.close();
+  });
+
+  // A label drawn in the page, read through the real "Upload Label" path; returns the status line
+  async function scanLabelUpload(page) {
+    const png = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 640; c.height = 220;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 640, 220); x.fillStyle = '#000'; x.font = '34px sans-serif';
+      x.fillText('Energy 1046kJ / 250kcal', 20, 70); x.fillText('Protein 12g', 20, 150);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    const choosing = page.waitForEvent('filechooser');
+    const done = page.evaluate(() => ocrFromFile());
+    await (await choosing).setFiles({ name: 'label.png', mimeType: 'image/png', buffer: png });
+    await done;
+  }
+  // Some browsers put the label reader's worker under the page's policy instead of giving it its own.
+  // This serves the worker with the page's policy (or a given one) so current Chromium does the same.
+  async function workerUnder(page, policy) {
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', async route => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': policy } });
+    });
+  }
+
+  test('the label reader still runs where its worker falls under the page policy', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
+    await workerUnder(page, policy);
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+  });
+
+  test('a browser that refuses the label reader\'s WebAssembly gets a clear message, not a scan that never ends', async ({ page, cspViolations, pageErrors }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await workerUnder(page, "script-src 'self'"); // no eval, so no WebAssembly
+    await page.evaluate(() => { OCR_START_LIMIT_MS = 1500; });
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText(/Label scan failed: the label reader couldn’t start in this browser/, { timeout: 15000 });
+    await expect(page.locator('#ocr-progress-bar')).toBeHidden();
+    // The refusal, and the worker's error that the browser passes to the page, are what this test causes
+    cspViolations.length = 0;
+    pageErrors.splice(0, pageErrors.length, ...pageErrors.filter(m => !/WebAssembly/.test(m)));
+  });
+
+  test('a label reader that cannot be fetched says to check the connection', async ({ page }) => {
+    await page.goto('/');
+    await page.route('**/vendor/tesseract-5.1.1/worker.min.js', route => route.fulfill({ status: 404, body: '' }));
+    await scanLabelUpload(page);
+    await expect(page.locator('#ocr-status')).toHaveText('Label scan failed: the label reader couldn’t load. Check your connection.');
+  });
+
+  // On the https site the browser itself refuses plain http except to this computer; a copy of the
+  // app opened over http (like these tests) can still reach a server on the local network
+  test('sync reaches a server on https, on this computer and on the local network', async ({ page }) => {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001']) {
+      const seen = [];
+      await page.route(server + '/**', route => {
+        seen.push(route.request().method());
+        return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"logs":[]}' });
+      });
+      await seedWith(page, {});
+      await page.addInitScript(s => localStorage.setItem('syncServerUrl', s), server);
+      await page.goto('/');
+      await page.evaluate(() => fetchSyncFoodLog());
+      await expect.poll(() => seen.length, server).toBeGreaterThan(0);
+      await page.unroute(server + '/**');
+    }
+  });
+
+  test('every docs page and the 404 page work under their own policy', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    const pages = fs.readdirSync(require('path').join(__dirname, '..', 'docs')).filter(f => f.endsWith('.html'));
+    expect(pages.length).toBeGreaterThan(5);
+    for (const f of pages) {
+      await page.goto('/docs/' + f);
+      await expect(page.locator('meta[http-equiv="Content-Security-Policy"]'), f).toHaveAttribute('content', /object-src 'none'; base-uri 'none'/);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(100);
+    }
+    // Their scripts still run
+    await page.goto('/docs/install.html');
+    await expect(page.locator('.tab-pill.is-active')).toHaveCount(1);
+    await page.goto('/docs/developer.html');
+    const copy = page.locator('.copy-btn').first();
+    await copy.evaluate(b => b.click());
+    await expect(copy).toHaveText('Copied');
+    await page.goto('/docs/index.html');
+    await page.locator('.feature-card').first().scrollIntoViewIfNeeded();
+    await expect(page.locator('.feature-card.is-visible').first()).toBeAttached();
+    await page.goto('/404.html');
+    await expect(page).toHaveURL(/\/$/);
   });
 });
