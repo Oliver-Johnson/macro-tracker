@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Fasting — Macrolog</title>
+  <meta name="description" content="How to use the fasting tracker in Macrolog: choose 16:8, 18:6, 20:4 or your own pattern, start and end a fast, and read the last 7 days.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+
+  <style>
+    /* ── Design tokens ── */
+    :root {
+      --sc-canvas:   #0a0a0e;
+      --sc-surface:  #13131a;
+      --sc-surface2: #1c1c27;
+      --sc-ink:      #f0f0f8;
+      --sc-ink-soft: #8888a8;
+      --sc-accent:   #675eff;
+      --sc-accent2:  #9c94ff;
+      --sc-protein:  #4ade80;
+      --sc-carbs:    #facc15;
+      --sc-fat:      #f97316;
+      --sc-kcal:     #e879f9;
+      --sc-border:   rgba(255,255,255,0.08);
+
+      --sc-font-display: 'DM Serif Display', Georgia, serif;
+      --sc-font-text:    'DM Sans', system-ui, sans-serif;
+
+      --sc-1:  4px;
+      --sc-2:  8px;
+      --sc-3:  12px;
+      --sc-4:  16px;
+      --sc-5:  20px;
+      --sc-6:  24px;
+      --sc-7:  32px;
+      --sc-8:  40px;
+      --sc-9:  56px;
+      --sc-10: 80px;
+      --sc-11: 120px;
+      --sc-gutter: clamp(24px, 6vw, 80px);
+      --sc-measure: 68ch;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --sc-canvas:   #f8f7f4;
+        --sc-surface:  #eeecea;
+        --sc-surface2: #e4e1dc;
+        --sc-ink:      #0e0e14;
+        --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
+        --sc-ink-soft: #555570;
+      }
+    }
+
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--sc-font-text);
+      background: var(--sc-canvas);
+      color: var(--sc-ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: var(--sc-accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
+    a:focus-visible {
+      outline: 2px solid var(--sc-accent);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+
+    img { display: block; max-width: 100%; }
+
+    /* ── Typography scale ── */
+    .t-display {
+      font-family: var(--sc-font-display);
+      font-size: clamp(2.6rem, 7vw, 5.4rem);
+      line-height: 1.03;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-display-sm {
+      font-family: var(--sc-font-display);
+      font-size: clamp(1.9rem, 4.5vw, 3.2rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-lead {
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+      max-width: 52ch;
+    }
+    .t-body {
+      font-size: 1rem;
+      line-height: 1.7;
+      color: var(--sc-ink-soft);
+      max-width: var(--sc-measure);
+    }
+    .t-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--sc-ink-soft);
+    }
+    .t-caption {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--sc-ink-soft);
+    }
+
+    /* ── Chapter marker ── */
+    .chapter-marker {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-4);
+      margin-bottom: var(--sc-7);
+    }
+    .chapter-marker__text {
+      font-family: var(--sc-font-text);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--sc-ink-soft);
+      white-space: nowrap;
+    }
+    .chapter-marker__rule {
+      flex: 1;
+      height: 1px;
+      background: var(--sc-border);
+    }
+
+    /* ── Layout utilities ── */
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding-left: var(--sc-gutter);
+      padding-right: var(--sc-gutter);
+    }
+
+    /* ── Header ── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(10, 10, 14, 0.88);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--sc-border);
+      padding: var(--sc-4) var(--sc-gutter);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sc-6);
+    }
+
+    @media (prefers-color-scheme: light) {
+      .site-header { background: rgba(248, 247, 244, 0.88); }
+    }
+
+    .site-logo {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-3);
+      text-decoration: none;
+      color: var(--sc-ink);
+    }
+    .site-logo:hover { text-decoration: none; }
+    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
+    .site-logo__name {
+      font-family: var(--sc-font-display);
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .site-nav {
+      display: flex;
+      align-items: center;
+      gap: var(--sc-6);
+    }
+    .site-nav__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: #fff;
+      background: var(--sc-accent);
+      padding: 7px 16px;
+      border-radius: 64px;
+      text-decoration: none;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+    .site-nav__cta:hover {
+      opacity: 0.88;
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+    .site-nav__cta:focus-visible {
+      outline: 2px solid var(--sc-accent2);
+      outline-offset: 3px;
+    }
+    .site-nav__cta:active { transform: translateY(0); }
+
+    /* ── Breadcrumb ── */
+    .breadcrumb {
+      border-bottom: 1px solid var(--sc-border);
+      background: var(--sc-canvas);
+    }
+    .breadcrumb__inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: var(--sc-4) var(--sc-gutter);
+      font-size: 0.82rem;
+      color: var(--sc-ink-soft);
+    }
+    .breadcrumb a {
+      color: var(--sc-ink-soft);
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
+    .breadcrumb__sep { margin: 0 var(--sc-2); color: var(--sc-border); }
+    .breadcrumb__current { color: var(--sc-ink); }
+
+    /* ── Page hero ── */
+    .page-hero {
+      padding-top: clamp(56px, 9vw, 100px);
+      padding-bottom: clamp(40px, 7vw, 72px);
+    }
+    .page-hero .t-label { margin-bottom: var(--sc-5); }
+    .page-hero h1 { margin-bottom: var(--sc-6); }
+
+    /* ── Chapters ── */
+    section.chapter {
+      padding-top: var(--sc-10);
+      padding-bottom: var(--sc-10);
+      border-top: 1px solid var(--sc-border);
+    }
+    .chapter-body { max-width: var(--sc-measure); }
+    .chapter-body h2 { margin-bottom: var(--sc-5); }
+    .chapter-body .t-body { margin-bottom: var(--sc-6); }
+
+    /* ── Documentation list ── */
+    .doc-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-4);
+      margin-top: var(--sc-2);
+    }
+    .doc-list li {
+      position: relative;
+      padding-left: var(--sc-6);
+      font-size: 0.95rem;
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+    }
+    .doc-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.62em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--sc-accent);
+    }
+    .doc-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Numbered step list ── */
+    .step-list {
+      list-style: none;
+      counter-reset: step;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-5);
+      margin-top: var(--sc-2);
+    }
+    .step-list li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: var(--sc-4);
+      align-items: start;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: var(--sc-ink-soft);
+    }
+    .step-list li::before {
+      content: counter(step);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--sc-accent2);
+      background: rgba(108,99,255,0.12);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+    .step-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Callout / tip box ── */
+    .callout {
+      background: rgba(108,99,255,0.06);
+      border: 1px solid rgba(108,99,255,0.3);
+      border-radius: 16px;
+      padding: var(--sc-8);
+      max-width: var(--sc-measure);
+    }
+    .callout__tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--sc-accent2);
+      background: rgba(108, 99, 255, 0.1);
+      border: 1px solid rgba(108, 99, 255, 0.2);
+      border-radius: 4px;
+      padding: 3px 8px;
+      margin-bottom: var(--sc-5);
+    }
+    .callout h2 { margin-bottom: var(--sc-4); }
+    .callout .t-body { margin-bottom: var(--sc-5); }
+    .callout .step-list li::before {
+      background: rgba(108,99,255,0.18);
+    }
+
+    /* ── Footer ── */
+    footer {
+      border-top: 1px solid var(--sc-border);
+      padding: var(--sc-8) var(--sc-gutter);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sc-4);
+    }
+    .footer__cta {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.95rem;
+      font-weight: 500;
+      color: #fff;
+      background: var(--sc-accent);
+      padding: 11px 24px;
+      border-radius: 64px;
+      text-decoration: none;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+    }
+    .footer__cta:hover {
+      opacity: 0.9;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 32px rgba(108, 99, 255, 0.35);
+      text-decoration: none;
+    }
+    .footer__cta:active { transform: translateY(0); }
+    .footer__copy {
+      font-size: 0.82rem;
+      color: var(--sc-ink-soft);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+    /* ── Sub-headings, notes and callouts inside a chapter ── */
+    .chapter-body { overflow-wrap: anywhere; }
+    .chapter-body h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--sc-ink);
+      margin-top: var(--sc-7);
+      margin-bottom: var(--sc-3);
+    }
+    .chapter-body .doc-list + .t-body,
+    .chapter-body .step-list + .t-body,
+    .chapter-body .step-list + .doc-list,
+    .chapter-body .doc-list + .step-list { margin-top: var(--sc-6); }
+    .chapter-body .t-body:last-child { margin-bottom: 0; }
+    .chapter-body .callout { margin-top: var(--sc-7); padding: var(--sc-6); }
+    .callout .t-body:last-child, .callout .doc-list:last-child { margin-bottom: 0; }
+    .t-body strong { color: var(--sc-ink); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- SHARED-HEADER-START -->
+  <!-- ── Header ── -->
+  <header class="site-header" role="banner">
+    <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
+      <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="#6c63ff"/>
+        <circle cx="15" cy="15" r="8" fill="none" stroke="#fff" stroke-width="2" opacity="0.3"/>
+        <path d="M15 7 A8 8 0 0 1 21.93 19" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M21.93 19 A8 8 0 0 1 10.5 22.4" fill="none" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M10.5 22.4 A8 8 0 0 1 15 7" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="15" cy="15" r="5" fill="#6c63ff"/>
+      </svg>
+      <span class="site-logo__name">Macrolog</span>
+    </a>
+
+    <nav class="site-nav" role="navigation" aria-label="Main">
+      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    </nav>
+  </header>
+
+  <!-- ── Breadcrumb ── -->
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <div class="breadcrumb__inner">
+      <a href="index.html">Docs</a>
+      <span class="breadcrumb__sep">/</span>
+      <span class="breadcrumb__current">Fasting</span>
+    </div>
+  </nav>
+
+  <!-- SHARED-HEADER-END -->
+
+  <main id="main">
+
+    <!-- ── Page hero ── -->
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="t-label">Feature Guide</p>
+        <h1 class="t-display">Fasting</h1>
+        <p class="t-lead">
+          Track intermittent fasting alongside your food log. Pick a pattern, set when your eating window starts, and log each fast with a tap.
+        </p>
+      </div>
+    </section>
+
+    <!-- ── Chapter 01 ── -->
+    <section class="chapter" aria-labelledby="ch01">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">01 — Turning It On</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch01" class="t-display-sm">Set up the tracker.</h2>
+          <ol class="step-list">
+            <li><span>Tap <strong>Fasting</strong> in the menu: at the bottom of the screen on a phone, down the side on a computer. The screen is headed <strong>Intermittent Fasting</strong>.</span></li>
+            <li><span>Under <strong>Protocol</strong>, choose your pattern.</span></li>
+            <li><span>Choose your <strong>Eating window start</strong>.</span></li>
+            <li><span>Switch on <strong>Enable IF Tracker</strong>.</span></li>
+          </ol>
+          <p class="t-body">
+            The tracker is off until you switch it on. Until then the screen says <strong>IF tracking disabled</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 02 ── -->
+    <section class="chapter" aria-labelledby="ch02">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">02 — Protocols</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch02" class="t-display-sm">Choose a pattern.</h2>
+          <p class="t-body">
+            The first number is the hours you fast, the second the hours you eat in.
+          </p>
+          <ul class="doc-list">
+            <li><strong>16:8</strong>: fast for 16 hours, eat within 8. This is the one chosen at first.</li>
+            <li><strong>18:6</strong>: fast for 18 hours, eat within 6.</li>
+            <li><strong>20:4</strong>: fast for 20 hours, eat within 4.</li>
+            <li><strong>Custom</strong>: type your own <strong>Fast hours</strong>, from 1 to 23. The rest of the day is your eating window.</li>
+          </ul>
+          <h3>Eating window start</h3>
+          <p class="t-body">
+            Choose when your eating window opens, on the hour from 06:00 to 18:00. It starts at 12:00 until you change it. Once the tracker is on, the screen shows the whole window, for example <strong>Eating window: 12:00 – 20:00</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 03 ── -->
+    <section class="chapter" aria-labelledby="ch03">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">03 — Logging a Fast</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch03" class="t-display-sm">Start and end a fast.</h2>
+          <ol class="step-list">
+            <li><span>When you stop eating, tap <strong>Start fast now</strong>. The button changes to <strong>End fast</strong>.</span></li>
+            <li><span>When you eat again, tap <strong>End fast</strong>.</span></li>
+          </ol>
+          <ul class="doc-list">
+            <li>A fast counts as <strong>completed</strong> if it lasted at least 80% of your pattern’s fasting hours: 12 hours 48 minutes for 16:8. A shorter fast counts as broken.</li>
+            <li>A fast belongs to the day it started, so a fast through the night is fine. If it started on an earlier day, the button says when, for example <strong>End fast (started Mon 20:15)</strong>.</li>
+            <li>After you end a fast that started today, the button reads <strong>Reset fast</strong> for the rest of the day. Tap it to delete that fast, for example if you tapped by mistake.</li>
+            <li>A fast left running for more than 48 hours is treated as abandoned, and the button goes back to Start fast now.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 04 ── -->
+    <section class="chapter" aria-labelledby="ch04">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">04 — The Status</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch04" class="t-display-sm">Eating window or fasting.</h2>
+          <ul class="doc-list">
+            <li>During your eating window the screen shows 🟢 <strong>Eating window</strong>; outside it, 🔴 <strong>Fasting</strong>.</li>
+            <li>A countdown under it shows the time left, for example <strong>5h 55m until window closes</strong> or <strong>until window opens</strong>. It updates every minute.</li>
+            <li>This status follows the clock and your eating window times, whether or not you have tapped Start fast now.</li>
+            <li>On the Today screen, an extra chip shows 🟢 <strong>Eating</strong> or 🔴 <strong>Fasting</strong> with the same countdown. Tap it to open Fasting.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 05 ── -->
+    <section class="chapter" aria-labelledby="ch05">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">05 — Last 7 Days</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch05" class="t-display-sm">Your week at a glance.</h2>
+          <p class="t-body">
+            The <strong>Last 7 Days</strong> card has one circle for each day, with today on the right and each day’s initial underneath.
+          </p>
+          <ul class="doc-list">
+            <li><strong>✓</strong> (green, Completed): the fast that started that day was completed.</li>
+            <li><strong>✗</strong> (red, Broken/skipped): the fast was ended early, or left running too long.</li>
+            <li><strong>…</strong>: a fast that is still running.</li>
+            <li><strong>–</strong> (No data): no fast was started that day.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 06 ── -->
+    <section class="chapter" aria-labelledby="ch06">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">06 — Hiding It and Your Data</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch06" class="t-display-sm">Hide the tab, keep your history.</h2>
+          <ul class="doc-list">
+            <li>Not fasting? Open <strong>Settings › Appearance</strong> and switch off <strong>Fasting</strong> under <strong>Navigation Tabs</strong>. See <a href="appearance.html">Appearance</a>.</li>
+            <li>Hiding the tab does not turn the tracker off: the chip stays on the Today screen while Enable IF Tracker is on. Switch that off first if you want the chip gone too.</li>
+            <li>Your fasting settings and history are kept on this device, with the rest of your log. They are included when you use Export JSON, and Clear All Data deletes them. A sync server does not receive them. See <a href="backup.html">Backing up your data</a>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- RELATED-GUIDES -->
+
+  </main>
+
+  <!-- SHARED-FOOTER-START -->
+  <!-- ── Footer ── -->
+  <footer role="contentinfo">
+    <a class="footer__cta" href="https://macroslog.co.uk">Open Macrolog &rarr;</a>
+    <span class="footer__copy">macroslog.co.uk &middot; Free &amp; private</span>
+  </footer>
+  <!-- SHARED-FOOTER-END -->
+
+</body>
+</html>
