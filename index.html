@@ -884,7 +884,8 @@
   html.style-bold .log-entry { padding: 13px 0; border-bottom: 1px solid var(--border); }
   html.style-bold .log-name { font-weight: 700; }
   html.style-bold .log-kcal { font-size: 1.125rem; }
-  html.style-bold nav { position: fixed; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); width: auto; border-top: none; background: #15161b; border-radius: 28px; padding: 8px 20px; box-shadow: 0 4px 24px rgba(0,0,0,.6); transition: transform 0.2s ease; }
+  /* One row at its natural width; it wraps (master #34) only when larger text would not fit the screen */
+  html.style-bold nav { position: fixed; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 16px); border-top: none; background: #15161b; border-radius: 28px; padding: 8px 20px; box-shadow: 0 4px 24px rgba(0,0,0,.6); transition: transform 0.2s ease; }
   html.style-bold body.modal-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   html.style-bold body.keyboard-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   html.style-bold #view-today, html.style-bold .view { padding-bottom: calc(96px + var(--safe-bottom)); }
@@ -9154,16 +9155,19 @@ function renderTrends() {
 
   // Text alternative: a summary and the same numbers as a table
   const kcalDays = data.filter(d => d.kcal != null && d.kcal > 0);
-  let trendsSummary = `Calories and weight, ${n} days from ${histFmtDate(data[0].date)} to ${histFmtDate(data[n - 1].date)}. `;
-  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${plural(kcalDays.length, 'day', 'days')} with food logged, against a target of ${Math.round(kcalTarget)}. `;
+  // 6 months and a year show weeks (beta): each point is that week's daily average
+  const [one, many] = weekly ? ['week', 'weeks'] : ['day', 'days'];
+  let trendsSummary = `Calories and weight, ${plural(n, one, many)} from ${histFmtDate(data[0].date)} to ${histFmtDate(data[n - 1].endDate || data[n - 1].date)}. `;
+  if (kcalDays.length) trendsSummary += `Average ${Math.round(kcalDays.reduce((a, d) => a + d.kcal, 0) / kcalDays.length)} kcal a day over ${plural(kcalDays.length, one, many)} with food logged, against a target of ${Math.round(kcalTarget)}. `;
   else trendsSummary += 'No food logged. ';
   const wDays = data.filter(d => d.weight != null);
-  if (wDays.length) trendsSummary += `Weight ${num(wDays[0].weight)} kg on ${histFmtDate(wDays[0].date)} to ${num(wDays[wDays.length - 1].weight)} kg on ${histFmtDate(wDays[wDays.length - 1].date)}.`;
+  const on = weekly ? 'in the week of' : 'on';
+  if (wDays.length) trendsSummary += `Weight ${num(wDays[0].weight)} kg ${on} ${histFmtDate(wDays[0].date)} to ${num(wDays[wDays.length - 1].weight)} kg ${on} ${histFmtDate(wDays[wDays.length - 1].date)}.`;
   else trendsSummary += 'No weight logged.';
   svg.setAttribute('role', 'img');
   svg.setAttribute('aria-label', trendsSummary);
-  renderChartTable('trends-table', 'Calories, macros and weight, day by day',
-    ['Day', 'Calories (kcal)', 'Target (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Weight (kg)'],
+  renderChartTable('trends-table', weekly ? 'Calories, macros and weight, week by week (daily averages)' : 'Calories, macros and weight, day by day',
+    [weekly ? 'Week of' : 'Day', 'Calories (kcal)', 'Target (kcal)', 'Protein (g)', 'Carbs (g)', 'Fat (g)', 'Weight (kg)'],
     data.filter(d => (d.kcal != null && d.kcal > 0) || d.weight != null).map(d => [histFmtDate(d.date),
       d.kcal > 0 ? Math.round(d.kcal) : '–', Math.round(d.target || 0), d.kcal > 0 ? Math.round(d.protein || 0) : '–',
       d.kcal > 0 ? Math.round(d.carbs || 0) : '–', d.kcal > 0 ? Math.round(d.fat || 0) : '–', d.weight != null ? num(d.weight) : '–']));
