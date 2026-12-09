@@ -230,7 +230,42 @@
     <a class="back-link" href="index.html">&larr; Documentation</a>
 
     <h1 class="page-title">Changelog</h1>
-    <p class="page-subtitle">A history of every update to Macrolog.</p>
+    <p class="page-subtitle" style="margin-bottom: 8px;">A history of every update to Macrolog.</p>
+    <p class="page-subtitle">Versions 2026-12-01.0 to 2026-12-05.1 were made one after another and reached the live app together on 8 December 2026.</p>
+
+    <!-- ── Sync server (self-hosting) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Sync server</span>
+        <span class="release-date">8 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>It needs an API key to start</strong> — if you run the optional sync server yourself, it will not start without one. Make a key with <code>--new-key</code> and start the server with it in <code>SYNC_API_KEY</code>. If you only use the server from the same computer, start it with <code>--no-auth</code> instead: it then listens on that computer only</li>
+            <li><strong>Only Macrolog's own sites can talk to it</strong> — browsers are only allowed in from macroslog.co.uk, the beta site and localhost, unless you change <code>SYNC_ALLOWED_ORIGINS</code></li>
+            <li><strong>Bigger uploads</strong> — it now accepts uploads up to 32 MB. <code>SYNC_MAX_UPLOAD_MB</code> changes the limit</li>
+            <li><strong>Setup steps</strong> — the install steps in the guide now use a virtual environment</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Added</div>
+          <ul class="changes">
+            <li><strong>Earlier copies of your log</strong> — before it saves a changed upload, the server keeps the previous log in a <code>backups</code> folder: the newest 10, plus one a day for 14 days</li>
+            <li><strong>Your choice of folder</strong> — <code>SYNC_DATA_DIR</code> sets where the server keeps its files</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>A damaged data file is not overwritten</strong> — if the saved log cannot be read, the server refuses the upload instead of replacing the file</li>
+            <li><strong>Clearer errors</strong> — apart from a wrong key, which still gets a short JSON reply, the server now says plainly in text why it refused a request</li>
+          </ul>
+        </div>
+      </div>
+    </div>
 
     <!-- ── v2026-12-05.1 (Small fixes that protect your data) ── -->
     <div class="release">
