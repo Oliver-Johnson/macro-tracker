@@ -115,6 +115,7 @@ const FOOTER_LINKS = [
   ['Guides', 'index.html#features'],
   ['Changelog', 'changelog.html'],
   ['Open App', 'https://macroslog.co.uk/'],
+  ['Beta', 'https://beta.macroslog.co.uk/'],
   ['GitHub', 'https://github.com/Oliver-Johnson/macro-tracker'],
 ];
 const linksOf = locator => locator.evaluateAll(as => as.map(a => [a.textContent.trim(), a.getAttribute('href')]));
@@ -300,7 +301,10 @@ test('docs: at 320x568 the header fits and the Guides menu can be used', async (
 test('docs: every button name and default the guides rely on is still in the app', async ({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chrome', 'reads files only');
   const root = path.join(__dirname, '..');
-  const app = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  // The app without its comments, so a name left behind in a comment does not count
+  const app = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/^\s*\/\/.*$/gm, '');
+  // (a block comment counts only where it starts a line: "image/*" in an accept list is not one)
   const docs = fs.readdirSync(path.join(root, 'docs')).filter(f => f.endsWith('.html'))
     .map(f => fs.readFileSync(path.join(root, 'docs', f), 'utf8')).join('\n');
   const NAMES = [
@@ -312,15 +316,18 @@ test('docs: every button name and default the guides rely on is still in the app
   ];
   for (const name of NAMES) {
     expect(docs.includes(name), `the guides no longer mention "${name}": drop it from this list`).toBe(true);
-    expect(app.includes(name), `the app has no "${name}" any more, but the guides still name it`).toBe(true);
+    // As whole words outside the app's comments
+    const at = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const shown = new RegExp('(^|\\W)' + at + '($|\\W)').test(app);
+    expect(shown, `the app no longer shows "${name}", but the guides still name it`).toBe(true);
   }
-  // Defaults quoted on today.html
-  const defaults = app.match(/const DEFAULT_SETTINGS = (\{[^}]*\})/)[1];
+  // The defaults sentence on today.html, built from the app's own values
+  const d = Object.fromEntries([...app.match(/const DEFAULT_SETTINGS = \{([^}]*)\}/)[1].matchAll(/(\w+): (\d+)/g)].map(m => [m[1], m[2]]));
   const today = fs.readFileSync(path.join(root, 'docs', 'today.html'), 'utf8');
-  for (const [, key, value] of defaults.matchAll(/(\w+): (\d+)/g)) {
-    const shown = Number(value).toLocaleString('en-GB');
-    expect(today.includes(shown) || today.includes(value), `today.html should give the default ${key} of ${value}`).toBe(true);
+  for (const phrase of [`${d.kcal} kcal`, `${d.protein} g protein`, `${d.carbs} g carbs`, `${d.fat} g fat`,
+    `${d.fibre} g fibre`, `sugar limit of ${d.sugarLimit} g`, `water target of ${d.waterTarget} ml`]) {
+    expect(today, `today.html should say "${phrase}"`).toContain(phrase);
   }
-  expect(app).toMatch(/const OB_MIN_KCAL = 1200;/);
-  expect(today).toContain('1200');
+  const floor = app.match(/const OB_MIN_KCAL = (\d+);/)[1];
+  expect(today, 'today.html should give the wizard\'s lowest calorie target').toContain(`${floor} kcal`);
 });

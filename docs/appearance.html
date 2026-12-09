@@ -113,16 +113,6 @@
       border-bottom: 1px solid var(--sc-border);
     }
 
-    .phone-frame {
-      width: 240px; aspect-ratio: 9/19.5; border-radius: 36px;
-      border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04);
-      display: flex; align-items: center; justify-content: center; text-align: center;
-      color: rgba(255,255,255,.62); font-size: 13px; padding: var(--sc-5); flex-shrink: 0;
-    }
-    @media (prefers-color-scheme: light) {
-      .phone-frame { border-color: rgba(0,0,0,.12); background: rgba(0,0,0,.03); color: rgba(0,0,0,.62); }
-    }
-
     /* ══ Appearance: display modes ══ */
     .mode-grid {
       display: grid;
@@ -197,16 +187,6 @@
     }
     .theme-card h2 { font-size: 1rem; font-weight: 600; color: var(--sc-ink); line-height: 1.2; }
     .theme-card p { font-size: 0.85rem; line-height: 1.55; color: var(--sc-ink-soft); }
-
-    /* ══ Phone frame row ══ */
-    .frame-row {
-      display: flex; gap: var(--sc-6); overflow-x: auto;
-      padding-bottom: var(--sc-4);
-      scroll-snap-type: x mandatory;
-    }
-    .frame-row .frame-item { scroll-snap-align: start; text-align: center; }
-    .frame-row .phone-frame { width: 200px; margin-bottom: var(--sc-3); }
-    .frame-row .frame-item__label { font-size: 0.8rem; color: var(--sc-ink-soft); }
 
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
@@ -377,25 +357,6 @@
       </div>
     </section>
 
-    <!-- Phone frame row -->
-    <section class="section-alt">
-      <div class="wrap">
-        <div class="chapter-marker">
-          <span class="chapter-marker__text">04 — Beta Site Previews</span>
-          <span class="chapter-marker__rule"></span>
-        </div>
-        <div class="frame-row">
-          <div class="frame-item"><div class="phone-frame">Current</div><div class="frame-item__label">Current</div></div>
-          <div class="frame-item"><div class="phone-frame">Bold</div><div class="frame-item__label">Bold</div></div>
-          <div class="frame-item"><div class="phone-frame">Gradient</div><div class="frame-item__label">Gradient</div></div>
-          <div class="frame-item"><div class="phone-frame">Zen</div><div class="frame-item__label">Zen</div></div>
-          <div class="frame-item"><div class="phone-frame">Soft</div><div class="frame-item__label">Soft</div></div>
-          <div class="frame-item"><div class="phone-frame">Editorial</div><div class="frame-item__label">Editorial</div></div>
-          <div class="frame-item"><div class="phone-frame">Retro</div><div class="frame-item__label">Retro</div></div>
-        </div>
-      </div>
-    </section>
-
     <section class="related-guides" aria-labelledby="related-guides-title">
       <div class="related-guides__inner">
         <h2 class="related-guides__title" id="related-guides-title">Related guides</h2>
@@ -421,6 +382,7 @@
           <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
           <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
           <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://beta.macroslog.co.uk/">Beta</a></li>
           <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
         </ul>
       </nav>
