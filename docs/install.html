@@ -110,28 +110,6 @@
       color: var(--sc-ink-soft);
     }
 
-    /* ── Chapter marker ── */
-    .chapter-marker {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-4);
-      margin-bottom: var(--sc-9);
-    }
-    .chapter-marker__text {
-      font-family: var(--sc-font-text);
-      font-size: 0.7rem;
-      font-weight: 500;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--sc-ink-soft);
-      white-space: nowrap;
-    }
-    .chapter-marker__rule {
-      flex: 1;
-      height: 1px;
-      background: var(--sc-border);
-    }
-
     /* ── Layout utilities ── */
     .wrap {
       max-width: 1160px;
@@ -407,6 +385,10 @@
     <!-- Tabs + steps -->
     <section style="padding-top: 0;">
       <div class="wrap">
+        <div class="chapter-marker">
+          <span class="chapter-marker__text">01 — Choose Your Browser</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
         <div class="tabs" role="tablist" aria-label="Choose your browser">
           <button class="tab-pill" role="tab" aria-selected="false" data-tab="safari">Safari (iOS)</button>
           <button class="tab-pill" role="tab" aria-selected="false" data-tab="chrome">Chrome</button>
@@ -599,7 +581,7 @@
     <section class="section-alt">
       <div class="wrap">
         <div class="chapter-marker">
-          <span class="chapter-marker__text">Once installed</span>
+          <span class="chapter-marker__text">02 — Once Installed</span>
           <span class="chapter-marker__rule"></span>
         </div>
         <div class="info-grid">

@@ -402,6 +402,30 @@ details[open] > .site-menu__toggle::after,
 .site-footer__note a { color: var(--site-ink-soft); text-decoration: underline; text-underline-offset: 2px; }
 .site-footer__note a:hover { color: var(--site-ink); }
 
+/* ── Chapter labels ("01 — Title") on the guides ── */
+.chapter-marker {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+}
+.chapter-marker__text {
+  font-family: var(--site-font-text);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--site-ink-soft);
+}
+.chapter-marker__rule {
+  flex: 1 1 32px;
+  min-width: 32px;
+  height: 1px;
+  background: var(--site-border);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .site-nav__cta, .site-menu__toggle::after, .related-guides__item { transition: none; }
   .site-nav__cta:hover, .related-guides__item:hover { transform: none; }
