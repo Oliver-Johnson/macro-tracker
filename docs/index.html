@@ -2,14 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Macrolog — Precision macro tracking as a PWA</title>
   <meta name="description" content="A free calorie and macro tracker that installs from your browser. No account, and your data stays on your device.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 
   <style>
     /* ── Design tokens ── */
@@ -161,97 +160,6 @@
       margin: 0 auto;
       padding-left: var(--sc-gutter);
       padding-right: var(--sc-gutter);
-    }
-
-    /* ── Header ── */
-    .site-header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(10, 10, 14, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--sc-border);
-      padding: var(--sc-4) var(--sc-gutter);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-6);
-    }
-
-    @media (prefers-color-scheme: light) {
-      .site-header {
-        background: rgba(248, 247, 244, 0.88);
-      }
-    }
-
-    .site-logo {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-3);
-      text-decoration: none;
-      color: var(--sc-ink);
-    }
-    .site-logo__mark {
-      width: 30px;
-      height: 30px;
-      flex-shrink: 0;
-    }
-    .site-logo__name {
-      font-family: var(--sc-font-display);
-      font-size: 1.1rem;
-      letter-spacing: -0.01em;
-    }
-
-    .site-nav {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-6);
-    }
-    .site-nav__link {
-      font-size: 0.85rem;
-      font-weight: 400;
-      color: var(--sc-ink-soft);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-    .site-nav__link:hover {
-      color: var(--sc-ink);
-      text-decoration: none;
-    }
-    .site-nav__link:focus-visible {
-      outline: 2px solid var(--sc-accent);
-      outline-offset: 3px;
-      border-radius: 2px;
-    }
-    .site-nav__cta {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sc-2);
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: #fff;
-      background: var(--sc-accent);
-      padding: 7px 16px;
-      border-radius: 64px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s;
-    }
-    .site-nav__cta:hover {
-      opacity: 0.88;
-      text-decoration: none;
-      transform: translateY(-1px);
-    }
-    .site-nav__cta:focus-visible {
-      outline: 2px solid var(--sc-accent2);
-      outline-offset: 3px;
-    }
-    .site-nav__cta:active {
-      transform: translateY(0);
-    }
-
-    @media (max-width: 640px) {
-      .site-nav__link { display: none; }
     }
 
     /* ── Sections: shared ── */
@@ -1031,47 +939,6 @@
       animation-range: entry 0% entry 40%;
     }
 
-    /* ── Footer ── */
-    footer {
-      border-top: 1px solid var(--sc-border);
-      padding: var(--sc-8) var(--sc-gutter);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-4);
-    }
-
-    .footer__links {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-5);
-      flex-wrap: wrap;
-    }
-
-    .footer__links a {
-      font-size: 0.82rem;
-      color: var(--sc-ink-soft);
-      text-decoration: none;
-    }
-    .footer__links a:hover {
-      color: var(--sc-ink);
-    }
-    .footer__links a:focus-visible {
-      outline: 2px solid var(--sc-accent);
-      outline-offset: 3px;
-      border-radius: 2px;
-    }
-
-    .footer__copy {
-      font-size: 0.78rem;
-      color: var(--sc-ink-soft);
-    }
-
-    .footer__sep {
-      color: var(--sc-border);
-    }
-
     /* ── Code blocks ── */
     pre {
       white-space: pre;
@@ -1191,9 +1058,8 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <!-- ── Header ── -->
-  <header class="site-header" role="banner">
-    <a class="site-logo" href="https://macroslog.co.uk/" aria-label="Macrolog home">
+  <header class="site-header">
+    <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
       <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="30" height="30" rx="7" fill="#6c63ff"/>
         <circle cx="15" cy="15" r="8" fill="none" stroke="#fff" stroke-width="2" opacity="0.3"/>
@@ -1204,12 +1070,27 @@
       </svg>
       <span class="site-logo__name">Macrolog</span>
     </a>
-
-    <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__link" href="#whats-new">What's New</a>
-      <a class="site-nav__link" href="#features">Features</a>
-      <a class="site-nav__link" href="#how-to-use">How to Use</a>
-      <a class="site-nav__link" href="#developer">Developer</a>
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
       <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
@@ -1681,11 +1562,36 @@
       </div>
     </section>
 
-    <!-- ── 5. OPEN APP CTA ── -->
+    <!-- ── 5. DEVELOPER ── -->
+    <section id="developer" aria-labelledby="developer-heading">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">04 — Developer Features</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+
+        <div class="features-header">
+          <h2 id="developer-heading" class="t-display-sm">
+            Self-host, sync, and extend.
+          </h2>
+          <p class="t-body">
+            Run your own lightweight Flask sync server to keep every entry on infrastructure you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries — your API key stays on-device. Both are optional and off by default.
+          </p>
+          <p class="t-body">
+            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent2);text-decoration:underline">github.com/Oliver-Johnson/macro-tracker</a>.
+          </p>
+          <p class="t-body">
+            <a href="developer.html" style="color:var(--sc-accent2);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 6. OPEN APP CTA (last, just before the footer) ── -->
     <section id="open" aria-labelledby="open-heading">
       <div class="wrap">
         <div class="chapter-marker" aria-hidden="true">
-          <span class="chapter-marker__text">Open</span>
+          <span class="chapter-marker__text">05 — Get Started</span>
           <span class="chapter-marker__rule"></span>
         </div>
 
@@ -1708,43 +1614,22 @@
       </div>
     </section>
 
-    <!-- ── Developer Features ── -->
-    <section id="developer" aria-labelledby="developer-heading">
-      <div class="wrap">
-        <div class="chapter-marker" aria-hidden="true">
-          <span class="chapter-marker__text">Developer Features</span>
-          <span class="chapter-marker__rule"></span>
-        </div>
-
-        <div class="features-header">
-          <h2 id="developer-heading" class="t-display-sm">
-            Self-host, sync, and extend.
-          </h2>
-          <p class="t-body">
-            Run your own lightweight Flask sync server to keep every entry on infrastructure you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries — your API key stays on-device. Both are optional and off by default.
-          </p>
-          <p class="t-body">
-            Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent2);text-decoration:underline">github.com/Oliver-Johnson/macro-tracker</a>.
-          </p>
-          <p class="t-body">
-            <a href="developer.html" style="color:var(--sc-accent2);font-weight:500;text-decoration:none">Full developer &amp; AI guide &rarr;</a>
-          </p>
-        </div>
-      </div>
-    </section>
-
   </main>
 
-  <!-- ── Footer ── -->
-  <footer role="contentinfo">
-    <div class="footer__links">
-      <a href="https://macroslog.co.uk/">macroslog.co.uk</a>
-      <span class="footer__sep">&middot;</span>
-      <a href="changelog.html">Changelog</a>
-      <span class="footer__sep">&middot;</span>
-      <a href="https://beta.macroslog.co.uk">Beta</a>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
     </div>
-    <span class="footer__copy">&copy; 2026 Macrolog</span>
   </footer>
 
   <script>
