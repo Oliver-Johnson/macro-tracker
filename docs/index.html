@@ -1286,10 +1286,10 @@
               <div class="wipe-card__detail">
                 <ul>
                   <li>Seven visual styles (Current, Bold, Gradient, Zen, Soft, Editorial and Retro) under Settings &rsaquo; Appearance &rsaquo; Style, each in Dark, Light or Auto. Their fonts come with the app, your style shows from the first moment, and the phone&rsquo;s status bar matches it.</li>
-                  <li>Two-way sync with your own sync server, so every device shares one log. Only a delete button deletes: anything that goes missing another way comes back, a sync that would remove records nobody deleted pauses and asks, and the Sync button on Today says when sync fails. The server needs an API key.</li>
+                  <li>Two-way sync with your own sync server (turn on Developer Mode at the bottom of Settings, then use Sync Server), so every device shares one log. Only a delete button deletes: anything that goes missing another way comes back. A sync that would delete an unusually large amount pauses and asks, and the Sync button on Today says when sync fails. The server needs an API key (see <a href="developer.html">Developer &amp; AI Features</a>).</li>
                   <li>Barcode from Image reads a barcode from a photo or screenshot, and on a computer you can drop or paste one on Log Food. A barcode number typed into Search finds that product too.</li>
                   <li>Save as Draft keeps an unfinished recipe in your list with its pan weights, and a draft saves itself as you edit it.</li>
-                  <li>Trends also covers 6 months and a year, with one bar per week, and draws a 7-day average calorie line.</li>
+                  <li>Trends also covers 6 months and a year, with one bar per week.</li>
                   <li>On a computer, Log Food opens on Search with your frequent foods beside the results, and Settings and Fasting use two columns.</li>
                 </ul>
               </div>
@@ -1361,7 +1361,7 @@
                 <ul>
                   <li>When a new version is ready, a small notice near the bottom of the screen says &ldquo;A new version is ready. Tap to update.&rdquo; It updates only when you tap it; otherwise the new version loads the next time you open the app.</li>
                   <li>On a weak signal the app opens from its saved copy after about two and a half seconds, and offline it opens from any link to the app.</li>
-                  <li>The barcode and label readers are now part of Macrolog, so scanning also works offline. If a phone&rsquo;s own barcode reader fails, Macrolog switches to its own, and the camera switches off when you leave the scanner.</li>
+                  <li>The barcode and label readers are now part of Macrolog instead of loaded from another site. After you have used one once, it works offline too (a barcode still needs a connection unless you have scanned that product before). If a phone&rsquo;s own barcode reader fails, Macrolog switches to its own, and the camera switches off when you leave the scanner.</li>
                   <li>With four years of history, opening the app, Today, the calendar, Macro History and Trends are between about 2.5 and 7 times quicker on a mid-range phone, and the calendar goes from about 3 seconds to a blink.</li>
                   <li>Your saved and common foods filter as you type, and the online food databases are asked only after you pause or press Enter. If they are busy, offline or too slow, you are told instead of seeing &ldquo;No results found&rdquo;.</li>
                   <li>Deleting a logged food, weigh-in, exercise or saved food shows Undo for a few seconds, and on Android the Back button closes the open sheet instead of leaving the app.</li>
@@ -1483,7 +1483,7 @@
               </svg>
             </span>
             <h3>Graphs and trends</h3>
-            <p>Charts of calories, macros and body weight over 2 weeks, 1, 3 or 6 months, or a year, with a 7-day average line.</p>
+            <p>Charts of calories, macros and body weight over 2 weeks, 1, 3 or 6 months, or a year, with a 7-day average line on the shorter views.</p>
             <span class="feature-card__more" aria-hidden="true">View details &rarr;</span>
           </a>
 
@@ -1495,7 +1495,7 @@
               </svg>
             </span>
             <h3>Appearance</h3>
-            <p>Light, dark, and auto modes. New visual themes launching via the beta channel.</p>
+            <p>Light, dark and auto modes, plus seven visual styles.</p>
             <span class="feature-card__more" aria-hidden="true">View details &rarr;</span>
           </a>
 
@@ -1666,7 +1666,7 @@
               <span class="step__num" aria-hidden="true">1</span>
               <div class="step__content">
                 <h3>Install as a PWA</h3>
-                <p>Open <a href="https://macroslog.co.uk/">macroslog.co.uk</a> in Safari or Chrome. On iPhone, tap Share, then "Add to Home Screen". On Android, open the browser menu and tap "Install app" or "Add to Home screen". You can also go to Settings › Data and tap "Install app". No app store required.</p>
+                <p>Open <a href="https://beta.macroslog.co.uk/">beta.macroslog.co.uk</a> in Safari or Chrome. On iPhone, tap Share, then "Add to Home Screen". On Android, open the browser menu and tap "Install app" or "Add to Home screen". You can also go to Settings › Data and tap "Install app". No app store required.</p>
               </div>
             </li>
 
@@ -1690,7 +1690,7 @@
               <span class="step__num" aria-hidden="true">4</span>
               <div class="step__content">
                 <h3>Check the Today ring for progress</h3>
-                <p>The calorie ring and the macro bars update as you log. Tap the ring or a bar to see which foods it came from, or tap the card for your Macro History. A warning appears as you near your sugar limit.</p>
+                <p>The calorie ring and the macro bars update as you log. Tap the ring or a bar to see which foods it came from, or tap the card for your Macro History. (In the Bold and Zen styles a large calorie figure replaces the ring and bars.) A warning appears as you near your sugar limit.</p>
               </div>
             </li>
 
@@ -1727,7 +1727,7 @@
             Open Macrolog &rarr;
           </a>
           <p class="cta-beta">
-            Trying new features early? Use the <a href="https://beta.macroslog.co.uk">beta build</a> instead.
+            You&rsquo;re on the beta. The stable app is at <a href="https://macroslog.co.uk">macroslog.co.uk</a>.
           </p>
         </div>
       </div>
@@ -1766,8 +1766,6 @@
       <a href="https://macroslog.co.uk/">macroslog.co.uk</a>
       <span class="footer__sep">&middot;</span>
       <a href="changelog.html">Changelog</a>
-      <span class="footer__sep">&middot;</span>
-      <a href="https://beta.macroslog.co.uk">Beta</a>
     </div>
     <span class="footer__copy">&copy; 2026 Macrolog</span>
   </footer>
