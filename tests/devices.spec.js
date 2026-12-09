@@ -10,7 +10,7 @@
 // The last part runs the app offline in every engine, with its service worker.
 const fs = require('fs');
 const path = require('path');
-const { test, expect, watchCsp, isLocal } = require('./helpers/fixtures');
+const { test, expect, watchCsp } = require('./helpers/fixtures');
 const { LAYOUT_PROBLEMS } = require('./helpers/layout');
 
 const ENGINE_PHONES = ['android-pixel-7', 'iphone-15-pro-max', 'firefox-android'];
@@ -369,7 +369,9 @@ test.describe('offline in every engine', () => {
       const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       const file = path.join(ROOT, p.endsWith('/') ? p + 'index.html' : p);
       if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404, { 'content-type': 'text/html' }); return res.end('<h1>404</h1>'); }
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=600' });
+      // no-cache: every load asks this server (as on GitHub Pages once its ten minutes are up), so it is
+      // the worker, not the browser's own cache, that answers when the server does not
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
       res.end(fs.readFileSync(file));
     });
     await new Promise(r => server.http.listen(0, '127.0.0.1', r));
@@ -385,7 +387,8 @@ test.describe('offline in every engine', () => {
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
     await watchCsp(context, errors);
-    await context.route(url => !isLocal(url), route => route.abort());
+    // No context.route here: with requests routed, Firefox let the page go to the network instead of
+    // to the worker (seen in CI), and opening the app asks nothing of any other site.
   });
   test.afterEach(async () => {
     server.mode = 'up';

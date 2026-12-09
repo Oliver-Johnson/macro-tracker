@@ -448,6 +448,10 @@ test.describe('updates', () => {
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
     await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    // Each page counts its own loads (see loadsSoFar)
+    await context.addInitScript(() => {
+      if (location.origin !== 'null') sessionStorage.setItem('mt_t_loads', String(Number(sessionStorage.getItem('mt_t_loads') || 0) + 1));
+    });
     await context.addInitScript(() => {
       if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
       localStorage.setItem('mt_tour_complete', '1');
@@ -462,6 +466,12 @@ test.describe('updates', () => {
     expect(errors, 'uncaught errors on the page').toEqual([]);
   });
   const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  // How many times this tab has really loaded a page, counted by the page itself: Firefox also
+  // gives Playwright a 'load' when the app only adds a history entry (seen in CI), so page.on('load')
+  // would count loads that never happened. NaN while a page is part-way through loading.
+  const loadsSoFar = p => p.evaluate(() => location.origin === 'null' ? 0 : Number(sessionStorage.getItem('mt_t_loads') || 0)).catch(() => NaN);
+  // Loads from now on
+  const countLoads = async p => { const base = await loadsSoFar(p); return async () => (await loadsSoFar(p)) - base; };
   const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
   // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
   // serves those in place of the page and the worker (the browser's update check for a worker
@@ -500,11 +510,9 @@ test.describe('updates', () => {
   // takes over (later in Firefox than in Chromium). Waits for that, then opens it again.
   async function openOldApp() {
     const page = await context.newPage();
-    let loads = 0;
-    page.on('load', () => loads++);
     await page.goto('/');
     await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await expect.poll(() => loads, { timeout: 5000 }).toBeGreaterThanOrEqual(2).catch(() => {});
+    await expect.poll(() => loadsSoFar(page), { timeout: 5000 }).toBeGreaterThanOrEqual(2).catch(() => {});
     await page.waitForLoadState();
     await page.goto('/'); // the old app, opened again
     return page;
@@ -512,12 +520,10 @@ test.describe('updates', () => {
 
   test('a first visit installs the app for offline use without reloading', async () => {
     const page = await context.newPage();
-    let loads = 0;
-    page.on('load', () => loads++);
     await page.goto('/');
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.waitForTimeout(1500);
-    expect(loads).toBe(1);
+    expect(await loadsSoFar(page)).toBe(1);
     expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
   });
 
@@ -531,8 +537,7 @@ test.describe('updates', () => {
     expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
     const before = await storage(page);
     const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = null; // this version is published; the open app looks for it
     // (the old page reloads itself when the new worker installs, which in Firefox can come before update() answers)
@@ -540,7 +545,7 @@ test.describe('updates', () => {
     await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
     await page.waitForTimeout(1000);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     expect(await kept(page)).toEqual(before); // what was saved is untouched
 
     // Opening the app again is quick and gives this version
@@ -561,21 +566,20 @@ test.describe('updates', () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.goto('/');
     const before = await storage(page);
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = { page: bump('index.html'), sw: bump('sw.js') };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
     await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
     await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
-    expect(loads).toBe(0); // nothing reloads by itself
+    expect(await loads()).toBe(0); // nothing reloads by itself
     expect(await version(page)).toBe(CURRENT);
 
     await page.locator('#update-notice').click();
     await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
     await page.waitForTimeout(2000);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     await expect(page.locator('#update-notice')).toHaveCount(0);
     const now = await storage(page);
     expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
@@ -589,21 +593,20 @@ test.describe('updates', () => {
     await page.goto('/');
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.goto('/');
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
     await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(4000);
-    expect(loads).toBe(0);
+    expect(await loads()).toBe(0);
     await page.locator('#update-notice').click();
-    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await expect.poll(loads, { timeout: 10000 }).toBe(1);
     await page.waitForLoadState();
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
     await page.waitForTimeout(5000);
     expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, (await caches.keys()).filter(k => !k.includes('-lib-'))])).toEqual([false, ['macro-tracker-' + next]]);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     expect(await version(page)).toBe(CURRENT);
   });
 
@@ -617,14 +620,22 @@ test.describe('updates', () => {
     const page = await openOldApp();
     const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
 
+    // The old page reloads itself when a worker installs, which can cut an update check short: a
+    // failed check is caught in the page (and noted here), not left to count as an uncaught error.
+    const update = p => p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())
+      .catch(e => console.log('update check failed: ' + e))).catch(() => {});
+    page.on('console', m => { if (m.text().startsWith('update check failed')) console.log(m.text()); });
+
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {}); // the old page may reload meanwhile
+    await update(page);
     await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
 
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
-    await page.waitForTimeout(3000);
-    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() });
+    await update(page);
+    const both = { live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() };
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual(both);
+    await page.waitForTimeout(3000); // and it still waits
+    expect(await state(page)).toEqual(both);
   });
 });
 
@@ -916,10 +927,12 @@ test.describe('backups and damaged data', () => {
       mt_ai_weekly_summary: { '2026-11-30': { headline: 'Solid week' } },
       mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret-ai-key', model: '' },
     });
+    // The browser answers the request to keep the data at once (Firefox would wait for the person)
+    await mockKeepData(page, false, false);
     await page.goto('/');
     await quickAdd(page, SNACK); // one entry made by the live code path
     // That save asks the browser once to keep the data; wait for its answer to be stored
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).not.toBeNull();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied');
     await page.evaluate(() => {
       localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
       localStorage.setItem('syncApiKey', 'secret-sync-key');
@@ -2639,7 +2652,13 @@ function storageSnapshot(page) {
 // a tap on their centre would hit.
 async function walkTour(page, label) {
   for (let i = 0; i < 15; i++) {
-    await page.waitForTimeout(350); // the tooltip slides into place
+    // The tooltip slides into place, later on a slow machine: wait until it has stopped moving
+    await page.waitForTimeout(350);
+    await expect.poll(() => page.evaluate(() => new Promise(done => {
+      const at = () => JSON.stringify(document.getElementById('tour-tooltip').getBoundingClientRect());
+      const before = at();
+      setTimeout(() => done(before === at()), 150);
+    })), { timeout: 5000 }).toBe(true);
     const r = await page.evaluate(() => {
       const nav = document.querySelector('nav').getBoundingClientRect();
       const desktop = matchMedia('(min-width: 1024px)').matches;
@@ -3003,12 +3022,21 @@ const DESKTOP_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53
 const REAL_DATA = () => ({ mt_logs: [dayWith(new Date().toLocaleDateString('en-CA'), 300)] });
 
 // navigator.storage as a browser that answers persisted() with `persisted` and persist() with `grant`
+// grant: true (agrees), false (says no) or 'never' (leaves the question open, as Firefox does
+// while its own prompt waits for the person)
 async function mockKeepData(page, persisted, grant) {
   await page.addInitScript(({ persisted, grant }) => {
     window.__persistCalls = 0;
     window.__persisted = persisted;
-    Object.defineProperty(navigator.storage, 'persisted', { configurable: true, value: () => Promise.resolve(window.__persisted) });
-    Object.defineProperty(navigator.storage, 'persist', { configurable: true, value: () => { window.__persistCalls++; if (grant) window.__persisted = true; return Promise.resolve(window.__persisted); } });
+    // On the prototype, so the stand-in also takes effect in Safari (WebKit)
+    const target = window.StorageManager ? StorageManager.prototype : navigator.storage;
+    Object.defineProperty(target, 'persisted', { configurable: true, value: () => Promise.resolve(window.__persisted) });
+    Object.defineProperty(target, 'persist', { configurable: true, value: () => {
+      window.__persistCalls++;
+      if (grant === 'never') return new Promise(() => {});
+      if (grant) window.__persisted = true;
+      return Promise.resolve(window.__persisted);
+    } });
   }, { persisted, grant });
 }
 // The installed app: navigator.standalone (iOS) and display-mode: standalone
@@ -3126,7 +3154,8 @@ test.describe('keeping data and installing', () => {
     });
   });
 
-  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }) => {
+  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     await seedReturningUser(page);
     await page.goto('/');
     await openDataSection(page);
@@ -3148,7 +3177,8 @@ test.describe('keeping data and installing', () => {
     await expect(row).toContainText('open your browser\'s menu');
   });
 
-  test('the tour\'s last step never says the browser cannot install', async ({ page }) => {
+  test('the tour\'s last step never says the browser cannot install', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     await page.goto('/');
     await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = TOUR_STEPS.length - 1; tourShowStep(); });
     const widget = page.locator('.tour-install-widget');
@@ -3214,7 +3244,8 @@ test.describe('keeping data and installing', () => {
     await expect.poll(color).toBe('#f5f5f7');
   });
 
-  test('no notice on Android or a desktop browser', async ({ browser }) => {
+  test('no notice on Android or a desktop browser', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     for (const ua of [undefined, DESKTOP_CHROME]) {
       const context = await browser.newContext(ua ? { userAgent: ua } : {});
       const violations = [];
@@ -3245,6 +3276,24 @@ test.describe('keeping data and installing', () => {
     expect(await page.evaluate(() => window.__persistCalls), 'a no is not asked again').toBe(0);
     await openDataSection(page);
     await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.');
+  });
+
+  test('a request the browser leaves unanswered is not made again with every save', async ({ page }) => {
+    await mockKeepData(page, false, 'never');
+    await seedReturningUser(page);
+    await page.goto('/');
+    await quickAdd(page, SNACK);
+    await expect.poll(() => page.evaluate(() => window.__persistCalls)).toBe(1);
+    expect(await page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('asked');
+    await quickAdd(page, { ...SNACK, name: 'Second snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'not asked again on the next save').toBe(1);
+    await page.reload();
+    await quickAdd(page, { ...SNACK, name: 'Third snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'not asked again after the reload').toBe(0);
+    await openDataSection(page);
+    await expect(page.getByRole('button', { name: 'Ask browser to keep data' }), 'the person can still ask from Settings').toBeVisible();
   });
 
   test('a no given in the browser tab does not stop the installed app asking once', async ({ page }) => {
@@ -3358,10 +3407,10 @@ async function expectKeyboardDialog(page, opener, name, what) {
 }
 
 // Presses Tab until focus is on something matching `sel`
-async function tabUntil(page, sel, max = 150) {
+async function tabUntil(page, sel, max = 150, key = 'Tab') {
   const trail = [];
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
     const at = await page.evaluate(q => {
       const a = document.activeElement;
       return { hit: a.matches(q), name: a === document.body ? 'BODY' : a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + ' "' + (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 20) + '"' };
@@ -3419,7 +3468,9 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
     await page.keyboard.press('Escape');
-    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable'), 'Macro history').toBe(true);
+    // The card's own way to Macro History comes before its rows, so back from the row. (Tab onwards
+    // only gets there by going round past the end of the page, which Firefox does not do.)
+    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable', 20, 'Shift+Tab'), 'Macro history').toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
@@ -4355,7 +4406,9 @@ test.describe('on a computer', () => {
   test('with no camera, Log Food says so and a barcode can be typed', async ({ page }, testInfo) => {
     desktopOnly(testInfo);
     await page.addInitScript(() => {
-      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+      const none = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+      if (window.MediaDevices) MediaDevices.prototype.getUserMedia = none; // so it also takes effect in Safari (WebKit)
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = none;
     });
     await seedDay(page);
     await page.goto('/');
@@ -4598,7 +4651,7 @@ test.describe('Content-Security-Policy', () => {
     });
   }
 
-  test('the label reader still runs where its worker falls under the page policy', async ({ page }) => {
+  test('the label reader still runs where its worker falls under the page policy', async ({ page, cspViolations }) => {
     test.setTimeout(60000);
     await page.goto('/');
     const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
@@ -4606,6 +4659,11 @@ test.describe('Content-Security-Policy', () => {
     await workerUnder(page, policy);
     await scanLabelUpload(page);
     await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+    // Safari (WebKit) reports one refusal here: the reader's WebAssembly loader first tries to fetch
+    // the copy built into its own file (a data: address), and when that is refused it reads the copy
+    // in place. The scan above is the proof that it runs; any other refusal still fails the test.
+    const builtInCopy = m => /connect-src/.test(m) && /connect to data:|blocked data\b/.test(m);
+    cspViolations.splice(0, cspViolations.length, ...cspViolations.filter(m => !builtInCopy(m)));
   });
 
   test('a browser that refuses the label reader\'s WebAssembly gets a clear message, not a scan that never ends', async ({ page, cspViolations, pageErrors }) => {
@@ -4823,6 +4881,7 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     expect(dialogs).toHaveLength(3);
     expect(dialogs[2]).toContain('Bring back what you had before the last restore');
     s = await allStorage(page);
+    delete s.mt_ios_storage_notice; // an iPhone notes when it showed its storage notice
     const expected = { ...before };
     delete expected.mt_tour_backup_mt_logs; delete expected.mt_tour_backup_mt_weight_log;
     expect(s).toEqual(expected);
