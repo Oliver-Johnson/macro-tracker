@@ -427,6 +427,9 @@ details[open] > .site-menu__toggle::after,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .site-nav__cta, .site-menu__toggle::after, .related-guides__item { transition: none; }
+  /* Each page shortens every transition to 0.01ms here rather than removing it, so when the fonts
+     above arrive, everything sized in ch or em (most text blocks) would start a transition at once.
+     With motion reduced, nothing transitions. */
+  *, *::before, *::after { transition-property: none !important; }
   .site-nav__cta:hover, .related-guides__item:hover { transform: none; }
 }
