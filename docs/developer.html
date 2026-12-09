@@ -496,7 +496,7 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Sync across every device.</h2>
           <p class="t-body">
-            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself, so your data never touches anyone else's infrastructure. Every phone, tablet and computer that points at the same server shares one log: add a meal on your phone and it appears on your desktop, and the other way round.
+            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself, so the copy of your log is on a computer you control. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Every phone, tablet and computer that points at the same server shares one log: add a meal on your phone and it appears on your desktop, and the other way round.
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
@@ -532,7 +532,8 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           <ul class="doc-list">
             <li>Food entries, notes, weight, water, exercise, fasts, recipes, custom foods, targets and settings all sync. Theme, display choices, AI settings and the sync settings stay on each device.</li>
             <li>Changes merge item by item, so edits on two devices don't overwrite each other. If both devices changed the same entry, the last device to sync keeps its version, and an edit beats a delete. Water added on two devices on the same day is added together.</li>
-            <li>A sync that would delete a large part of your log, for example after a browser cleared its storage, pauses instead. Tapping <strong>Sync now</strong> explains what it would delete and asks first.</li>
+            <li>Deleting only ever happens when someone presses a delete button. If a device loses data some other way (for example, the browser clears its storage), the next sync brings it back from the server.</li>
+            <li>Macrolog pauses the sync and asks first if deletions made on another device are unusually large, if something other than the app has written deletions to the server, or if you point the app at a server that already holds a different log. The <strong>Sync</strong> button on Today then says <strong>Sync paused</strong>. Tap it, or tap <strong>Sync now</strong> in Settings, to see what would be deleted and choose what to do.</li>
             <li><strong>Clear All Data</strong> on a synced device only clears that device, and it also forgets the sync address and key. Enter them again and the next sync downloads your log.</li>
             <li>Upgrading from the old one-way sync? Update the server first, then the app. The first sync merges the server's copy with your device, so an entry you deleted since your last upload may come back once.</li>
           </ul>
@@ -600,7 +601,7 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           <ul class="step-list">
             <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>.</li>
             <li>In the <strong>AI Features</strong> card, switch on <strong>Enable AI</strong>, choose your <strong>provider</strong> and paste your <strong>API key</strong>.</li>
-            <li>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food.</li>
+            <li>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food (it shows as soon as Developer Mode is on).</li>
           </ul>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">What AI can do</h3>
