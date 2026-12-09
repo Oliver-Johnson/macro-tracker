@@ -1,5 +1,5 @@
-const CACHE_NAME = 'macro-tracker-2026-12-05.1';
-const APP_VERSION = '2026-12-05.1';
+const CACHE_NAME = 'macro-tracker-2026-12-09.1';
+const APP_VERSION = '2026-12-09.1';
 // Paths are relative to this file, so the app also works from a sub-folder (BASE is "/" on
 // macroslog.co.uk and the beta site, "/<folder>/" elsewhere).
 const BASE = new URL('./', self.location.href).pathname;
