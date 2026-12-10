@@ -2,6 +2,7 @@
 // playwright.config.js and only need a static server (no camera, no network).
 const fs = require('fs');
 const { test: base, expect } = require('playwright/test');
+const { LAYOUT_PROBLEMS } = require('./helpers/layout');
 
 // Targets for the "returning user" state. 2000 kcal makes "remaining" easy to check.
 const TARGETS = { kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30, sugarLimit: 60 };
@@ -16,6 +17,17 @@ const VIEWS = [
   { nav: 'Trends', view: 'trends', title: 'Trends' },
   { nav: 'Fasting', view: 'fasting', title: 'Intermittent Fasting' },
 ];
+
+// Which test devices (tests/playwright.config.js) run what. A test that does not depend on the
+// screen runs once per engine, on that engine's main phone: Chrome on Android, Safari on iPhone
+// and Firefox on Android. A test that sets its own screen sizes runs on one phone per engine
+// too. Mouse-and-keyboard tests run on one computer per engine.
+const ENGINE_PHONES = ['android-pixel-7', 'iphone-15-pro-max', 'firefox-android'];
+const SIZING_PHONES = ['android-galaxy-s8', 'iphone-se', 'firefox-android'];
+const COMPUTERS = ['desktop-chrome', 'desktop-safari', 'desktop-firefox'];
+const onEnginePhone = testInfo => ENGINE_PHONES.includes(testInfo.project.name);
+const onSizingPhone = testInfo => SIZING_PHONES.includes(testInfo.project.name);
+const onComputer = testInfo => COMPUTERS.includes(testInfo.project.name);
 
 // Content-Security-Policy: every test fails on a violation. Each page reports its violations to
 // the console, and the browser logs its own "Refused to ..." line, which also covers workers.
@@ -180,6 +192,9 @@ test('fresh load shows the welcome screen with nothing broken', async ({ page })
   for (const label of ['Start Tour', 'Skip Tutorial']) {
     const btn = welcome.getByRole('button', { name: label });
     await expect(btn).toBeVisible();
+    // A phone held sideways is too short for the whole card; upright, it must fit without scrolling
+    const vp = page.viewportSize();
+    if (vp.width > vp.height) await btn.scrollIntoViewIfNeeded();
     await expectInsideViewport(page, btn, `"${label}" button`);
   }
 
@@ -425,9 +440,9 @@ test.describe('updates', () => {
   const CURRENT = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/APP_VERSION = '([^']+)'/)[1];
   let browser, context, errors;
   test.beforeEach(async ({ playwright, browserName }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-pixel-7' || browserName !== 'chromium', 'one engine is enough for these');
-    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests
-    browser = await playwright.chromium.launch();
+    test.skip(!onEnginePhone(testInfo), 'one phone per engine');
+    process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS = '1'; // lets context.route see the worker's requests (Chromium)
+    browser = await playwright[browserName].launch();
     const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
     serve.files = null;
     context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.address().port, serviceWorkers: 'allow' });
@@ -435,6 +450,10 @@ test.describe('updates', () => {
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
     await watchCsp(context, errors); // a policy violation fails the test like an error
     await context.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
+    // Each page counts its own loads (see loadsSoFar)
+    await context.addInitScript(() => {
+      if (location.origin !== 'null') sessionStorage.setItem('mt_t_loads', String(Number(sessionStorage.getItem('mt_t_loads') || 0) + 1));
+    });
     await context.addInitScript(() => {
       if (location.origin === 'null' || localStorage.getItem('mt_logs')) return; // about:blank has no storage
       localStorage.setItem('mt_tour_complete', '1');
@@ -449,6 +468,12 @@ test.describe('updates', () => {
     expect(errors, 'uncaught errors on the page').toEqual([]);
   });
   const version = p => p.evaluate(() => (document.documentElement.innerHTML.match(/Version (\d{4}-\d\d-\d\d\.\d+)/) || [])[1]);
+  // How many times this tab has really loaded a page, counted by the page itself: Firefox also
+  // gives Playwright a 'load' when the app only adds a history entry (seen in CI), so page.on('load')
+  // would count loads that never happened. NaN while a page is part-way through loading.
+  const loadsSoFar = p => p.evaluate(() => location.origin === 'null' ? 0 : Number(sessionStorage.getItem('mt_t_loads') || 0)).catch(() => NaN);
+  // Loads from now on
+  const countLoads = async p => { const base = await loadsSoFar(p); return async () => (await loadsSoFar(p)) - base; };
   const storage = p => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) o[localStorage.key(i)] = localStorage.getItem(localStorage.key(i)); return o; });
   // A small server of the app's files with GitHub Pages' headers. While `serve.files` is set it
   // serves those in place of the page and the worker (the browser's update check for a worker
@@ -483,14 +508,24 @@ test.describe('updates', () => {
     return { waiting: !!r.waiting, worker: answer, caches: (await caches.keys()).filter(k => !k.includes('-lib-')) }; // library caches are kept
   });
 
+  // The live app before December 2026, opened for the first time, reloads itself once its first worker
+  // takes over (later in Firefox than in Chromium). Waits for that, then opens it again.
+  async function openOldApp() {
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    await expect.poll(() => loadsSoFar(page), { timeout: 5000 }).toBeGreaterThanOrEqual(2).catch(() => {});
+    await page.waitForLoadState();
+    await page.goto('/'); // the old app, opened again
+    return page;
+  }
+
   test('a first visit installs the app for offline use without reloading', async () => {
     const page = await context.newPage();
-    let loads = 0;
-    page.on('load', () => loads++);
     await page.goto('/');
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.waitForTimeout(1500);
-    expect(loads).toBe(1);
+    expect(await loadsSoFar(page)).toBe(1);
     expect(await inCharge(page)).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
   });
 
@@ -500,23 +535,19 @@ test.describe('updates', () => {
   // tests/fixtures (their update code, unchanged, stored as .txt).
   test('updating from the version live before December 2026 reloads once and the new version takes over', async () => {
     serve.files = { page: fs.readFileSync(path.join(OLD, 'index.html.txt')), sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
-    const page = await context.newPage();
-    await page.goto('/');
-    await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await page.waitForTimeout(500); // the old page reloads itself once its first worker takes over
-    await page.goto('/'); // the old app, opened again
+    const page = await openOldApp();
     expect(await page.evaluate(() => caches.keys())).toEqual(['macro-tracker-2026-10-08.1']);
     const before = await storage(page);
     const kept = async p => { const now = await storage(p); return Object.fromEntries(Object.keys(before).map(k => [k, now[k]])); };
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = null; // this version is published; the open app looks for it
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    // (the old page reloads itself when the new worker installs, which in Firefox can come before update() answers)
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
     await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(CURRENT);
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: CURRENT, caches: ['macro-tracker-' + CURRENT] });
     await page.waitForTimeout(1000);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     expect(await kept(page)).toEqual(before); // what was saved is untouched
 
     // Opening the app again is quick and gives this version
@@ -537,21 +568,20 @@ test.describe('updates', () => {
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.goto('/');
     const before = await storage(page);
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = { page: bump('index.html'), sw: bump('sw.js') };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
     await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
     await expect.poll(() => inCharge(page), { timeout: 10000 }).toEqual({ waiting: false, worker: next, caches: ['macro-tracker-' + next] });
     await page.waitForTimeout(4000); // past the moment a page asks a waiting worker to take over
-    expect(loads).toBe(0); // nothing reloads by itself
+    expect(await loads()).toBe(0); // nothing reloads by itself
     expect(await version(page)).toBe(CURRENT);
 
     await page.locator('#update-notice').click();
     await expect.poll(() => version(page).catch(() => null), { timeout: 10000 }).toBe(next);
     await page.waitForTimeout(2000);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     await expect(page.locator('#update-notice')).toHaveCount(0);
     const now = await storage(page);
     expect(Object.fromEntries(Object.keys(before).map(k => [k, now[k]]))).toEqual(before);
@@ -565,21 +595,20 @@ test.describe('updates', () => {
     await page.goto('/');
     await page.waitForFunction(() => navigator.serviceWorker.controller);
     await page.goto('/');
-    let loads = 0;
-    page.on('load', () => loads++);
+    const loads = await countLoads(page);
 
     serve.files = { page: fs.readFileSync(path.join(ROOT, 'index.html')), sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
     await expect(page.locator('#update-notice')).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(4000);
-    expect(loads).toBe(0);
+    expect(await loads()).toBe(0);
     await page.locator('#update-notice').click();
-    await expect.poll(() => loads, { timeout: 10000 }).toBe(1);
+    await expect.poll(loads, { timeout: 10000 }).toBe(1);
     await page.waitForLoadState();
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())); // later checks change nothing
     await page.waitForTimeout(5000);
     expect(await page.evaluate(async () => [!!(await navigator.serviceWorker.getRegistration()).waiting, (await caches.keys()).filter(k => !k.includes('-lib-'))])).toEqual([false, ['macro-tracker-' + next]]);
-    expect(loads).toBe(1);
+    expect(await loads()).toBe(1);
     expect(await version(page)).toBe(CURRENT);
   });
 
@@ -590,21 +619,35 @@ test.describe('updates', () => {
     const OLD_PAGE = fs.readFileSync(path.join(OLD, 'index.html.txt'));
     const next = CURRENT.replace(/\.(\d+)$/, (m, n) => '.' + (Number(n) + 1));
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(OLD, 'sw.js.txt')) };
-    const page = await context.newPage();
-    await page.goto('/');
-    await page.waitForFunction(() => navigator.serviceWorker.controller);
-    await page.waitForTimeout(500);
-    await page.goto('/');
+    const page = await openOldApp();
     const state = p => p.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return { live: /2026-10-08\.1/.test(document.body.textContent), waiting: !!r.waiting, caches: (await caches.keys()).sort() }; });
 
+    // The old page reloads itself when a worker installs, which can cut an update check short: a
+    // failed check is caught in the page (and noted here), not left to count as an uncaught error.
+    const update = p => p.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())
+      .catch(e => console.log('update check failed: ' + e))).catch(() => {});
+    page.on('console', m => { if (m.text().startsWith('update check failed')) console.log(m.text()); });
+
+    // Each time a worker installs, the old page reloads itself once. In Safari's engine the next
+    // version was sometimes never installed, probably because it was asked for while that reload
+    // was under way, so each step waits for the reload first.
+    const updateAndReload = async () => {
+      const before = await loadsSoFar(page);
+      await update(page);
+      await expect.poll(() => loadsSoFar(page), { timeout: 10000 }).toBe(before + 1);
+      await page.waitForLoadState();
+    };
+
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update()));
+    await updateAndReload();
     await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
 
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
-    await page.evaluate(() => navigator.serviceWorker.getRegistration().then(r => r.update())).catch(() => {});
-    await page.waitForTimeout(3000);
-    expect(await state(page)).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() });
+    await updateAndReload();
+    const both = { live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() };
+    await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual(both);
+    await page.waitForTimeout(3000); // and it still waits
+    expect(await state(page)).toEqual(both);
   });
 });
 
@@ -635,7 +678,7 @@ function dayWith(date, kcal) {
 test.describe('dates in Europe/London', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'date logic does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'date logic does not depend on screen size');
   });
 
   test('00:30 on a July day logs to that local day', async ({ page }) => {
@@ -809,7 +852,7 @@ async function importFile(page, testInfo, name, content) {
 test.describe('backups and damaged data', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
 
@@ -896,10 +939,12 @@ test.describe('backups and damaged data', () => {
       mt_ai_weekly_summary: { '2026-11-30': { headline: 'Solid week' } },
       mt_ai_settings: { enabled: true, provider: 'claude', key: 'sk-secret-ai-key', model: '' },
     });
+    // The browser answers the request to keep the data at once (Firefox would wait for the person)
+    await mockKeepData(page, false, false);
     await page.goto('/');
     await quickAdd(page, SNACK); // one entry made by the live code path
     // That save asks the browser once to keep the data; wait for its answer to be stored
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).not.toBeNull();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied');
     await page.evaluate(() => {
       localStorage.setItem('syncServerUrl', 'http://127.0.0.1:9');
       localStorage.setItem('syncApiKey', 'secret-sync-key');
@@ -1050,7 +1095,7 @@ test.describe('backups and damaged data', () => {
 test.describe('hostile stored values', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
 
@@ -1299,7 +1344,7 @@ test.describe('hostile stored values', () => {
 
 test.describe('storage full, tour clean-up and Clear All Data', () => {
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
   });
 
   test('when storage is full, adding a food says so, keeps what was typed and claims nothing', async ({ page }) => {
@@ -1463,7 +1508,7 @@ test.describe('storage full, tour clean-up and Clear All Data', () => {
 test.describe('nutrition maths', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
   });
   const OATS = { id: 'oats1', name: 'Oats', meal: 'Breakfast', weight: 250, kcal: 972.5, protein: 42.3, carbs: 165.8, fat: 17.3,
@@ -1689,7 +1734,7 @@ test.describe('nutrition maths', () => {
 test.describe('food search and AI estimates', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-11-20T19:30:00Z') });
   });
   const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
@@ -1959,7 +2004,7 @@ test.describe('food search and AI estimates', () => {
 test.describe('two tabs, undo and the back button', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
   const food = name => ({ name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1 }); // no ids, like old data
@@ -2208,7 +2253,7 @@ test.describe('two tabs, undo and the back button', () => {
 test.describe('targets wizard on a later day', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
   });
 
   test('a new user who comes back another day is offered it; an existing user is not', async ({ page }) => {
@@ -2619,7 +2664,20 @@ function storageSnapshot(page) {
 // a tap on their centre would hit.
 async function walkTour(page, label) {
   for (let i = 0; i < 15; i++) {
-    await page.waitForTimeout(350); // the tooltip slides into place
+    // The tooltip slides into place, later on a slow machine: wait until it has stopped moving
+    await page.waitForTimeout(350);
+    await expect.poll(() => page.evaluate(() => new Promise(done => {
+      const at = () => JSON.stringify(document.getElementById('tour-tooltip').getBoundingClientRect());
+      const before = at();
+      setTimeout(() => done(before === at()), 150);
+    })), { timeout: 5000 }).toBe(true);
+    // It slides from wherever it last was, perhaps off this screen. A busy machine can hold it
+    // still mid-slide, so also wait until it has arrived where the app put it.
+    await expect.poll(() => page.evaluate(() => {
+      const t = document.getElementById('tour-tooltip'), b = t.getBoundingClientRect();
+      return !t.getAnimations().some(a => a.playState === 'running') &&
+        Math.abs(b.left - parseFloat(t.style.left)) < 1 && Math.abs(b.top - parseFloat(t.style.top)) < 1;
+    }), { timeout: 5000 }).toBe(true);
     const r = await page.evaluate(() => {
       const nav = document.querySelector('nav').getBoundingClientRect();
       const desktop = matchMedia('(min-width: 1024px)').matches;
@@ -2644,7 +2702,7 @@ async function walkTour(page, label) {
 
 test.describe('phone layout', () => {
   test('tour buttons stay above the nav on small screens, sideways and with larger text', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
     test.setTimeout(180_000);
     await page.goto('/');
     for (const text of [100, 130]) {
@@ -2661,7 +2719,7 @@ test.describe('phone layout', () => {
   });
 
   test('tour leaves stored data exactly as it was, for a returning user and a new one', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     // Returning user with real entries.
     await seedWith(page, { mt_logs: { [new Date().toLocaleDateString('en-CA')]: { entries: [{ name: 'Mine', kcal: 100, protein: 1, carbs: 2, fat: 3, weight: 50, meal: 'Lunch', time: '12:00' }] } }, mt_weight_log: [{ date: '2026-01-01', weight: 80 }] });
     await page.goto('/');
@@ -2689,7 +2747,7 @@ test.describe('phone layout', () => {
 });
 
 test('the tour welcome screen\'s buttons can be reached sideways and with larger text', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+  test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
   for (const [w, h, scale] of [[844, 390, 1.3], [568, 320, 1], [320, 568, 1.3]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.goto('/');
@@ -2707,7 +2765,7 @@ test('the tour welcome screen\'s buttons can be reached sideways and with larger
 
 test.describe('phone fields', () => {
   test('every text, number, date, select and textarea field is 16px or more on a touch screen', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name === 'desktop-chrome', 'touch screens only');
+    test.skip(!testInfo.project.use.hasTouch, 'touch screens only');
     await seedReturningUser(page);
     await page.goto('/');
     // Open the sheets and tabs so their fields exist in the page, then measure all of them.
@@ -2729,7 +2787,7 @@ test.describe('phone fields', () => {
 test.describe('phone safe areas', () => {
   // Chromium has no notch, so the page's inset variables stand in for one.
   test('content keeps clear of the notch and side insets, and nothing moves without them', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
     await seedReturningUser(page);
     await page.goto('/');
     const measure = async () => { await page.waitForTimeout(200); return page.evaluate(() => {
@@ -2909,7 +2967,7 @@ test.describe('phone keyboards', () => {
 test.describe('Ko-fi card', () => {
   const shown = (page, id) => page.locator(id).evaluate(e => getComputedStyle(e).display !== 'none');
   test('never floats over content on a phone or tablet, and a dismissal is remembered for 30 days', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
     await seedReturningUser(page);
     await page.goto('/');
     for (const [w, h] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1023, 768], [1366, 500]]) {
@@ -2953,7 +3011,7 @@ test.describe('Ko-fi card', () => {
 });
 
 test('tapping the label text shown after a label scan says "Copied" instead of throwing an error', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+  test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
   await seedReturningUser(page);
   await page.goto('/');
   await page.evaluate(() => {
@@ -2983,12 +3041,21 @@ const DESKTOP_CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/53
 const REAL_DATA = () => ({ mt_logs: [dayWith(new Date().toLocaleDateString('en-CA'), 300)] });
 
 // navigator.storage as a browser that answers persisted() with `persisted` and persist() with `grant`
+// grant: true (agrees), false (says no) or 'never' (leaves the question open, as Firefox does
+// while its own prompt waits for the person)
 async function mockKeepData(page, persisted, grant) {
   await page.addInitScript(({ persisted, grant }) => {
     window.__persistCalls = 0;
     window.__persisted = persisted;
-    Object.defineProperty(navigator.storage, 'persisted', { configurable: true, value: () => Promise.resolve(window.__persisted) });
-    Object.defineProperty(navigator.storage, 'persist', { configurable: true, value: () => { window.__persistCalls++; if (grant) window.__persisted = true; return Promise.resolve(window.__persisted); } });
+    // On the prototype, so the stand-in also takes effect in Safari (WebKit)
+    const target = window.StorageManager ? StorageManager.prototype : navigator.storage;
+    Object.defineProperty(target, 'persisted', { configurable: true, value: () => Promise.resolve(window.__persisted) });
+    Object.defineProperty(target, 'persist', { configurable: true, value: () => {
+      window.__persistCalls++;
+      if (grant === 'never') return new Promise(() => {});
+      if (grant) window.__persisted = true;
+      return Promise.resolve(window.__persisted);
+    } });
   }, { persisted, grant });
 }
 // The installed app: navigator.standalone (iOS) and display-mode: standalone
@@ -3003,7 +3070,7 @@ const noticeShown = page => page.locator('#ios-storage-notice').isVisible();
 
 test.describe('keeping data and installing', () => {
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
   });
 
   test.describe('in Safari on an iPhone', () => {
@@ -3106,7 +3173,8 @@ test.describe('keeping data and installing', () => {
     });
   });
 
-  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }) => {
+  test('Install in Settings uses the browser\'s own offer, and the browser\'s banner is not blocked', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     await seedReturningUser(page);
     await page.goto('/');
     await openDataSection(page);
@@ -3128,7 +3196,8 @@ test.describe('keeping data and installing', () => {
     await expect(row).toContainText('open your browser\'s menu');
   });
 
-  test('the tour\'s last step never says the browser cannot install', async ({ page }) => {
+  test('the tour\'s last step never says the browser cannot install', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     await page.goto('/');
     await page.evaluate(() => { document.getElementById('tour-welcome-backdrop').classList.remove('open'); tourStep = TOUR_STEPS.length - 1; tourShowStep(); });
     const widget = page.locator('.tour-install-widget');
@@ -3194,7 +3263,8 @@ test.describe('keeping data and installing', () => {
     await expect.poll(color).toBe('#f5f5f7');
   });
 
-  test('no notice on Android or a desktop browser', async ({ browser }) => {
+  test('no notice on Android or a desktop browser', async ({ browser }, testInfo) => {
+    test.skip(testInfo.project.name.startsWith('iphone'), 'an iPhone takes the iPhone path, tested in "in Safari on an iPhone"');
     for (const ua of [undefined, DESKTOP_CHROME]) {
       const context = await browser.newContext(ua ? { userAgent: ua } : {});
       const violations = [];
@@ -3210,7 +3280,7 @@ test.describe('keeping data and installing', () => {
     }
   });
 
-  test('the browser is asked to keep the data once, after a real save, and a no is respected', async ({ page }) => {
+  test('the browser is asked to keep the data once, after a real save, and a no is respected', async ({ page }, testInfo) => {
     await mockKeepData(page, false, false);
     await seedReturningUser(page);
     await page.goto('/');
@@ -3224,23 +3294,46 @@ test.describe('keeping data and installing', () => {
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => window.__persistCalls), 'a no is not asked again').toBe(0);
     await openDataSection(page);
-    await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.');
+    // On an iPhone the line also gives Safari's own 7-day rule
+    const safari = testInfo.project.name.startsWith('iphone') ? ' Safari can also delete it if you use Safari for 7 days without using Macrolog.' : '';
+    await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.' + safari);
   });
 
-  test('a no given in the browser tab does not stop the installed app asking once', async ({ page }) => {
-    await mockKeepData(page, false, false);
-    await mockStandalone(page);
+  test('a request the browser leaves unanswered is not made again with every save', async ({ page }) => {
+    await mockKeepData(page, false, 'never');
     await seedReturningUser(page);
-    await page.addInitScript(() => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', 'denied'); } });
     await page.goto('/');
     await quickAdd(page, SNACK);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
-    expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
-    await page.reload();
+    await expect.poll(() => page.evaluate(() => window.__persistCalls)).toBe(1);
+    expect(await page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('asked');
     await quickAdd(page, { ...SNACK, name: 'Second snack' });
     await page.waitForTimeout(200);
-    expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
+    expect(await page.evaluate(() => window.__persistCalls), 'not asked again on the next save').toBe(1);
+    await page.reload();
+    await quickAdd(page, { ...SNACK, name: 'Third snack' });
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.__persistCalls), 'not asked again after the reload').toBe(0);
+    await openDataSection(page);
+    await expect(page.getByRole('button', { name: 'Ask browser to keep data' }), 'the person can still ask from Settings').toBeVisible();
   });
+
+  // 'asked': the tab's request was never answered (Firefox waits for the person)
+  for (const inTab of ['denied', 'asked']) {
+    test(`a request made in the browser tab ('${inTab}') does not stop the installed app asking once`, async ({ page }) => {
+      await mockKeepData(page, false, false);
+      await mockStandalone(page);
+      await seedReturningUser(page);
+      await page.addInitScript(v => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', v); } }, inTab);
+      await page.goto('/');
+      await quickAdd(page, SNACK);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
+      expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
+      await page.reload();
+      await quickAdd(page, { ...SNACK, name: 'Second snack' });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
+    });
+  }
 
   test.describe('in Safari on a Mac', () => {
     test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15' });
@@ -3338,17 +3431,26 @@ async function expectKeyboardDialog(page, opener, name, what) {
 }
 
 // Presses Tab until focus is on something matching `sel`
-async function tabUntil(page, sel, max = 150) {
+async function tabUntil(page, sel, max = 150, key = 'Tab') {
+  const trail = [];
   for (let i = 0; i < max; i++) {
-    await page.keyboard.press('Tab');
-    if (await page.evaluate(q => document.activeElement.matches(q), sel)) return true;
+    await page.keyboard.press(key);
+    const at = await page.evaluate(q => {
+      const a = document.activeElement;
+      return { hit: a.matches(q), name: a === document.body ? 'BODY' : a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + ' "' + (a.getAttribute('aria-label') || a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 20) + '"' };
+    }, sel);
+    if (at.hit) return true;
+    trail.push(at.name);
   }
+  // Where Tab went instead, for the failure message
+  test.info().annotations.push({ type: 'Tab went to', description: [...new Set(trail)].join(', ') });
+  console.log(`Tab never reached ${sel}; it went to: ${[...new Set(trail)].join(', ')}`);
   return false;
 }
 
 test.describe('keyboard and screen readers', () => {
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await seedA11y(page);
     await page.goto('/');
     await page.keyboard.press('Tab'); // keyboard user from here on
@@ -3390,7 +3492,10 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
     await page.keyboard.press('Escape');
-    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable'), 'Macro history').toBe(true);
+    await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.bar-row')), 'focus back on the row').toBe(true);
+    // The card's own way to Macro History comes before its rows, so back from the row. (Tab onwards
+    // only gets there by going round past the end of the page, which Firefox does not do.)
+    expect(await tabUntil(page, '#dashboard-card .sr-only-focusable', 20, 'Shift+Tab'), 'Macro history').toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('#view-history')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
@@ -3411,23 +3516,33 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
-    // A recipe
-    await openView(page, 'Recipes');
+    // A recipe. The menu is chosen from the keyboard, which moves focus to the page's heading, so Tab
+    // goes on into the page (from a menu button left focused by a tap, Tab only reaches the page by
+    // going round past the end, which Firefox does not do)
+    const openViewByKey = async label => {
+      await navButton(page, label).focus();
+      await page.keyboard.press('Enter');
+      const view = page.locator(`#view-${VIEWS.find(x => x.nav === label).view}`);
+      await expect(view).toHaveClass(/\bactive\b/);
+      await expect(view.locator('[aria-level="1"]').first()).toBeFocused();
+    };
+    await openViewByKey('Recipes');
     expect(await tabUntil(page, '.recipe-card [role="button"]'), 'a recipe').toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
     // Settings: the three folded sections
-    await openView(page, 'Settings');
+    await openViewByKey('Settings');
+    // Each opened section's own controls come next, before the next section
+    const inside = { 'appearance-body': ['#theme-btn-light', 'theme button'], 'data-body': ['button[onclick*="exportData"]', 'Export JSON'] };
     for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
       const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
       expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
       await page.keyboard.press('Enter');
       await expect(page.locator('#' + body)).toBeVisible();
       await expect(header).toHaveAttribute('aria-expanded', 'true');
+      if (inside[body]) expect(await tabUntil(page, inside[body][0]), inside[body][1]).toBe(true);
     }
-    expect(await tabUntil(page, '#theme-btn-light'), 'theme button').toBe(true);
-    expect(await tabUntil(page, 'button[onclick*="exportData"]'), 'Export JSON').toBe(true);
     // Wizard choices
     await page.evaluate(() => {
       openTDEEWizard();
@@ -3544,7 +3659,7 @@ test.describe('keyboard and screen readers', () => {
 test.describe('nothing sits on top of anything else', () => {
   const overlap = (a, b) => a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(!['android-pixel-7', 'android-narrow-320', 'iphone-se', 'desktop-chrome'].includes(testInfo.project.name), 'small phones, one phone, one desktop');
+    test.skip(!['android-pixel-7', 'android-narrow-320', 'iphone-se', 'firefox-android', ...COMPUTERS].includes(testInfo.project.name), 'small phones, one phone and a computer per engine');
     await seedA11y(page);
     await page.goto('/');
   });
@@ -3599,7 +3714,7 @@ const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 
 test.describe('seeing: contrast', () => {
   test('the theme colours keep their contrast in Dark, Light and Auto on a light phone', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await seedA11y(page);
     const vars = ['--bg', '--bg2', '--bg3', '--text', '--muted', '--accent', '--accent2', '--kcal', '--protein', '--carbs', '--fat', '--fibre', '--danger', '--sugar-warn', '--water', '--ok', '--border-ctl'];
     for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light'], ['auto', 'dark']]) {
@@ -3623,78 +3738,11 @@ test.describe('seeing: contrast', () => {
   });
 });
 
-// What is wrong with the layout right now: sideways scrolling, text off the screen or cut off by a box,
-// and text drawn over other text. Looks only at the top sheet, or at the active view and the nav.
-const LAYOUT_PROBLEMS = String.raw`
-  () => {
-    const out = [];
-    const vw = document.documentElement.clientWidth;
-    const root = document.querySelector('.modal-backdrop.open .modal, .modal-backdrop.open') || document.querySelector('.view.active') || document.body;
-    const cands = [...document.querySelectorAll('#view-history.open, .modal-backdrop.open, #macro-breakdown-modal, #onboarding-backdrop, #tour-welcome-backdrop.open')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0);
-    cands.sort((x, y) => (parseInt(getComputedStyle(x).zIndex) || 0) - (parseInt(getComputedStyle(y).zIndex) || 0));
-    const top = cands.length ? cands[cands.length - 1] : null;
-    const scope = top ? [top] : [...document.querySelectorAll('.view.active')];
-    const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && cs.opacity !== '0'; };
-    // sideways scroll
-    for (const v of (top ? [top, ...top.querySelectorAll('*')] : [...document.querySelectorAll('.view.active')]).filter(e => /view|modal|backdrop|sheet|screen|card/i.test(e.id + ' ' + e.className))) {
-      if (v.scrollWidth > v.clientWidth + 1) out.push('sideways scroll in #' + (v.id || v.className) + ' ' + v.scrollWidth + '>' + v.clientWidth);
-    }
-    if (document.documentElement.scrollWidth > vw + 1) out.push('page scrolls sideways');
-    const texts = [];
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    let n;
-    while ((n = w.nextNode())) {
-      if (!n.nodeValue.trim()) continue;
-      const el = n.parentElement;
-      if (!el || el.closest('script,style,svg,.sr-only,.sr-only-focusable,[hidden]')) continue;
-      if (!vis(el)) continue;
-    const closed = el.closest('details:not([open])'); if (closed && !el.closest('summary')) continue;
-    if (el.closest('.chart-table-scroll')) continue; // a table that scrolls inside its own box
-      // must be inside active scope
-      if (!scope.some(s => s.contains(el)) && !(!top && el.closest('nav'))) continue;
-      let hid = false; for (let p = el; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden') { hid = true; break; } }
-      if (hid) continue;
-      const r = document.createRange(); r.selectNodeContents(n);
-      let ell = null; for (let p = el; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).textOverflow === 'ellipsis') { ell = p; break; }
-      const er = ell && ell.getBoundingClientRect();
-      const rects = [...r.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5).map(q => ell ? { left: Math.min(q.left, er.right), right: Math.min(q.right, er.right), top: q.top, bottom: q.bottom, width: q.width, height: q.height } : q);
-      if (!rects.length) continue;
-      const box = ell ? { left: Math.min(r.getBoundingClientRect().left, er.right), right: Math.min(r.getBoundingClientRect().right, er.right), top: r.getBoundingClientRect().top, bottom: r.getBoundingClientRect().bottom } : r.getBoundingClientRect();
-      texts.push({ n, el, box, rects });
-    }
-    const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/)[0] : ''));
-    for (const t of texts) {
-      // outside the screen sideways
-      if (t.box.right > vw + 1 || t.box.left < -1) out.push('off-screen "' + t.n.nodeValue.trim().slice(0, 25) + '" ' + name(t.el));
-      // clipped by an ancestor that clips
-      for (let p = t.el; p && p !== document.body; p = p.parentElement) {
-        const cs = getComputedStyle(p);
-        if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') {
-          const pr = p.getBoundingClientRect();
-          const scrollsY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll');
-          const scrollsX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll');
-          if (!scrollsX && (t.box.right > pr.right + 1.5 || t.box.left < pr.left - 1.5)) { out.push('clipped sideways "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
-          if (!scrollsY && (t.box.bottom > pr.bottom + 1.5 || t.box.top < pr.top - 1.5)) { out.push('clipped vertically "' + t.n.nodeValue.trim().slice(0, 25) + '" by ' + name(p)); break; }
-        }
-  
-      }
-    }
-    // overlaps between text of different elements (not nested)
-    for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
-      const a = texts[i], b = texts[j];
-      if (a.el === b.el || !!a.el.closest('nav') !== !!b.el.closest('nav')) continue;
-      for (const ra of a.rects) for (const rb of b.rects) {
-        const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
-        if (ox > 2 && oy > 2.5) { out.push('overlap "' + a.n.nodeValue.trim().slice(0, 18) + '" / "' + b.n.nodeValue.trim().slice(0, 18) + '"'); }
-      }
-    }
-    return [...new Set(out)];
-  }
-`;
+// LAYOUT_PROBLEMS (what is wrong with the layout right now) is in helpers/layout.js
 
 test.describe('seeing: text size', () => {
   test('text sizes follow the browser\'s font-size setting and are unchanged at the default', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await seedA11y(page);
     await page.goto('/');
     // No font size in the stylesheet or in an inline style is in fixed pixels any more
@@ -3718,7 +3766,7 @@ test.describe('seeing: text size', () => {
   });
 
   test('on a touch screen the fields stay 16px or more at the default and grow with larger text', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'touch screen');
+    test.skip(!onSizingPhone(testInfo), 'touch screen');
     await seedA11y(page);
     await page.goto('/');
     await openView(page, 'Log Food');
@@ -3730,7 +3778,7 @@ test.describe('seeing: text size', () => {
   });
 
   test('nothing scrolls sideways, is cut off or overlaps at 130% and 160% text on a small phone', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
     test.setTimeout(120_000);
     await seedA11y(page);
     const closeAll = () => { document.querySelectorAll('.modal-backdrop.open').forEach(b => closeModal(b.id)); try { closeMacroBreakdown(); } catch (e) {} try { closeHistoryScreen(); } catch (e) {} try { closeTDEEWizard(); } catch (e) {} };
@@ -3773,7 +3821,7 @@ test.describe('seeing: text size', () => {
   });
 
   test('a bottom menu that wraps at larger text covers no sheet button, toast or "new version" button', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'sets its own screen sizes');
+    test.skip(!onSizingPhone(testInfo), 'sets its own screen sizes');
     await seedA11y(page);
     await page.goto('/');
     for (const [w, h] of [[390, 844], [320, 568]]) {
@@ -3813,7 +3861,7 @@ test.describe('seeing: text size', () => {
 
 test.describe('seeing: reduced motion', () => {
   test('with reduced motion asked for, sheets, bars and cards do not animate, but the spinner still turns', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await seedA11y(page);
     const motion = () => page.evaluate(() => {
       document.body.insertAdjacentHTML('beforeend', '<div id="spin-probe" class="spinner"></div>');
@@ -3860,7 +3908,7 @@ test.describe('seeing: charts', () => {
   const cells = (page, id) => page.locator(`#${id} tbody tr`).evaluateAll(rows => rows.map(r => [...r.children].map(c => c.textContent.trim())));
 
   test('Trends has a text summary, a table of every day with data, and series that differ by more than colour', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await seedCharts(page);
     await openView(page, 'Trends');
     const svg = page.locator('#trends-svg');
@@ -3888,7 +3936,7 @@ test.describe('seeing: charts', () => {
   });
 
   test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await seedCharts(page);
     // Weight chart on Today
     await expect(page.locator('#weight-chart-body svg')).toHaveAttribute('aria-label', /3 weigh-ins: 76.4 kg on .* to 75.5 kg on .*, lowest 75.5, highest 76.4/);
@@ -3912,7 +3960,7 @@ test.describe('seeing: charts', () => {
 
 test.describe('seeing: docs site', () => {
   test('with reduced motion asked for, the docs landing page stops its scroll animations and smooth scrolling', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     const state = () => page.evaluate(() => ({ behavior: getComputedStyle(document.documentElement).scrollBehavior, animations: document.getAnimations().length }));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.goto('/docs/index.html');
@@ -3923,7 +3971,7 @@ test.describe('seeing: docs site', () => {
   });
 
   test('the changelog has a main area and one top heading, and the feature pages do not skip heading levels', async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'does not depend on screen size');
+    test.skip(!onSizingPhone(testInfo), 'does not depend on screen size');
     await page.goto('/docs/changelog.html');
     await expect(page.locator('main')).toHaveCount(1);
     await expect(page.locator('h1')).toHaveCount(1);
@@ -3940,7 +3988,7 @@ test.describe('seeing: docs site', () => {
 // The page behind an open sheet is inert; if that were ever left behind, no tap would work.
 test.describe('closing a sheet, page or overlay leaves the app working', () => {
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
   });
   // Nothing left inert, hidden or marked, nothing on the stack, and a tap on the nav and on Today still work
   async function expectAlive(page, what) {
@@ -4024,7 +4072,7 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
 test.describe('speed: what is shown is always what is stored', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
     await page.addInitScript(() => { window.MT_FREEZE_SHARED = true; });
   });
@@ -4230,7 +4278,7 @@ test.describe('speed: what is shown is always what is stored', () => {
 test.describe('speed: storage meter', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
 
@@ -4293,7 +4341,7 @@ test.describe('speed: storage meter', () => {
 
 test.describe('on a computer', () => {
   test.use({ timezoneId: 'Europe/London' });
-  const desktopOnly = testInfo => test.skip(testInfo.project.name !== 'desktop-chrome', 'mouse and keyboard on a wide screen');
+  const desktopOnly = testInfo => test.skip(!onComputer(testInfo), 'mouse and keyboard on a wide screen');
   const food = name => ({ id: 'id-' + name, name, meal: 'Lunch', kcal: 100, protein: 1, carbs: 1, fat: 1, weight: 100 });
   const names = async page => (await stored(page, 'mt_logs'))[0].entries.map(e => e.name);
   const row = (page, name) => page.locator('#food-log-list .log-entry').filter({ hasText: name });
@@ -4393,7 +4441,9 @@ test.describe('on a computer', () => {
   test('with no camera, Log Food says so and a barcode can be typed', async ({ page }, testInfo) => {
     desktopOnly(testInfo);
     await page.addInitScript(() => {
-      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+      const none = () => Promise.reject(new DOMException('Requested device not found', 'NotFoundError'));
+      if (window.MediaDevices) MediaDevices.prototype.getUserMedia = none; // so it also takes effect in Safari (WebKit)
+      if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = none;
     });
     await seedDay(page);
     await page.goto('/');
@@ -4412,8 +4462,8 @@ test.describe('on a computer', () => {
   });
 
   test('sheets open with the cursor in their main field with a mouse, and not on a touch screen', async ({ page }, testInfo) => {
-    test.skip(!['desktop-chrome', DAY_PROJECT].includes(testInfo.project.name), 'one computer and one phone');
-    const mouse = testInfo.project.name === 'desktop-chrome';
+    test.skip(!onComputer(testInfo) && !onEnginePhone(testInfo), 'one computer and one phone per engine');
+    const mouse = onComputer(testInfo);
     await seedDay(page);
     await page.goto('/');
     const field = () => page.evaluate(() => document.activeElement.id);
@@ -4460,8 +4510,8 @@ test.describe('on a computer', () => {
   });
 
   test('the tour shows and points at what each step describes, in words for the device', async ({ page }, testInfo) => {
-    test.skip(!['desktop-chrome', DAY_PROJECT].includes(testInfo.project.name), 'one computer and one phone');
-    const mouse = testInfo.project.name === 'desktop-chrome';
+    test.skip(!onComputer(testInfo) && !onEnginePhone(testInfo), 'one computer and one phone per engine');
+    const mouse = onComputer(testInfo);
     await page.goto('/');
     await page.locator('#tour-welcome-backdrop').getByRole('button', { name: 'Start Tour' }).click();
     const seen = {};
@@ -4575,7 +4625,7 @@ test.describe('on a computer', () => {
 // that the docs pages (which have their own stricter policy) still work.
 test.describe('Content-Security-Policy', () => {
   test.beforeEach(async ({}, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
   });
 
   // Loads the app in a new context and returns the violations its page reports
@@ -4636,7 +4686,7 @@ test.describe('Content-Security-Policy', () => {
     });
   }
 
-  test('the label reader still runs where its worker falls under the page policy', async ({ page }) => {
+  test('the label reader still runs where its worker falls under the page policy', async ({ page, cspViolations }) => {
     test.setTimeout(60000);
     await page.goto('/');
     const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
@@ -4644,6 +4694,11 @@ test.describe('Content-Security-Policy', () => {
     await workerUnder(page, policy);
     await scanLabelUpload(page);
     await expect(page.locator('#ocr-raw-text')).toHaveValue(/250\s*kcal/i);
+    // Safari (WebKit) reports one refusal here: the reader's WebAssembly loader first tries to fetch
+    // the copy built into its own file (a data: address), and when that is refused it reads the copy
+    // in place. The scan above is the proof that it runs; any other refusal still fails the test.
+    const builtInCopy = m => /connect-src/.test(m) && /connect to data:|blocked data\b/.test(m);
+    cspViolations.splice(0, cspViolations.length, ...cspViolations.filter(m => !builtInCopy(m)));
   });
 
   test('a browser that refuses the label reader\'s WebAssembly gets a clear message, not a scan that never ends', async ({ page, cspViolations, pageErrors }) => {
@@ -4685,8 +4740,8 @@ test.describe('Content-Security-Policy', () => {
     }
   });
 
-  test('every docs page and the 404 page work under their own policy', async ({ page, context }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('every docs page and the 404 page work under their own policy', async ({ page, context, browserName }) => {
+    if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']); // Chromium's names
     const pages = fs.readdirSync(require('path').join(__dirname, '..', 'docs')).filter(f => f.endsWith('.html'));
     expect(pages.length).toBeGreaterThan(5);
     for (const f of pages) {
@@ -4713,7 +4768,7 @@ test.describe('Content-Security-Policy', () => {
 test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => {
   test.use({ timezoneId: 'Europe/London' });
   test.beforeEach(async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== DAY_PROJECT, 'does not depend on screen size');
+    test.skip(!onEnginePhone(testInfo), 'does not depend on screen size');
     await page.clock.install({ time: new Date('2026-12-01T12:00:00Z') });
   });
 
@@ -4861,6 +4916,7 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     expect(dialogs).toHaveLength(3);
     expect(dialogs[2]).toContain('Bring back what you had before the last restore');
     s = await allStorage(page);
+    delete s.mt_ios_storage_notice; // an iPhone notes when it showed its storage notice
     const expected = { ...before };
     delete expected.mt_tour_backup_mt_logs; delete expected.mt_tour_backup_mt_weight_log;
     expect(s).toEqual(expected);

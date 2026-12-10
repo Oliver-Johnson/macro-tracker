@@ -57,7 +57,8 @@ test('docs: What\'s New has exactly four cards, each with a title and a short li
 
 for (const [w, h] of SIZES) {
   test(`docs: all four What's New cards become visible after scrolling at ${w}x${h}`, async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== 'desktop-chrome', 'sets its own screen size');
+    // One computer per engine: the cards' scroll animation differs between Chrome, Safari and Firefox
+    test.skip(!['desktop-chrome', 'desktop-safari', 'desktop-firefox'].includes(testInfo.project.name), 'sets its own screen size');
     await page.setViewportSize({ width: w, height: h });
     await openDocs(page);
     const cards = page.locator('#whats-new article.wipe-card');

@@ -18,17 +18,20 @@ making changes, edit `index.html` directly.
 To try a change, serve the repo root with any static server (for example
 `python3 -m http.server`) and open it in a browser.
 
-The smoke tests in `tests/` drive the app in Playwright on Android, iPhone, iPad
-and desktop sizes. To run them locally in Chromium:
+The smoke tests in `tests/` drive the app in Playwright on 16 devices: Android
+phones (small, large, sideways), an Android tablet and a foldable, iPhones,
+iPads, and computers in Chrome, Edge, Safari and Firefox. To run them locally in
+Chromium:
 
 ```bash
-npm install --no-save playwright@1.56.1 && npx playwright install chromium
+npm install --no-save playwright@1.63.0 && npx playwright install chromium
 MT_BROWSERS=chromium npx playwright test -c tests/playwright.config.js
 ```
 
 That command also runs the checks on the docs pages (`tests/docs.spec.js`).
 
-CI runs the smoke tests in Chromium and WebKit, and checks that:
+Add `firefox` or `webkit` to `MT_BROWSERS` (and to `playwright install`) to run
+those engines too. CI runs each engine in a job of its own, and checks that:
 
 - the version string in `index.html` matches the cache name in `sw.js`
 - `docs/changelog.html` has an entry for the version in `index.html`
