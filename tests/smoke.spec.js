@@ -5113,7 +5113,11 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
     await page.evaluate(() => openHistoryScreen()); await page.locator('.history-back').click(); await expectAlive(page, 'Macro History');
     await page.evaluate(() => openTDEEWizard()); await page.locator('.ob-close-btn').click(); await expectAlive(page, 'wizard');
     await page.evaluate(() => { switchView('recipes'); openCreateRecipe(); addRecipeIngredient('manual'); });
-    await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
+    // Back closes only the top sheet. Escape waits until it has: in WebKit an Escape handled before Back
+    // arrives leaves the recipe sheet open, which a fixed 100ms wait could not rule out on a busy computer
+    await page.evaluate(() => history.back());
+    await expect.poll(() => page.evaluate(() => overlayStack), 'nested: Back').toEqual(['recipe-edit-modal']);
+    await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
     // A sheet open while the nav is used to change view
     await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
     // Log opens the weight sheet straight away
