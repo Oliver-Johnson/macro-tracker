@@ -18,7 +18,9 @@ jobs:
   smoke:
     name: smoke (${{ matrix.engine }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # Longer than master's 25 minutes: on the beta the Chromium job also runs the two-way sync tests
+    # (one at a time, about 4 minutes) and the beta's own tests, about 23 minutes of tests in all
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
