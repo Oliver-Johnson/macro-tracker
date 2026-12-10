@@ -1323,6 +1323,25 @@ test.describe('visual styles', () => {
     }
   });
 
+  test('Bold: the floating menu keeps one row on a phone, and wraps inside the screen only with larger text', async ({ page }, testInfo) => {
+    test.skip(!['android-galaxy-s8', 'android-narrow-320'].includes(testInfo.project.name), 'two phone sizes are enough');
+    await seedStyle(page, 'bold');
+    await page.goto('/');
+    const menu = () => page.evaluate(() => {
+      const nav = document.querySelector('nav'), r = nav.getBoundingClientRect();
+      const tops = [...nav.querySelectorAll('button')].filter(b => b.offsetParent).map(b => Math.round(b.getBoundingClientRect().top));
+      return { rows: new Set(tops).size, left: r.left, right: r.right, screen: innerWidth };
+    });
+    const normal = await menu();
+    expect(normal.rows).toBe(1);
+    // Larger text (master #34 lets the menu wrap): it stays on the screen
+    await page.evaluate(() => { document.documentElement.style.fontSize = '160%'; });
+    const big = await menu();
+    expect(big.rows).toBeLessThanOrEqual(2);
+    expect(big.left).toBeGreaterThanOrEqual(0);
+    expect(big.right).toBeLessThanOrEqual(big.screen);
+  });
+
   test('Bold: the menu stays when a switch or other control takes focus, and hides only for a really open keyboard', async ({ page }, testInfo) => {
     test.skip(!['android-galaxy-s8', 'iphone-se'].includes(testInfo.project.name), 'two phone sizes are enough');
     // A stand-in for the browser's visual viewport that the test can shrink, as an on-screen keyboard does
@@ -4912,6 +4931,14 @@ test.describe('seeing: charts', () => {
     // The table stays open when the range changes
     await page.getByRole('button', { name: '2W' }).click();
     await expect(page.locator('#trends-table details')).toHaveAttribute('open', '');
+    // 6 months and a year show weeks (beta): the summary and table say so
+    await page.getByRole('button', { name: '6M' }).click();
+    const weekly = await svg.getAttribute('aria-label');
+    expect(weekly).toMatch(/^Calories and weight, \d+ weeks from /);
+    expect(weekly).toMatch(/kcal a day over \d+ weeks? with food logged/);
+    expect(weekly).toContain('kg in the week of');
+    expect(weekly).not.toContain(' days');
+    await expect(page.locator('#trends-table th').first()).toHaveText('Week of');
   });
 
   test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
