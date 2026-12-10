@@ -18,7 +18,7 @@ making changes, edit `index.html` directly.
 To try a change, serve the repo root with any static server (for example
 `python3 -m http.server`) and open it in a browser.
 
-The smoke tests in `tests/` drive the app in Playwright on 18 devices: Android
+The smoke tests in `tests/` drive the app in Playwright on 16 devices: Android
 phones (small, large, sideways), an Android tablet and a foldable, iPhones,
 iPads, and computers in Chrome, Edge, Safari and Firefox. To run them locally in
 Chromium:

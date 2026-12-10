@@ -192,7 +192,9 @@ test('fresh load shows the welcome screen with nothing broken', async ({ page })
   for (const label of ['Start Tour', 'Skip Tutorial']) {
     const btn = welcome.getByRole('button', { name: label });
     await expect(btn).toBeVisible();
-    await btn.scrollIntoViewIfNeeded(); // a phone held sideways is too short for the whole card
+    // A phone held sideways is too short for the whole card; upright, it must fit without scrolling
+    const vp = page.viewportSize();
+    if (vp.width > vp.height) await btn.scrollIntoViewIfNeeded();
     await expectInsideViewport(page, btn, `"${label}" button`);
   }
 
@@ -3308,20 +3310,23 @@ test.describe('keeping data and installing', () => {
     await expect(page.getByRole('button', { name: 'Ask browser to keep data' }), 'the person can still ask from Settings').toBeVisible();
   });
 
-  test('a no given in the browser tab does not stop the installed app asking once', async ({ page }) => {
-    await mockKeepData(page, false, false);
-    await mockStandalone(page);
-    await seedReturningUser(page);
-    await page.addInitScript(() => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', 'denied'); } });
-    await page.goto('/');
-    await quickAdd(page, SNACK);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
-    expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
-    await page.reload();
-    await quickAdd(page, { ...SNACK, name: 'Second snack' });
-    await page.waitForTimeout(200);
-    expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
-  });
+  // 'asked': the tab's request was never answered (Firefox waits for the person)
+  for (const inTab of ['denied', 'asked']) {
+    test(`a request made in the browser tab ('${inTab}') does not stop the installed app asking once`, async ({ page }) => {
+      await mockKeepData(page, false, false);
+      await mockStandalone(page);
+      await seedReturningUser(page);
+      await page.addInitScript(v => { if (!sessionStorage.getItem('mt_t_pref')) { sessionStorage.setItem('mt_t_pref', '1'); localStorage.setItem('mt_persist_asked', v); } }, inTab);
+      await page.goto('/');
+      await quickAdd(page, SNACK);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('mt_persist_asked'))).toBe('denied-app');
+      expect(await page.evaluate(() => window.__persistCalls)).toBe(1);
+      await page.reload();
+      await quickAdd(page, { ...SNACK, name: 'Second snack' });
+      await page.waitForTimeout(200);
+      expect(await page.evaluate(() => window.__persistCalls), 'asked once in the app, then never again').toBe(0);
+    });
+  }
 
   test.describe('in Safari on a Mac', () => {
     test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15' });
@@ -3521,15 +3526,16 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Escape');
     // Settings: the three folded sections
     await openViewByKey('Settings');
+    // Each opened section's own controls come next, before the next section
+    const inside = { 'appearance-body': ['#theme-btn-light', 'theme button'], 'data-body': ['button[onclick*="exportData"]', 'Export JSON'] };
     for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
       const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
       expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
       await page.keyboard.press('Enter');
       await expect(page.locator('#' + body)).toBeVisible();
       await expect(header).toHaveAttribute('aria-expanded', 'true');
+      if (inside[body]) expect(await tabUntil(page, inside[body][0]), inside[body][1]).toBe(true);
     }
-    expect(await tabUntil(page, '#theme-btn-light'), 'theme button').toBe(true);
-    expect(await tabUntil(page, 'button[onclick*="exportData"]'), 'Export JSON').toBe(true);
     // Wizard choices
     await page.evaluate(() => {
       openTDEEWizard();
