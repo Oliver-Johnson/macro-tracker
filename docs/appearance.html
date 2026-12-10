@@ -2,14 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Themes & Appearance — Macrolog</title>
+  <title>Appearance — Macrolog</title>
   <meta name="description" content="Change how Macrolog looks: dark, light or automatic, one of seven visual styles, and which tabs and Today sections to show.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 
   <style>
     :root {
@@ -96,57 +95,12 @@
       color: var(--sc-ink-soft);
     }
 
-    .chapter-marker { display: flex; align-items: center; gap: var(--sc-4); margin-bottom: var(--sc-9); }
-    .chapter-marker__text {
-      font-family: var(--sc-font-text);
-      font-size: 0.7rem;
-      font-weight: 500;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--sc-ink-soft);
-      white-space: nowrap;
-    }
-    .chapter-marker__rule { flex: 1; height: 1px; background: var(--sc-border); }
-
     .wrap {
       max-width: 1160px;
       margin: 0 auto;
       padding-left: var(--sc-gutter);
       padding-right: var(--sc-gutter);
     }
-
-    .site-header {
-      position: sticky; top: 0; z-index: 100;
-      background: rgba(10, 10, 14, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--sc-border);
-      padding: var(--sc-4) var(--sc-gutter);
-      display: flex; align-items: center; justify-content: space-between; gap: var(--sc-6);
-    }
-    @media (prefers-color-scheme: light) { .site-header { background: rgba(248, 247, 244, 0.88); } }
-    .site-logo { display: flex; align-items: center; gap: var(--sc-3); text-decoration: none; color: var(--sc-ink); }
-    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
-    .site-logo__name { font-family: var(--sc-font-display); font-size: 1.1rem; letter-spacing: -0.01em; }
-    .site-nav { display: flex; align-items: center; gap: var(--sc-6); }
-    .site-nav__cta {
-      display: inline-flex; align-items: center; gap: var(--sc-2);
-      font-size: 0.85rem; font-weight: 500; color: #fff;
-      background: var(--sc-accent); padding: 7px 16px; border-radius: 64px;
-      text-decoration: none; transition: opacity 0.2s, transform 0.15s;
-    }
-    .site-nav__cta:hover { opacity: 0.88; text-decoration: none; transform: translateY(-1px); }
-    .site-nav__cta:focus-visible { outline: 2px solid var(--sc-accent2); outline-offset: 3px; }
-    .site-nav__cta:active { transform: translateY(0); }
-
-    .breadcrumb {
-      max-width: 1160px; margin: 0 auto;
-      padding: var(--sc-6) var(--sc-gutter) 0;
-      font-size: 0.8rem; color: var(--sc-ink-soft);
-    }
-    .breadcrumb a { color: var(--sc-ink-soft); text-decoration: none; }
-    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
-    .breadcrumb__sep { margin: 0 8px; opacity: 0.5; }
 
     .page-hero { padding-top: var(--sc-9); padding-bottom: var(--sc-8); }
     .page-hero .t-label { display: block; margin-bottom: var(--sc-4); }
@@ -158,16 +112,6 @@
       border-top: 1px solid var(--sc-border);
       border-bottom: 1px solid var(--sc-border);
     }
-
-    footer {
-      border-top: 1px solid var(--sc-border);
-      padding: var(--sc-8) var(--sc-gutter);
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sc-4);
-    }
-    .footer__links { display: flex; align-items: center; gap: var(--sc-5); flex-wrap: wrap; }
-    .footer__links a { font-size: 0.82rem; color: var(--sc-ink-soft); text-decoration: none; }
-    .footer__links a:hover { color: var(--sc-ink); }
-    .footer__copy { font-size: 0.78rem; color: var(--sc-ink-soft); }
 
     /* ══ Appearance: display modes ══ */
     .mode-grid {
@@ -253,7 +197,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="site-header" role="banner">
+  <header class="site-header">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
       <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="30" height="30" rx="7" fill="#6c63ff"/>
@@ -265,13 +209,36 @@
       </svg>
       <span class="site-logo__name">Macrolog</span>
     </a>
-    <nav class="site-nav" role="navigation" aria-label="Main">
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
       <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <a href="index.html">Docs</a><span class="breadcrumb__sep">/</span>Themes & Appearance
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Appearance</li>
+    </ol>
   </nav>
 
   <main id="main">
@@ -287,7 +254,7 @@
     <section style="padding-top: 0;">
       <div class="wrap">
         <div class="chapter-marker">
-          <span class="chapter-marker__text">Base Display Mode</span>
+          <span class="chapter-marker__text">01 — Base Display Mode</span>
           <span class="chapter-marker__rule"></span>
         </div>
         <div class="mode-grid">
@@ -314,7 +281,7 @@
     <section class="section-alt">
       <div class="wrap">
         <div class="chapter-marker">
-          <span class="chapter-marker__text">Tabs &amp; Sections</span>
+          <span class="chapter-marker__text">02 — Tabs &amp; Sections</span>
           <span class="chapter-marker__rule"></span>
         </div>
         <p class="t-lead">Both lists are in <strong>Settings › Appearance</strong>. Each item has a switch.</p>
@@ -324,16 +291,16 @@
     </section>
 
     <!-- Section 2: Styles (beta only) -->
-    <section>
+    <section id="styles">
       <div class="wrap">
         <div class="chapter-marker">
-          <span class="chapter-marker__text">Styles</span>
+          <span class="chapter-marker__text">03 — Styles</span>
           <span class="chapter-marker__rule"></span>
         </div>
 
         <div class="callout">
           <span class="callout__icon" aria-hidden="true">✨</span>
-          <span>You are on the beta, which has seven styles: Current (the usual look) and six others that are not in the main app yet. Pick one under <strong>Settings › Appearance › Style</strong>. Each one works with Dark, Light and Auto. Your choice stays on this device and is kept when you use Clear All Data.</span>
+          <span>You are on the beta, which has seven styles: Current (the main app’s look) and six others that are not in the main app yet. Pick one under <strong>Settings › Appearance › Style</strong>. Each one works with Dark, Light and Auto. Your choice stays on this device: it is not synced, it is in your backups, and it is kept when you use Clear All Data.</span>
         </div>
 
         <div class="theme-grid">
@@ -342,14 +309,14 @@
               <span class="theme-card__swatch" style="background:#6c63ff;"></span>
               <h2>Current</h2>
             </div>
-            <p>The classic — purple accents on deep dark.</p>
+            <p>The main app’s own look: purple accents, on deep dark in Dark and on a light background in Light.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
               <span class="theme-card__swatch" style="background:#c6ff3a;"></span>
               <h2>Bold</h2>
             </div>
-            <p>High-contrast lime on near-black. Today shows a large calorie figure and three coloured tiles for protein, carbs and fat instead of the ring and bars, and the menu floats at the bottom as a pill.</p>
+            <p>High-contrast lime on near-black. Today shows a large calorie figure and three coloured tiles for protein, carbs and fat instead of the ring and bars, and hides the stat chips, the sugar warning and the ✎ Targets button. On a phone the menu floats at the bottom as a pill.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
@@ -363,7 +330,7 @@
               <span class="theme-card__swatch" style="background:#8ba888;"></span>
               <h2>Zen</h2>
             </div>
-            <p>Muted sage green, very quiet. Today shows one large calorie figure and a single line of macros. It hides the calorie ring, the macro bars, the streak chips, the meal subtotals and the ✎ Targets button.</p>
+            <p>Muted sage green, very quiet. Today shows one large calorie figure and a single line of macros. It hides the calorie ring, the macro bars, the sugar warning, the streak chips, the meal subtotals and the ✎ Targets button.</p>
           </div>
           <div class="theme-card">
             <div class="theme-card__head">
@@ -390,15 +357,38 @@
       </div>
     </section>
 
+    <section class="related-guides" aria-labelledby="related-guides-title">
+      <div class="related-guides__inner">
+        <h2 class="related-guides__title" id="related-guides-title">Related guides</h2>
+        <ul class="related-guides__list">
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="install.html">Installing</a>
+            <p class="related-guides__desc">Add Macrolog to your home screen or your computer.</p>
+          </li>
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="today.html">Today, targets and history</a>
+            <p class="related-guides__desc">The Today screen, your daily targets and looking back at earlier days.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
   </main>
 
-  <footer>
-    <div class="footer__links">
-      <a href="index.html">Docs</a>
-      <a href="https://macroslog.co.uk/">Open App</a>
-      <a href="changelog.html">Changelog</a>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">macroslog.co.uk</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
     </div>
-    <div class="footer__copy">Macrolog — precision macro tracking, private and yours.</div>
   </footer>
 
 </body>

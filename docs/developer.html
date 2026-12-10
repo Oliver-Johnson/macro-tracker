@@ -2,14 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Developer &amp; AI Features — Macrolog</title>
+  <title>Developer and AI — Macrolog</title>
   <meta name="description" content="Self-host the Macrolog sync server, access your macros remotely via Cloudflare tunnel, and plug in your own AI provider for meal descriptions and summaries.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 
   <style>
     /* ── Design tokens ── */
@@ -124,28 +123,6 @@
       color: var(--sc-ink-soft);
     }
 
-    /* ── Chapter marker ── */
-    .chapter-marker {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-4);
-      margin-bottom: var(--sc-7);
-    }
-    .chapter-marker__text {
-      font-family: var(--sc-font-text);
-      font-size: 0.7rem;
-      font-weight: 500;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--sc-ink-soft);
-      white-space: nowrap;
-    }
-    .chapter-marker__rule {
-      flex: 1;
-      height: 1px;
-      background: var(--sc-border);
-    }
-
     /* ── Layout utilities ── */
     .wrap {
       max-width: 1160px;
@@ -153,91 +130,6 @@
       padding-left: var(--sc-gutter);
       padding-right: var(--sc-gutter);
     }
-
-    /* ── Header ── */
-    .site-header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(10, 10, 14, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--sc-border);
-      padding: var(--sc-4) var(--sc-gutter);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-6);
-    }
-
-    @media (prefers-color-scheme: light) {
-      .site-header { background: rgba(248, 247, 244, 0.88); }
-    }
-
-    .site-logo {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-3);
-      text-decoration: none;
-      color: var(--sc-ink);
-    }
-    .site-logo:hover { text-decoration: none; }
-    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
-    .site-logo__name {
-      font-family: var(--sc-font-display);
-      font-size: 1.1rem;
-      letter-spacing: -0.01em;
-    }
-
-    .site-nav {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-6);
-    }
-    .site-nav__cta {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sc-2);
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: #fff;
-      background: var(--sc-accent);
-      padding: 7px 16px;
-      border-radius: 64px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s;
-    }
-    .site-nav__cta:hover {
-      opacity: 0.88;
-      text-decoration: none;
-      transform: translateY(-1px);
-    }
-    .site-nav__cta:focus-visible {
-      outline: 2px solid var(--sc-accent2);
-      outline-offset: 3px;
-    }
-    .site-nav__cta:active { transform: translateY(0); }
-
-    /* ── Breadcrumb ── */
-    .breadcrumb {
-      border-bottom: 1px solid var(--sc-border);
-      background: var(--sc-canvas);
-    }
-    .breadcrumb__inner {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: var(--sc-4) var(--sc-gutter);
-      font-size: 0.82rem;
-      color: var(--sc-ink-soft);
-    }
-    .breadcrumb a {
-      color: var(--sc-ink-soft);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
-    .breadcrumb__sep { margin: 0 var(--sc-2); color: var(--sc-border); }
-    .breadcrumb__current { color: var(--sc-ink); }
 
     /* ── Page hero ── */
     .page-hero {
@@ -349,41 +241,6 @@
       background: rgba(108,99,255,0.18);
     }
 
-    /* ── Footer ── */
-    footer {
-      border-top: 1px solid var(--sc-border);
-      padding: var(--sc-8) var(--sc-gutter);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-4);
-    }
-    .footer__cta {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sc-2);
-      font-size: 0.95rem;
-      font-weight: 500;
-      color: #fff;
-      background: var(--sc-accent);
-      padding: 11px 24px;
-      border-radius: 64px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
-    }
-    .footer__cta:hover {
-      opacity: 0.9;
-      transform: translateY(-2px);
-      box-shadow: 0 8px 32px rgba(108, 99, 255, 0.35);
-      text-decoration: none;
-    }
-    .footer__cta:active { transform: translateY(0); }
-    .footer__copy {
-      font-size: 0.82rem;
-      color: var(--sc-ink-soft);
-    }
-
     /* ── Code blocks ── */
     pre {
       white-space: pre;
@@ -445,8 +302,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <!-- ── Header ── -->
-  <header class="site-header" role="banner">
+  <header class="site-header">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
       <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="30" height="30" rx="7" fill="#6c63ff"/>
@@ -458,19 +314,36 @@
       </svg>
       <span class="site-logo__name">Macrolog</span>
     </a>
-
-    <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
-  <!-- ── Breadcrumb ── -->
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <div class="breadcrumb__inner">
-      <a href="index.html">Docs</a>
-      <span class="breadcrumb__sep">/</span>
-      <span class="breadcrumb__current">Developer &amp; AI</span>
-    </div>
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Developer and AI</li>
+    </ol>
   </nav>
 
   <main id="main">
@@ -496,7 +369,7 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Sync across every device.</h2>
           <p class="t-body">
-            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself, so the copy of your log is on a computer you control. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Every phone, tablet and computer that points at the same server shares one log: add a meal on your phone and it appears on your desktop, and the other way round.
+            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Every phone, tablet and computer that points at the same server shares one log: add a meal on your phone and it appears on your desktop, and the other way round. It does not replace a backup file, because a delete on one device deletes on all of them (see <a href="backup.html">Backing up your data</a>).
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
@@ -504,7 +377,7 @@
             <li>Requires <strong>Python 3.9</strong> or later (install the dependencies in a virtual environment).</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only.</li>
+            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only. In that case, enter <strong>http://localhost:5001</strong> as the address in Macrolog, on that same computer (some browsers may still refuse it).</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
             <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you. Set <strong>SYNC_DATA_DIR</strong> to use another folder. Before an upload changes the log file, the previous copy is saved in a <strong>backups</strong> folder beside it (the newest 10 plus one per day for 14 days: at most 24 copies, each about the size of the log file). If that copy cannot be written, or the saved log file is damaged, the upload is refused and the file is left as it was. Uploads up to 32 MB are accepted (<strong>SYNC_MAX_UPLOAD_MB</strong> changes that).</li>
             <li>A wrong key gets a 401 with a JSON body. Two-way sync&#8217;s own refusals are JSON too, and the app shows their text; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
@@ -522,15 +395,15 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Connecting Macrolog</h3>
           <ul class="step-list">
-            <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>. This shows the Sync Server card.</li>
-            <li>In <strong>Settings → Sync Server</strong>, enter your server's HTTPS address (see Remote Access below), e.g. <strong>https://your-tunnel.trycloudflare.com</strong>, and the API key, then tap <strong>Save</strong>.</li>
-            <li>Saving syncs straight away. After that Macrolog syncs a few seconds after each change, when you open it, and every couple of minutes while it's open. <strong>⇅ Sync</strong> on the Today page syncs now.</li>
-            <li>Repeat on each device, using the same address and key.</li>
+            <li><span>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>. This shows the Sync Server card.</span></li>
+            <li><span>In <strong>Settings → Sync Server</strong>, enter your server's HTTPS address (see Remote Access below), e.g. <strong>https://your-tunnel.trycloudflare.com</strong>, and the API key, then tap <strong>Save</strong>.</span></li>
+            <li><span>Saving syncs straight away. After that Macrolog syncs a few seconds after each change, when you open it, and every couple of minutes while it's open. <strong>⇅ Sync</strong> on the Today page, or <strong>Sync now</strong> in the Sync Server card, syncs now.</span></li>
+            <li><span>Repeat on each device, using the same address and key.</span></li>
           </ul>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">How sync works</h3>
           <ul class="doc-list">
-            <li>Food entries, notes, weight, water, exercise, fasts, recipes, custom foods, targets and settings all sync. Theme, display choices, AI settings and the sync settings stay on each device.</li>
+            <li>Food entries, notes, weight, water, exercise, fasts, recipes, custom foods, targets and settings all sync. Theme, style, display choices, scanned products, AI settings and summaries, and the sync settings stay on each device.</li>
             <li>Changes merge item by item, so edits on two devices don't overwrite each other. If both devices changed the same entry, the last device to sync keeps its version, and an edit beats a delete. Water added on two devices on the same day is added together.</li>
             <li>Deleting only ever happens when someone presses a delete button. If a device loses data some other way (for example, the browser clears its storage), the next sync brings it back from the server.</li>
             <li>Macrolog pauses the sync and asks first if deletions made on another device are unusually large, if something other than the app has written deletions to the server, or if you point the app at a server that already holds a different log. The <strong>Sync</strong> button on Today then says <strong>Sync paused</strong>. Tap it, or tap <strong>Sync now</strong> in Settings, to see what would be deleted and choose what to do.</li>
@@ -556,7 +429,7 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">1 — LAN only</h3>
           <p class="t-body">
-            Connect while on the same Wi-Fi network using the server's local IP address. Macrolog is served over HTTPS, and browsers block it from talking to a plain <strong>http://</strong> address, so this only works if you put the server behind HTTPS yourself (for example with a reverse proxy and a certificate). For most setups, a tunnel below is easier.
+            Connect while on the same Wi-Fi network using the server's local IP address. Macrolog is served over HTTPS, and browsers block it from talking to a plain <strong>http://</strong> address, so another device on your Wi-Fi will not work unless you put the server behind HTTPS yourself (for example with a reverse proxy and a certificate). Macrolog lets you save an http:// address, but the browser may still refuse to use it. For most setups, a tunnel below is easier.
           </p>
 
           <h3 class="t-label" style="margin-top: var(--sc-7); margin-bottom: var(--sc-4);">2 — Cloudflare Quick Tunnel <span style="color: var(--sc-ink-soft); font-weight: 400;">(simplest)</span></h3>
@@ -586,7 +459,10 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
         <div class="chapter-body">
           <h2 id="ch03" class="t-display-sm">Bring your own AI.</h2>
           <p class="t-body">
-            AI features require an API key from one of the supported providers. All processing happens through the API you choose — your key is stored in your browser on that device, and the summaries it generates are saved there too.
+            AI features require an API key from one of the supported providers. All processing happens through the API you choose — your key is stored in your browser on that device, and the summaries it generates are saved there too. The key is sent to the provider you chose with each request, and to no one else.
+          </p>
+          <p class="t-body">
+            <strong>What is sent:</strong> for Describe, the text you type; for the daily summary, the date, that day's foods with their calories and macros, the day's totals (including fibre) and your targets; for the weekly review, the date the week starts, each day's totals and your targets. Nothing else, and no photos. It goes straight from your browser to the provider you chose.
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Supported providers</h3>
@@ -599,9 +475,9 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">Setting up</h3>
           <ul class="step-list">
-            <li>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>.</li>
-            <li>In the <strong>AI Features</strong> card, switch on <strong>Enable AI</strong>, choose your <strong>provider</strong> and paste your <strong>API key</strong>.</li>
-            <li>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food (it shows as soon as Developer Mode is on).</li>
+            <li><span>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>.</span></li>
+            <li><span>In the <strong>AI Features</strong> card, switch on <strong>Enable AI</strong>, choose your <strong>provider</strong> and paste your <strong>API key</strong>.</span></li>
+            <li><span>Leave <strong>Model override</strong> blank to use the default, then tap <strong>Save</strong>. A <strong>✨ Describe</strong> tab appears in Log Food (it shows as soon as Developer Mode is on).</span></li>
           </ul>
 
           <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">What AI can do</h3>
@@ -624,12 +500,39 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
       </div>
     </section>
 
+    <section class="related-guides" aria-labelledby="related-guides-title">
+      <div class="related-guides__inner">
+        <h2 class="related-guides__title" id="related-guides-title">Related guides</h2>
+        <ul class="related-guides__list">
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="backup.html">Backing up your data</a>
+            <p class="related-guides__desc">Export a backup file, and move your log to a new phone or computer.</p>
+          </li>
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="install.html">Installing</a>
+            <p class="related-guides__desc">Add Macrolog to your home screen or your computer.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
   </main>
 
-  <!-- ── Footer ── -->
-  <footer role="contentinfo">
-    <a class="footer__cta" href="https://macroslog.co.uk">Open Macrolog &rarr;</a>
-    <span class="footer__copy">macroslog.co.uk &middot; Free &amp; private</span>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">macroslog.co.uk</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
+    </div>
   </footer>
 
   <script>
