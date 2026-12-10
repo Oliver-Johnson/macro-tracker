@@ -1485,6 +1485,44 @@ test.describe('visual styles', () => {
         expect(faults, where).toEqual([]);
         await expectNoHorizontalOverflow(page);
       }
+      // A five-digit day at the largest size still fits the figure's box
+      const wide = await page.evaluate(() => {
+        const e = document.getElementById('big-kcal-val');
+        e.textContent = '17,727';
+        return { scroll: e.scrollWidth, box: e.clientWidth };
+      });
+      expect(wide.scroll, `${style}, text at 160%, "17,727" is wider than its box`).toBeLessThanOrEqual(wide.box + 1);
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    }
+  });
+
+  // Bold's menu floats over the page and is only as wide as its buttons: on a phone held sideways or a
+  // tablet it is less than half the window, and the last button of a page must still clear it.
+  test('Bold: the floating menu leaves the last button clear on a phone held sideways and on a tablet', async ({ page }, testInfo) => {
+    test.skip(!onSizingPhone(testInfo), 'small phones, one per engine');
+    await seedStyle(page, 'bold');
+    await page.goto('/');
+    await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())));
+    const { width, height } = page.viewportSize();
+    for (const size of [{ width: height, height: width }, { width: 768, height: 1024 }]) {
+      await page.setViewportSize(size);
+      await page.waitForFunction(w => innerWidth === w, size.width);
+      await openView(page, 'Log Food');
+      await page.locator('#view-log .tabs').getByRole('button', { name: /Quick/ }).click();
+      await expect(page.locator('#log-quickadd')).toBeVisible();
+      for (const pct of [100, 130, 160]) {
+        await page.evaluate(p => { document.documentElement.style.fontSize = p + '%'; }, pct);
+        // Two frames for the menu's observer to measure it, then scroll to the end of the page
+        // (on a phone Quick Add scrolls inside the page too, so both go to their ends)
+        const gap = await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+          for (const id of ['log-quickadd', 'view-log']) { const el = document.getElementById(id); el.scrollTop = el.scrollHeight; }
+          requestAnimationFrame(() => {
+            const add = [...document.querySelectorAll('#log-quickadd button')].find(b => b.textContent.trim() === 'Add to Log');
+            done(Math.round(document.querySelector('nav').getBoundingClientRect().top - add.getBoundingClientRect().bottom));
+          });
+        }))));
+        expect(gap, `${size.width}x${size.height}, text at ${pct}%: Add to Log ends ${-gap}px under the menu`).toBeGreaterThanOrEqual(0);
+      }
       await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     }
   });

@@ -857,7 +857,7 @@
   /* The big figure shrinks to the width it has (a five-digit day, larger text on a small phone), and its
      line is as tall as its text, so it never runs off the screen or into the lines above and below */
   html.style-zen .big-cal { container-type: inline-size; }
-  html.style-zen .big-cal-val { font-size: 4.5rem; font-size: min(4.5rem, 37cqi); font-weight: 200; line-height: 1.22; color: var(--text); }
+  html.style-zen .big-cal-val { font-size: 4.5rem; font-size: min(4.5rem, 35cqi); font-weight: 200; line-height: 1.22; color: var(--text); }
   html.style-zen .big-cal-sub { font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
   html.style-zen .big-cal-sub b { font-weight: 400; }
   /* With larger text the line breaks between the macros, never inside one */
@@ -7386,11 +7386,14 @@ const ERROR_MESSAGE = /^(Enter |Please |Fill in|Check your|Add at least|Import f
 
 // With larger text the bottom menu wraps onto two or three rows. --nav-h holds its height (0 when it is the
 // desktop sidebar), so the toast, the "new version" button and the bottom of every sheet stay above it.
+// (beta: the sidebar is told by its column layout, not its width: Bold's floating menu is only as wide
+// as its buttons, often less than half a phone held sideways or a tablet, and it still needs room)
 function measureNav() {
   const n = document.querySelector('nav');
   if (!n) return;
   const r = n.getBoundingClientRect();
-  document.documentElement.style.setProperty('--nav-h', (r.width > window.innerWidth / 2 ? Math.ceil(r.height) : 0) + 'px');
+  const sidebar = getComputedStyle(n).flexDirection === 'column';
+  document.documentElement.style.setProperty('--nav-h', (sidebar ? 0 : Math.ceil(r.height)) + 'px');
 }
 measureNav();
 if (window.ResizeObserver) new ResizeObserver(measureNav).observe(document.querySelector('nav'));
