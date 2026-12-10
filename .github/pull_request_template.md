@@ -6,7 +6,7 @@
 - [ ] `docs/changelog.html` has an entry for this version, What's New is updated, and any feature guide in `docs/` that describes what changed is updated
 - [ ] `manifest.json` is still valid JSON
 - [ ] The app works offline after the change (PWA service worker caches correctly)
-- [ ] CI passes (no broken symlinks, `.nojekyll` present, `index.html` and `sw.js` versions match, no conflict markers; smoke tests on Chromium and WebKit)
+- [ ] CI passes (no broken symlinks, `.nojekyll` present, `index.html` and `sw.js` versions match, `docs/changelog.html` has an entry for the version, no conflict markers; smoke tests on Chromium and WebKit; the sync server's own tests)
 
 ## What this changes
 

@@ -28,13 +28,23 @@ npm install --no-save playwright@1.63.0 && npx playwright install chromium
 MT_BROWSERS=chromium npx playwright test -c tests/playwright.config.js
 ```
 
+That command also runs the checks on the docs pages (`tests/docs.spec.js`).
+
 Add `firefox` or `webkit` to `MT_BROWSERS` (and to `playwright install`) to run
 those engines too. CI runs each engine in a job of its own, and checks that:
 
 - the version string in `index.html` matches the cache name in `sw.js`
+- `docs/changelog.html` has an entry for the version in `index.html`
 - `.nojekyll` is present, so GitHub Pages serves the site as is
 - there are no broken symlinks
 - there are no leftover merge conflict markers
+- the sync server's own tests pass (to run them, go to the `sync-server` folder and
+  run `python -m unittest test_auth`)
+
+If you change `index.html` or `sw.js`, bump the version (`Version YYYY-MM-DD.N` in
+`index.html`, and the same version in `CACHE_NAME` and `APP_VERSION` in `sw.js`), add
+an entry at the top of `docs/changelog.html`, and keep the four What's New cards in
+`docs/index.html` current.
 
 Before submitting a PR, check that CI passes.
 
