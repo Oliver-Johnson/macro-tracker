@@ -276,7 +276,8 @@
   .streak-badge { display: inline-flex; align-items: center; gap: 4px; background: rgba(249,115,22,0.15); color: var(--fat); border-radius: 20px; padding: 3px 10px; font-size: 0.75rem; font-weight: 700; }
 
   /* ─── Stat chips (Feature 5) ─── */
-  .stat-chips { display: flex; gap: 8px; margin-bottom: 12px; }
+  /* With large text on a small phone the chips take a second row rather than run off the screen */
+  .stat-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .stat-chip { flex: 1; background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; text-align: center; }
   .stat-chip-val { font-size: 0.9375rem; font-weight: 700; color: var(--accent2); }
   /* 10.5px with no extra letter spacing: a little bigger than before, and it still breaks into the same lines on every phone */
@@ -1447,7 +1448,7 @@
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-09.2</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-10.1</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
