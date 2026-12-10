@@ -5798,18 +5798,24 @@ test.describe('Content-Security-Policy', () => {
   // app opened over http (like these tests) can still reach a server on the local network
   test('sync reaches a server on https, on this computer and on the local network', async ({ page }) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001']) {
-      const seen = [];
+    const servers = ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001'];
+    // Every server answers until the test ends. The app goes on syncing in the background (the sync it
+    // starts as it opens, a retry a second later), so taking a server's route away while one of its
+    // requests was on the way failed the test now and then ("Route is already handled"), and a request
+    // that then reached the closed port was an error on the page in Safari's engine.
+    const seen = Object.fromEntries(servers.map(s => [s, []]));
+    for (const server of servers) {
       await page.route(server + '/**', route => {
-        seen.push(route.request().method());
+        seen[server].push(route.request().method());
         return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"logs":[]}' });
       });
+    }
+    for (const server of servers) {
       await seedWith(page, {});
       await page.addInitScript(s => localStorage.setItem('syncServerUrl', s), server);
       await page.goto('/');
       await page.evaluate(() => fetchSyncFoodLog());
-      await expect.poll(() => seen.length, server).toBeGreaterThan(0);
-      await page.unroute(server + '/**');
+      await expect.poll(() => seen[server].length, server).toBeGreaterThan(0);
     }
   });
 
