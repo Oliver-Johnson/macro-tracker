@@ -7,7 +7,7 @@ it sounds.
 ## The one thing that will trip you up
 
 **`index.html` is the whole app (it loads two pinned libraries from `vendor/` only
-when scanning). The documentation site is the ten pages in `docs/`.**
+when scanning). The documentation site is the pages in `docs/`.**
 
 The app intentionally has no build step — it is one HTML file plus those two
 libraries, with no other dependencies. This is what makes it work offline and load instantly. If you are

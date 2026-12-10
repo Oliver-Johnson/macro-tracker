@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Backing up your data — Macrolog</title>
-  <meta name="description" content="How to back up Macrolog, put a backup back, and move your log to a new phone or computer. Your data is only on your device.">
+  <meta name="description" content="How to back up Macrolog, put a backup back, and move your log to a new phone or computer. Your data is kept on your device, and on your own sync server if you set one up.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
@@ -420,7 +420,7 @@
           <ul class="doc-list">
             <li>Each part in the file replaces the same part on this device. A file made with Export JSON has every part, so it replaces your whole log, recipes, saved foods, targets and the rest.</li>
             <li>Without a sync server, importing does not merge. Anything on this device that is not in the backup is lost, so export from this device first if you might want it.</li>
-            <li>If this device syncs with your own server, the question says so. The backup’s records replace this device’s copies and are added to your server. Nothing on the server or your other devices is deleted, and records that are not in the backup come back on the next sync. Where the backup holds another version of something, such as an entry edited since, the backup’s version is kept, here and on your other devices.</li>
+            <li>If this device syncs with your own server, the question says so. The backup’s records replace this device’s copies and are added to your server. Nothing on the server or your other devices is deleted, and records that are not in the backup come back on the next sync. Where the backup holds another version of something, such as an entry edited since, the backup’s version is kept, here and on your other devices. Let this device sync before you import: a change another device made since this device last synced can still win, and a day’s water adds both changes together.</li>
             <li>Your AI key, your sync settings and the Developer Mode switch on this device stay as they are.</li>
             <li>Damaged entries in a file are left out, and the question tells you how many.</li>
             <li>If there is not enough room, nothing changes: you see <strong>Import failed: not enough storage space. Your data has not been changed.</strong></li>
@@ -590,7 +590,7 @@
             The welcome tour fills the Today screen with example entries, such as Porridge with Berries, and takes them away when it ends. If any are ever left behind, the <strong>🔄 Restore pre-tour backup</strong> button at the bottom of Settings removes them, and nothing else.
           </p>
           <p class="t-body">
-            Older versions of Macrolog made a backup before the tour instead. If the button finds one, it puts back that copy of your food log, weigh-ins and water. If you have logged anything since, it asks first and keeps what you have now, so a second tap brings it back. On a device that syncs with your own server, the question also says what sync will do: anything on the server that the older copy lacks comes back on the next sync, and where the copy holds another version of an entry, a day’s water, a weigh-in or a note, the copy’s version is kept, here and on your other devices. If this device has changes that have not reached the server yet, it says those are replaced too. If there is nothing to do, it says <strong>No backup found.</strong>
+            Older versions of Macrolog made a backup before the tour instead. If the button finds one, it puts back that copy of your food log, weigh-ins and water. If you have logged anything since, it asks first and keeps what you have now, so a second tap brings it back. On a device that syncs with your own server, the question also says what sync will do: anything on the server that the older copy lacks comes back on the next sync, and where the copy holds another version of an entry, a day’s water, a weigh-in or a note, the copy’s version is kept, here and on your other devices. (A change another device made since this device last synced can still win, and a day’s water adds both changes together.) If this device has changes that have not reached the server yet, it says those are replaced too. If there is nothing to do, it says <strong>No backup found.</strong>
           </p>
         </div>
       </div>
