@@ -626,12 +626,22 @@ test.describe('updates', () => {
       .catch(e => console.log('update check failed: ' + e))).catch(() => {});
     page.on('console', m => { if (m.text().startsWith('update check failed')) console.log(m.text()); });
 
+    // Each time a worker installs, the old page reloads itself once. In Safari's engine the next
+    // version was sometimes never installed, probably because it was asked for while that reload
+    // was under way, so each step waits for the reload first.
+    const updateAndReload = async () => {
+      const before = await loadsSoFar(page);
+      await update(page);
+      await expect.poll(() => loadsSoFar(page), { timeout: 10000 }).toBe(before + 1);
+      await page.waitForLoadState();
+    };
+
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js')) }; // this version's worker, the old page still served
-    await update(page);
+    await updateAndReload();
     await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual({ live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT].sort() });
 
     serve.files = { page: OLD_PAGE, sw: fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').split(CURRENT).join(next) };
-    await update(page);
+    await updateAndReload();
     const both = { live: true, waiting: true, caches: ['macro-tracker-2026-10-08.1', 'macro-tracker-' + CURRENT, 'macro-tracker-' + next].sort() };
     await expect.poll(() => state(page).catch(() => null), { timeout: 10000 }).toEqual(both);
     await page.waitForTimeout(3000); // and it still waits
@@ -3261,7 +3271,7 @@ test.describe('keeping data and installing', () => {
     }
   });
 
-  test('the browser is asked to keep the data once, after a real save, and a no is respected', async ({ page }) => {
+  test('the browser is asked to keep the data once, after a real save, and a no is respected', async ({ page }, testInfo) => {
     await mockKeepData(page, false, false);
     await seedReturningUser(page);
     await page.goto('/');
@@ -3275,7 +3285,9 @@ test.describe('keeping data and installing', () => {
     await page.waitForTimeout(200);
     expect(await page.evaluate(() => window.__persistCalls), 'a no is not asked again').toBe(0);
     await openDataSection(page);
-    await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.');
+    // On an iPhone the line also gives Safari's own 7-day rule
+    const safari = testInfo.project.name.startsWith('iphone') ? ' Safari can also delete it if you use Safari for 7 days without using Macrolog.' : '';
+    await expect(page.locator('#storage-keep-line')).toHaveText('Your browser hasn\'t agreed to keep Macrolog\'s data, so it can clear it, for example when the device is short of space.' + safari);
   });
 
   test('a request the browser leaves unanswered is not made again with every save', async ({ page }) => {
@@ -3468,6 +3480,7 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('#macro-breakdown-modal [role="dialog"]')).toBeVisible();
     await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => !!document.activeElement.closest('.bar-row')), 'focus back on the row').toBe(true);
     // The card's own way to Macro History comes before its rows, so back from the row. (Tab onwards
     // only gets there by going round past the end of the page, which Firefox does not do.)
     expect(await tabUntil(page, '#dashboard-card .sr-only-focusable', 20, 'Shift+Tab'), 'Macro history').toBe(true);
@@ -3491,14 +3504,23 @@ test.describe('keyboard and screen readers', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
-    // A recipe
-    await openView(page, 'Recipes');
+    // A recipe. The menu is chosen from the keyboard, which moves focus to the page's heading, so Tab
+    // goes on into the page (from a menu button left focused by a tap, Tab only reaches the page by
+    // going round past the end, which Firefox does not do)
+    const openViewByKey = async label => {
+      await navButton(page, label).focus();
+      await page.keyboard.press('Enter');
+      const view = page.locator(`#view-${VIEWS.find(x => x.nav === label).view}`);
+      await expect(view).toHaveClass(/\bactive\b/);
+      await expect(view.locator('[aria-level="1"]').first()).toBeFocused();
+    };
+    await openViewByKey('Recipes');
     expect(await tabUntil(page, '.recipe-card [role="button"]'), 'a recipe').toBe(true);
     await page.keyboard.press('Enter');
     await expect(page.locator('#recipe-log-modal')).toHaveClass(/\bopen\b/);
     await page.keyboard.press('Escape');
     // Settings: the three folded sections
-    await openView(page, 'Settings');
+    await openViewByKey('Settings');
     for (const body of ['custom-foods-list', 'appearance-body', 'data-body']) {
       const header = page.locator(`#${body}`).locator('xpath=..').locator('[role="button"][aria-expanded]').first();
       expect(await tabUntil(page, `[aria-expanded]:not(button)`) && await header.evaluate(h => h === document.activeElement), body).toBe(true);
