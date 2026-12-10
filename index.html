@@ -6741,8 +6741,12 @@ async function syncNow(opts = {}) {
   setSyncStatus('Syncing…');
   try {
     const run = () => syncRun(url, quiet);
+    // One sync at a time across tabs. Firefox reports a lock callback's failed promise as an uncaught
+    // error even though this request is awaited, so the callback always succeeds and a failure is
+    // thrown again here
     const result = navigator.locks && navigator.locks.request
-      ? await navigator.locks.request('macrolog-sync', run)  // one sync at a time across tabs
+      ? await navigator.locks.request('macrolog-sync', () => run().then(value => ({ value }), error => ({ error })))
+        .then(r => { if ('error' in r) throw r.error; return r.value; })
       : await run();
     if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile
     syncLastAt = Date.now();
