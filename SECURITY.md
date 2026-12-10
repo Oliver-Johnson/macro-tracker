@@ -5,19 +5,21 @@
 **Stays on your device.** Everything you log (food, recipes, custom foods, weight,
 water, targets and settings) is stored in your browser's localStorage. There is no
 account and no analytics. Export JSON writes that data to a file you choose.
+The barcode reader (ZXing) and the nutrition-label reader (Tesseract) are part of
+Macrolog and are served from macroslog.co.uk itself, from the `vendor/` folder.
+Nothing is downloaded from unpkg.com or cdn.jsdelivr.net. Each is fetched only when
+it is needed (the barcode reader on browsers without a working built-in one, the
+label reader the first time you scan a label) and the service worker then keeps it,
+including across app updates. A label photo is read on your device and is not
+uploaded.
 
 **Sent to other services.**
 
 - Text you type into food search is sent to Open Food Facts and USDA FoodData
   Central. A scanned barcode is sent to Open Food Facts.
-- The barcode scanner library (ZXing) is downloaded from unpkg.com when the app
-  loads, whether or not you scan anything; the service worker then keeps a copy
-  until the next app update. The nutrition-label reader (Tesseract) is downloaded
-  from cdn.jsdelivr.net when you scan a label; the label photo itself is read on
-  your device and is not uploaded. Those hosts can see your IP address when the
-  files are fetched.
 - The docs pages load fonts from Google Fonts, so Google can see the visitor's IP
-  address. The app's own fonts are served from the site itself.
+  address. The app's own fonts (for the beta's Bold, Zen and Gradient styles) are
+  served from the site itself.
 
 **Optional, off by default (set up under Developer Mode).**
 
@@ -73,5 +75,6 @@ get an acknowledgement, and credit in the fix unless you would rather not.
 
 ## Supported versions
 
-The live site is built from `master` on every push, so a fix reaches users as soon
-as it merges. The beta site is built from the `beta` branch and is for testing.
+The live site is built from `master` on every push, so a fix is live as soon as
+it merges. An app that is already open shows "A new version is ready. Tap to update."
+and otherwise picks the fix up the next time it is opened. The beta site is built from the `beta` branch and is for testing.

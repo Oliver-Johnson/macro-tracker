@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Barcode Scanner — Macrolog</title>
   <meta name="description" content="Scan product barcodes in Macrolog with real-time camera detection, Open Food Facts lookup, caching, and manual fallback.">
@@ -18,7 +19,7 @@
       --sc-surface2: #1c1c27;
       --sc-ink:      #f0f0f8;
       --sc-ink-soft: #8888a8;
-      --sc-accent:   #6c63ff;
+      --sc-accent:   #675eff;
       --sc-accent2:  #9c94ff;
       --sc-protein:  #4ade80;
       --sc-carbs:    #facc15;
@@ -51,6 +52,7 @@
         --sc-surface2: #e4e1dc;
         --sc-ink:      #0e0e14;
         --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
         --sc-ink-soft: #555570;
       }
     }
@@ -71,6 +73,9 @@
 
     a { color: var(--sc-accent2); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
     a:focus-visible {
       outline: 2px solid var(--sc-accent);
       outline-offset: 3px;
@@ -195,7 +200,7 @@
       gap: var(--sc-2);
       font-size: 0.85rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 7px 16px;
       border-radius: 64px;
@@ -360,7 +365,7 @@
       gap: var(--sc-2);
       font-size: 0.95rem;
       font-weight: 500;
-      color: var(--sc-ink);
+      color: #fff;
       background: var(--sc-accent);
       padding: 11px 24px;
       border-radius: 64px;
@@ -380,6 +385,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
       *, *::before, *::after {
         animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
@@ -388,6 +394,7 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
 
   <!-- ── Header ── -->
   <header class="site-header" role="banner">
@@ -404,7 +411,7 @@
     </a>
 
     <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open the Macrolog app">Open App &rarr;</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
@@ -417,7 +424,7 @@
     </div>
   </nav>
 
-  <main>
+  <main id="main">
 
     <!-- ── Page hero ── -->
     <section class="page-hero">
@@ -425,7 +432,7 @@
         <p class="t-label">Feature Guide</p>
         <h1 class="t-display">Barcode Scanner</h1>
         <p class="t-lead">
-          Point your camera at a product barcode, or give Macrolog a photo of one, and it looks the product up instantly. Results are cached, so foods you scan often appear in a flash.
+          Point your camera at a product barcode, or give Macrolog a photo of one, and it looks the product up in Open Food Facts. Products you have scanned before still come up when you are offline.
         </p>
       </div>
     </section>
@@ -445,7 +452,8 @@
           <ul class="doc-list">
             <li>Uses your <strong>camera</strong> to detect barcodes in <strong>real time</strong>.</li>
             <li>Looks the barcode up in the <strong>Open Food Facts</strong> database.</li>
-            <li>Results are <strong>cached</strong> — no repeated lookups for the same product.</li>
+            <li>Each scan checks <strong>Open Food Facts</strong> for the latest figures, so the barcode number is sent there. If you are offline, Macrolog uses the copy it saved the last time you scanned that product.</li>
+            <li>Only <strong>product barcodes</strong> are read (the striped EAN or UPC code). QR codes are ignored.</li>
           </ul>
         </div>
       </div>
@@ -490,7 +498,8 @@
           <ul class="doc-list">
             <li>Hold <strong>steady</strong> — the scanner needs a sharp, well-lit barcode.</li>
             <li>Move <strong>closer or further</strong> if it doesn’t detect — <strong>15–25cm</strong> is usually ideal.</li>
-            <li>If the barcode won’t scan, try <strong>“Barcode from Image”</strong>, <strong>“Upload Label”</strong> or <strong>“Paste Text”</strong> instead.</li>
+            <li>On a computer, or when no camera is found, a <strong>Type a barcode number</strong> box appears: type the number printed under the barcode and tap <strong>Look up</strong>.</li>
+            <li>If the barcode won’t scan, try <strong>Barcode from Image</strong>, use <strong>Scan Label</strong> or <strong>Upload Label</strong>, or paste the label text and tap <strong>Parse Text</strong>.</li>
           </ul>
         </div>
       </div>
@@ -506,12 +515,12 @@
         <div class="chapter-body">
           <h2 id="ch04" class="t-display-sm">Product not found?</h2>
           <p class="t-body">
-            Not every product is in the database yet — but a barcode you add once is yours forever, and instant on every future scan.
+            Not every product is in the database yet. When that happens, you have other ways to log it.
           </p>
           <ul class="doc-list">
-            <li>If a barcode isn’t in the database, you’ll be prompted to <strong>enter details manually</strong>.</li>
-            <li>Your entry is saved to <strong>My Foods</strong> — next time you scan it, it appears instantly.</li>
-            <li>Alternatively, scan or photograph the <strong>nutrition label</strong> directly.</li>
+            <li>If a product isn’t in the database you will see <strong>Product not found</strong>. Use the <strong>Search</strong> tab, or the <strong>Manual</strong> tab to type the figures from the pack.</li>
+            <li>Or scan or photograph the <strong>nutrition label</strong> directly.</li>
+            <li>Every product you scan and log is added to <strong>Saved Foods</strong> in Settings, so it is quick to find again.</li>
           </ul>
         </div>
       </div>

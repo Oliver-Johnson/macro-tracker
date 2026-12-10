@@ -1,5 +1,6 @@
 """Tests for the sync server. Run with: python -m unittest sync-server/test_server.py"""
 
+import datetime
 import json
 import os
 import sys
@@ -126,7 +127,8 @@ class SyncServerTest(unittest.TestCase):
     def test_legacy_push_keeps_enriched_fibre(self):
         with open(server.FOOD_LOG_PATH, "w") as f:
             json.dump({"logs": [{"date": "d", "entries": [{"id": "a", "fibre": 3}]}]}, f)
-        self.client.post("/sync/food-log", json={"logs": [{"date": "d", "entries": [{"id": "a", "fibre": 0}]}]})
+        # Missing from the upload: filled from the stored copy (a 0 the app sends is kept; see test_auth)
+        self.client.post("/sync/food-log", json={"logs": [{"date": "d", "entries": [{"id": "a"}]}]})
         self.assertEqual(self.client.get("/sync/food-log").get_json()["logs"][0]["entries"][0]["fibre"], 3)
 
     def test_legacy_push_cannot_overwrite_two_way_data(self):
@@ -155,7 +157,7 @@ class SyncServerTest(unittest.TestCase):
         statuses = []
         push = threading.Thread(target=lambda: statuses.append(
             self.client.post("/sync/food-log", json={"logs": []}).status_code))
-        with server.STATE_LOCK:  # a two-way sync is writing
+        with server.WRITE_LOCK:  # a two-way sync is writing
             push.start()
             time.sleep(0.3)  # let the push reach the lock
             with open(server.FOOD_LOG_PATH, "w") as f:
@@ -239,11 +241,11 @@ class SyncServerTest(unittest.TestCase):
     def test_backups_are_bounded(self):
         folder = server.backup_dir()
         os.makedirs(folder)
-        now = server.datetime.datetime(2026, 12, 2, 12, tzinfo=server.datetime.timezone.utc)
+        now = datetime.datetime(2026, 12, 2, 12, tzinfo=datetime.timezone.utc)
         names = []
         for day in range(1, 31):  # 30 days of history, 3 copies a day
             for hour in (8, 12, 20):
-                stamp = (now - server.datetime.timedelta(days=day, hours=-hour + 12)).strftime("%Y%m%dT%H%M%S%fZ")
+                stamp = (now - datetime.timedelta(days=day, hours=-hour + 12)).strftime("%Y%m%dT%H%M%S%fZ")
                 names.append(f"food_log_export-{stamp}.json")
         for hour in range(12):  # and 12 copies today
             names.append(f"food_log_export-20261202T{hour:02d}0000000000Z.json")
@@ -253,8 +255,8 @@ class SyncServerTest(unittest.TestCase):
         kept = sorted(os.listdir(folder))
         self.assertEqual(kept[-10:], sorted(names)[-10:])  # the 10 newest
         days = sorted({n[16:24] for n in kept})
-        self.assertEqual(days[0], "20261118")  # one a day back to 14 days ago, nothing older
-        self.assertEqual(len(kept), 10 + 14)  # today's 10 newest + one for each earlier day
+        self.assertEqual(days[0], "20261119")  # one a day for the last 14 days (today is one of them), nothing older
+        self.assertEqual(len(kept), 10 + 13)  # today's 10 newest + the newest of each of the 13 days before
 
     def test_api_key_is_required_when_set(self):
         server.SYNC_API_KEY = "secret"

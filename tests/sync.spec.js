@@ -264,6 +264,158 @@ test('importing an older backup on a synced device deletes nothing elsewhere (SY
   noErrors(phone, desk);
 });
 
+// Restore pre-tour backup (master #48) puts back an older version's copy of whole lists; on a
+// synced device what that copy lacks is not a deletion, so it comes back and nothing is deleted
+test('restoring an older version\'s pre-tour backup on a synced device deletes nothing elsewhere, and says what it changes (master #48 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const n = (await entries(phone)).length;
+  // The desk has a backup an older version left before its tour: the log and water as they are now
+  await desk.evaluate(() => ['mt_logs', 'mt_water_log'].forEach(k => localStorage.setItem('mt_tour_backup_' + k, localStorage.getItem(k))));
+  const kcal = async p => (await entries(p)).find(e => e.id === 'e1-0').kcal;
+  const water = p => p.evaluate(d => LS.get('mt_water_log', {})[d], day(1));
+  const oldKcal = await kcal(desk), oldWater = await water(desk);
+  // Since then: 9 new entries on the desk, and on the phone an entry corrected and water added
+  for (let i = 0; i < 9; i++) await addEntry(desk, 'dk' + i, day(i % 3));
+  await editEntry(phone, 'e1-0', { kcal: 777 });
+  await phone.evaluate(d => { const w = LS.get('mt_water_log', {}); w[d] += 1000; LS.set('mt_water_log', w); }, day(1));
+  await sync(desk); await sync(phone); await sync(desk);
+  expect(await entries(phone)).toHaveLength(n + 9);
+  expect(await kcal(desk)).toBe(777);
+
+  // Restore: it asks (the backup lacks the 9 new entries), says what sync will do, reloads
+  const reloaded = desk.waitForEvent('load');
+  await desk.evaluate(() => restoreTourBackup());
+  await reloaded;
+  await settle(desk);
+  expect(desk.dialogs.at(-1)).toContain('anything on the server that this copy lacks comes back on the next sync');
+  expect(desk.dialogs.at(-1)).toContain("the copy's version is kept, here now and on your other devices after the next sync");
+  expect(desk.dialogs.at(-1)).not.toContain('not reached the server');
+  expect(await desk.evaluate(() => !!localStorage.getItem('mt_restore_undo'))).toBe(true);
+  await sync(desk, true); await sync(phone, true);
+  // Nothing is deleted anywhere; what the copy holds in an older version is that version everywhere, as it said
+  for (const p of [phone, desk]) {
+    expect(await entries(p)).toHaveLength(n + 9);
+    expect(await has(p, 'dk0')).toBe(true);
+    expect(await kcal(p)).toBe(oldKcal);
+    expect(await water(p)).toBe(oldWater);
+  }
+  expect(server.entries()).toHaveLength(n + 9);
+  // Tapping again brings back what the desk had, on every device
+  const again = desk.waitForEvent('load');
+  await desk.evaluate(() => restoreTourBackup());
+  await again;
+  await settle(desk);
+  expect(desk.dialogs.at(-1)).toContain('Bring back what you had before the last restore');
+  await sync(desk, true); await sync(phone, true);
+  for (const p of [phone, desk]) {
+    expect(await kcal(p)).toBe(777);
+    expect(await water(p)).toBe(oldWater + 1000);
+    expect(await entries(p)).toHaveLength(n + 9);
+  }
+  // Changes not yet on the server can't come back from it: the question says so while there are any
+  await addEntry(desk, 'unsynced1', day(0));
+  expect(await desk.evaluate(() => restoreSyncNote('x'))).toContain('Changes made on this device that have not reached the server yet are replaced too.');
+  await sync(desk);
+  expect(await desk.evaluate(() => restoreSyncNote('x'))).not.toContain('not reached the server');
+  // A device that has not two-way synced with its address (none yet, or an old one-way server)
+  // gets the main app's sentence: the copy replaces what is there
+  expect(await desk.evaluate(() => {
+    const url = localStorage.getItem('syncServerUrl');
+    localStorage.setItem('syncServerUrl', url + '/elsewhere');
+    const text = restoreSyncNote('replaced');
+    localStorage.setItem('syncServerUrl', url);
+    return text;
+  })).toBe('replaced');
+  noErrors(phone, desk);
+});
+
+test('Clear All Data while a sync waits for the server leaves nothing behind on the device', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const n = server.entries().length;
+  expect(n).toBeGreaterThan(200);
+  // The next sync's first request waits for the second Clear All Data question; the restart is slow
+  let release; const held = new Promise(r => (release = r));
+  let reached; const waiting = new Promise(r => (reached = r));
+  await phone.route(u => u.href.startsWith(server.url + '/sync/state'), async route => { reached(); await held; await route.continue(); }, { times: 1 });
+  phone.on('dialog', d => { if (/cannot be undone/.test(d.message())) release(); });
+  await phone.evaluate(() => { syncNow({ quiet: true }); });
+  await waiting;
+  await phone.route(u => u.pathname === '/' || u.pathname === '/index.html', async r => { await new Promise(x => setTimeout(x, 1500)); await r.continue(); });
+  const reloaded = phone.waitForEvent('load', { timeout: 15000 });
+  await phone.evaluate(() => { clearData(); });
+  await reloaded;
+  await phone.waitForTimeout(300);
+  // (The restarted app writes today's targets from the default settings, as on any first open)
+  const left = await phone.evaluate(() => ['mt_logs', 'mt_weight_log', 'mt_water_log', 'mt_settings', 'mt_sync_base',
+    'mt_sync_failing', 'syncServerUrl', 'syncApiKey'].filter(k => localStorage.getItem(k) !== null));
+  expect(left, 'the sync that was waiting wrote data back after Clear All Data').toEqual([]);
+  // The server keeps its copy
+  expect(server.entries()).toHaveLength(n);
+  noErrors(phone);
+});
+
+test('an import that fails for lack of space leaves the next sync as it was', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const before = await phone.evaluate(() => localStorage.getItem('mt_sync_base'));
+  const backup = { app: 'macrolog', logs: [{ date: '2026-01-01', notes: '', entries: [{ id: 'old1', name: 'Old food', meal: 'Lunch', weight: 100, kcal: 100, protein: 1, carbs: 1, fat: 1 }] }] };
+  await phone.evaluate(async backup => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'mt_logs') throw new DOMException('full', 'QuotaExceededError'); return setItem.call(this, k, v); };
+    importFromFile(new File([JSON.stringify(backup)], 'backup.json', { type: 'application/json' }));
+    await new Promise(r => setTimeout(r, 500));
+    Storage.prototype.setItem = setItem;
+  }, backup);
+  expect(await toasts(phone)).toContainEqual(expect.stringContaining('Import failed: not enough storage space'));
+  expect(await phone.evaluate(() => localStorage.getItem('mt_sync_base'))).toBe(before);
+  // So an entry deleted now stays deleted after the next sync, here and on the server
+  const gone = (await entries(phone)).find(e => e.date === day(2)).id;
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, gone);
+  await sync(phone);
+  expect(await has(phone, gone)).toBe(false);
+  expect(server.entries().some(e => e.id === gone)).toBe(false);
+  noErrors(phone);
+});
+
+test('a recipe deleted from its edit sheet stays deleted on every device (master #24 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  await phone.evaluate(() => LS.set('mt_recipes', [{ id: 'rdel', name: 'Gone stew', totalWeight: 500,
+    totalNutrition: { kcal: 500, protein: 20, carbs: 50, fat: 10 }, ingredients: [] }]));
+  await sync(phone); await sync(desk);
+  expect(await desk.evaluate(() => getRecipes().map(r => r.id))).toEqual(['rdel']);
+  await desk.evaluate(() => { renderRecipes(); openEditRecipe(0); deleteRecipe(); });
+  await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) expect(await p.evaluate(() => getRecipes().length)).toBe(0);
+  expect(await sync(phone)).not.toContain('paused');
+  noErrors(phone, desk);
+});
+
+test('a delete undone ends with the entry on every device; a delete kept is deleted everywhere (master #27 on beta)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  const today = await phone.evaluate(() => todayKey());
+  await addEntry(phone, 'und1', today);
+  await sync(phone); await sync(desk);
+  expect(await has(desk, 'und1')).toBe(true);
+  const del = () => desk.evaluate(() => { renderToday(); deleteEntry(todayKey(), 0); });
+  // Delete, wait past the automatic sync's delay (it reaches the server), then Undo
+  await del();
+  expect(await has(desk, 'und1')).toBe(false);
+  await desk.waitForTimeout(3500);
+  await desk.evaluate(() => document.querySelector('#toast .toast-action').click());
+  expect(await has(desk, 'und1')).toBe(true);
+  await sync(desk); await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await has(p, 'und1')).toBe(true);
+  expect(server.entries().some(e => e.id === 'und1')).toBe(true);
+  // A delete that is not undone reaches the other device
+  await del();
+  await desk.evaluate(() => toast('done')); // the Undo goes away
+  await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) expect(await has(p, 'und1')).toBe(false);
+  noErrors(phone, desk);
+});
+
 // ─── The delete guard and the "Sync paused" sheet ────────────────────────────
 
 test('a server that keeps losing entries never deletes them from a device (SYNC-7)', async ({ browser, baseURL, sync: server }) => {
@@ -308,7 +460,7 @@ test('records gone from a device without a delete button come back and are never
 
   // Deleting with the delete button reaches the other devices without asking
   for (let i = 0; i < 8; i++) {
-    await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); deleteEntry(d.date, 0); });
+    await phone.evaluate(() => { const d = getLogs().find(x => x.entries.length); viewingDate = d.date; renderToday(); deleteEntry(d.date, 0); viewingDate = todayKey(); renderToday(); });
   }
   expect(await sync(phone, true)).not.toContain('paused');
   expect(await sync(desk, true)).not.toContain('paused');
@@ -438,7 +590,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 
   // 3. An entry deleted on the phone is deleted on the desktop
   const victim = (await entries(phone)).find(e => e.date === day(1));
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, victim.id);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, victim.id);
   await sync(phone); await sync(desk);
   expect(await has(desk, victim.id)).toBe(false);
   expect(server.read()._deleted.entries[victim.id]).toBeTruthy();
@@ -453,20 +605,20 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 
   // 5. Deleted on one device, edited on the other: the edit survives
   const t2 = (await entries(phone)).find(e => e.id !== target.id && e.id !== 'desk-1');
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, t2.id);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, t2.id);
   await editEntry(desk, t2.id, { name: 'Edited on desktop' });
   await sync(phone); await sync(desk); await sync(phone);
   expect((await entries(phone)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
   expect((await entries(desk)).find(e => e.id === t2.id).name).toBe('Edited on desktop');
 
   // 6. Water added on both devices the same day adds up
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await phone.evaluate(() => addWater(250));
   await desk.evaluate(() => addWater(500));
   await sync(phone); await sync(desk); await sync(phone);
-  const wp = await phone.evaluate(() => getTodayWater());
+  const wp = await phone.evaluate(() => getWaterFor(todayKey()));
   expect(wp).toBe(w0 + 750);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
 
   // 7. Weight, notes, recipes, saved foods, exercise and settings all sync
   await desk.evaluate(() => {
@@ -497,8 +649,19 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   expect(count()).toBe(left);
   expect(await entries(desk)).toHaveLength(left);
 
-  // 10. Clear All Data on a synced device: the next sync brings it all back
-  await desk.evaluate(() => clearData());
+  // 10. Clear All Data on a synced device deletes nothing on the server. It also forgets the
+  // sync address and key (master #23); once they are entered again, the log comes back
+  await Promise.all([desk.waitForEvent('load'), desk.evaluate(() => { clearData(); })]);
+  expect(await desk.evaluate(() => [localStorage.getItem('syncServerUrl'), localStorage.getItem('syncApiKey')])).toEqual([null, null]);
+  expect(await entries(desk)).toHaveLength(0);
+  expect(count()).toBe(left);
+  await desk.evaluate(({ url, key }) => {
+    localStorage.setItem('mt_onboarding_offered', '1');
+    localStorage.setItem('syncServerUrl', url);
+    if (key) localStorage.setItem('syncApiKey', key);
+  }, { url: server.url, key: server.key });
+  await desk.reload();
+  await settle(desk);
   await sync(desk);
   expect(await entries(desk)).toHaveLength(left);
   expect(count()).toBe(left);
@@ -533,8 +696,8 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await phone.evaluate(() => window.h12Release());
   await phoneSync; await settle(phone);
   await sync(desk);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 250);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 250);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 250);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 250);
 
   // 13. An entry added on this device while its upload is in flight is kept and sent
   await hold(phone, 'h13');
@@ -553,13 +716,13 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
   await phone.evaluate(() => addWater(5)); await noTimer(phone);
   const ps14 = phone.evaluate(() => syncNow());
   await phone.waitForFunction(() => !!window.h14Release, null, { timeout: 10000 });
-  await phone.evaluate(() => { const d = getLogs().find(x => x.entries.some(e => e.id === 'mid-sync')); deleteEntry(d.date, d.entries.findIndex(e => e.id === 'mid-sync')); });
+  await phone.evaluate(() => { const d = getLogs().find(x => x.entries.some(e => e.id === 'mid-sync')); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === 'mid-sync')); viewingDate = todayKey(); renderToday(); });
   await phone.evaluate(() => window.h14Release());
   await ps14; await settle(phone); await sync(phone); await sync(desk);
   expect(await has(phone, 'mid-sync')).toBe(false);
   expect(await has(desk, 'mid-sync')).toBe(false);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(wp + 315);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(wp + 315);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 315);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(wp + 315);
   expect(await diff(phone, desk)).toEqual([]);
   noErrors(phone, desk);
 });
@@ -569,7 +732,7 @@ test('a phone and a desktop stay in step through the sync server', async ({ brow
 test('water is not counted twice when an upload lands but its reply is lost (SYNC-6)', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
   const desk = await device(browser, baseURL, server);
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await desk.evaluate(() => addWater(500));
   await sync(desk);
   await phone.evaluate(() => addWater(250));
@@ -584,13 +747,13 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
   expect(dropped).toBe(true);
   // An entry deleted with the button before the retry stays deleted
   const gone = (await entries(phone))[0].id;
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, gone);
   await phone.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; });
   await sync(phone); await sync(desk);
   expect(await has(phone, gone)).toBe(false);
   expect(await has(desk, gone)).toBe(false);
-  expect(await phone.evaluate(() => getTodayWater())).toBe(w0 + 750);
-  expect(await desk.evaluate(() => getTodayWater())).toBe(w0 + 750);
+  expect(await phone.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
+  expect(await desk.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 750);
   expect(await fps(phone)).toBe(await fps(desk));
   noErrors(phone, desk);
 });
@@ -598,7 +761,7 @@ test('water is not counted twice when an upload lands but its reply is lost (SYN
 test('a sync whose record of itself cannot be saved (storage full) counts nothing twice', async ({ browser, baseURL, sync: server }) => {
   const phone = await device(browser, baseURL, server, { seeded: true });
   const desk = await device(browser, baseURL, server);
-  const w0 = await phone.evaluate(() => getTodayWater());
+  const w0 = await phone.evaluate(() => getWaterFor(todayKey()));
   await phone.evaluate(() => addWater(250));
   await addEntry(phone, 'full-1', day(0));
   // Storage is full for the sync's own record (the pending upload and the last-sync record)
@@ -612,7 +775,7 @@ test('a sync whose record of itself cannot be saved (storage full) counts nothin
   await phone.evaluate(() => window.__unfill());
   await sync(phone); await sync(desk); await sync(phone);
   for (const p of [phone, desk]) {
-    expect(await p.evaluate(() => getTodayWater())).toBe(w0 + 250);
+    expect(await p.evaluate(() => getWaterFor(todayKey()))).toBe(w0 + 250);
     expect((await ids(p)).filter(i => i === 'full-1')).toHaveLength(1);
   }
   expect(await fps(phone)).toBe(await fps(desk));
@@ -625,7 +788,7 @@ test('a new address for the same server keeps the history; a server with another
   // The same server under another address (here with a trailing slash, saved through Settings)
   await desk.evaluate(url => { localStorage.setItem('syncServerUrl', url + '/'); }, server.url.replace('127.0.0.1', 'localhost'));
   const gone = (await entries(phone))[0].id;
-  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); }, gone);
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, gone);
   await sync(phone);
   expect(await sync(desk, true)).not.toContain('paused');
   expect(await has(desk, gone)).toBe(false); // the deletion still applies: it is the same data
@@ -727,7 +890,7 @@ test('a failing automatic sync shows on Today and says why (SYNC-12)', async ({ 
   const good = fs.readFileSync(server.file, 'utf8');
   server.write('[]');
   const msg = await sync(phone, true);
-  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json does not hold a JSON object$/);
+  expect(msg).toMatch(/^Sync failing since .* — server error 500: food_log_export.json on the server is damaged and was left as it is; see the server's log$/);
   expect(await phone.locator('#today-sync-btn').textContent()).toBe('⇅ Sync failed');
   // Still failing at the next app open: one toast says so
   await phone.reload();

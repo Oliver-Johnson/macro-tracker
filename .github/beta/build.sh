@@ -35,7 +35,7 @@ if [ "$out_real" = / ] || [[ "$src_real/" == "$out_real"/* ]]; then
 fi
 find "$out" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
 
-for f in index.html sw.js 404.html icon-192.svg icon-512.svg .nojekyll; do
+for f in index.html sw.js 404.html icon-192.svg icon-512.svg icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png .nojekyll; do
   cp "$src/$f" "$out/$f"
 done
 cp "$here/CNAME" "$here/manifest.json" "$out/"
@@ -43,6 +43,8 @@ cp "$here/CNAME" "$here/manifest.json" "$out/"
 cp -R "$src/fonts" "$out/fonts"
 # The docs pages, so Settings > Documentation works on the beta site
 cp -R "$src/docs" "$out/docs"
+# The barcode and label readers, loaded by the app when first needed (master #30)
+cp -R "$src/vendor" "$out/vendor"
 
 # Replace a pattern that must occur exactly once, so a change to the app that
 # moves one of these lines fails the publish instead of shipping it unstamped.
