@@ -200,6 +200,17 @@ async function check(page, js) {
 // Opens each state in turn and lists what is wrong with it, by state. A screenshot of each
 // state with a problem is attached to the report.
 // `designed`: messages that describe a style's deliberate design, not a fault (beta only)
+// Turns or resizes the window and waits until the app has answered: its resize handler sizes #app to
+// the window, then the menu's observer runs a frame later. A fixed wait was not always enough in WebKit
+// on a busy machine, where the resize event can come 200ms or more after the window changes.
+async function resizeTo(page, size) {
+  await page.setViewportSize(size);
+  await page.waitForFunction(({ width, height }) =>
+    innerWidth === width && innerHeight === height &&
+    Math.round(document.getElementById('app').getBoundingClientRect().height) === height, size, { timeout: 5000 });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
 async function sweep(page, testInfo, label, designed = []) {
   const problems = {};
   for (const [name, run] of Object.entries(STATES)) {
@@ -275,7 +286,7 @@ test.describe('every screen on this device', () => {
     const amount = sheet.locator('input[type=number]').first();
     await amount.fill('123');
     for (const size of [turned, portrait, turned, portrait]) {
-      await page.setViewportSize(size);
+      await resizeTo(page, size);
       await page.waitForTimeout(150);
       const where = `${size.width}x${size.height}`;
       await expect(amount, where).toHaveValue('123');
@@ -287,10 +298,10 @@ test.describe('every screen on this device', () => {
     await expect(sheet).not.toHaveClass(/\bopen\b/);
     await expect(page.locator('#toast')).toContainText('Oats');
     // Back on Today after turning: the menu is at the foot of the screen and nothing is wider than it
-    await page.setViewportSize(turned);
+    await resizeTo(page, turned);
     await page.waitForTimeout(150);
     expect(await check(page, SHELL_PROBLEMS), 'turned, after adding').toEqual([]);
-    await page.setViewportSize(portrait);
+    await resizeTo(page, portrait);
     await page.waitForTimeout(150);
     expect(await check(page, SHELL_PROBLEMS), 'back, after adding').toEqual([]);
   });
@@ -300,13 +311,13 @@ test.describe('every screen on this device', () => {
     const portrait = page.viewportSize();
     await page.evaluate(STATES['Macro History']);
     await page.waitForTimeout(400);
-    await page.setViewportSize({ width: portrait.height, height: portrait.width });
+    await resizeTo(page, { width: portrait.height, height: portrait.width });
     await page.waitForTimeout(400);
     expect(await check(page, LAYOUT_PROBLEMS), 'turned with Macro History open').toEqual([]);
     expect(await check(page, UNREACHABLE), 'turned with Macro History open').toEqual([]);
     await page.evaluate(() => closeHistoryScreen());
     await page.waitForTimeout(400);
-    await page.setViewportSize(portrait);
+    await resizeTo(page, portrait);
     await page.waitForTimeout(150);
     expect([...await check(page, LAYOUT_PROBLEMS), ...await check(page, SHELL_PROBLEMS)]).toEqual([]);
   });
