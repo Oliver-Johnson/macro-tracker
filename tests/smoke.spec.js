@@ -2671,6 +2671,13 @@ async function walkTour(page, label) {
       const before = at();
       setTimeout(() => done(before === at()), 150);
     })), { timeout: 5000 }).toBe(true);
+    // It slides from wherever it last was, perhaps off this screen. A busy machine can hold it
+    // still mid-slide, so also wait until it has arrived where the app put it.
+    await expect.poll(() => page.evaluate(() => {
+      const t = document.getElementById('tour-tooltip'), b = t.getBoundingClientRect();
+      return !t.getAnimations().some(a => a.playState === 'running') &&
+        Math.abs(b.left - parseFloat(t.style.left)) < 1 && Math.abs(b.top - parseFloat(t.style.top)) < 1;
+    }), { timeout: 5000 }).toBe(true);
     const r = await page.evaluate(() => {
       const nav = document.querySelector('nav').getBoundingClientRect();
       const desktop = matchMedia('(min-width: 1024px)').matches;
