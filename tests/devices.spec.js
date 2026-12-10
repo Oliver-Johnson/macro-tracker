@@ -353,18 +353,17 @@ test('a new user can reach every button of the welcome screen, the tour and the 
 });
 
 // ─── Offline, with the service worker, in every engine ───────────────────────
-// A server of the app's files that can go down or stall, so the worker's own requests are
-// refused or held in every engine (only Chromium lets a test route a worker's requests).
+// A server of the app's files that can stop taking connections or stall, so the worker's own
+// requests are refused or held in every engine (only Chromium lets a test route a worker's requests).
 
 test.describe('offline in every engine', () => {
   const ROOT = path.join(__dirname, '..');
   const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm' };
-  const server = { mode: 'up', http: null, held: [] };
+  const server = { mode: 'up', http: null, port: 0, held: [] };
   let browser, context, errors;
 
   test.beforeAll(async () => {
     server.http = require('http').createServer((req, res) => {
-      if (server.mode === 'down') return req.socket.destroy();
       if (server.mode === 'stall') { server.held.push(res); return; }
       const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       const file = path.join(ROOT, p.endsWith('/') ? p + 'index.html' : p);
@@ -375,15 +374,21 @@ test.describe('offline in every engine', () => {
       res.end(fs.readFileSync(file));
     });
     await new Promise(r => server.http.listen(0, '127.0.0.1', r));
+    server.port = server.http.address().port;
   });
-  test.afterAll(() => server.http && server.http.close());
+  // Offline: nothing takes connections at the app's address. (A server that takes the connection and
+  // then drops it is not offline; under load, Playwright's WebKit on Linux then stopped letting the
+  // worker answer that tab's later pages, which a refused connection never did.)
+  const goOffline = () => { server.http.close(); server.http.closeAllConnections(); };
+  test.afterAll(() => server.http && server.http.listening && server.http.close());
 
   test.beforeEach(async ({ playwright, browserName }, testInfo) => {
     test.skip(!ENGINE_PHONES.includes(testInfo.project.name), 'one phone per engine');
     server.mode = 'up';
+    if (!server.http.listening) await new Promise(r => server.http.listen(server.port, '127.0.0.1', r)); // back online
     browser = await playwright[browserName].launch();
     const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = testInfo.project.use;
-    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.http.address().port, serviceWorkers: 'allow' });
+    context = await browser.newContext({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, baseURL: 'http://127.0.0.1:' + server.port, serviceWorkers: 'allow' });
     errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
     await watchCsp(context, errors);
@@ -411,9 +416,9 @@ test.describe('offline in every engine', () => {
     await page.evaluate(() => { localStorage.setItem('mt_test_marker', 'kept'); });
     await page.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
 
-    // The server refuses every connection: offline as far as the app can tell. (Playwright's
+    // Nothing answers at the app's address: offline as far as the app can tell. (Playwright's
     // setOffline is not used: in Firefox it fails a navigation before the worker can answer it.)
-    server.mode = 'down';
+    goOffline();
     for (const at of ['/', '/?x=1', '/index.html?utm_source=x', '/no-such-page']) {
       const p = await context.newPage();
       await p.goto(at).catch(e => { throw new Error(`${at} did not open offline: ${e.message}`); });
