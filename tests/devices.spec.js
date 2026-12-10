@@ -8,7 +8,7 @@
 // is on the screen, above the menu and the thing a tap on it hits. Phones and tablets are also
 // turned sideways (and back) in the middle of a task, and computers are zoomed to 150%.
 // On the beta the sweep also opens the beta's own screens (a recipe draft, Trends over 6 months and
-// a year, a paused sync).
+// a year, a paused sync), and runs again in each of the beta's styles.
 // The last part runs the app offline in every engine, with its service worker.
 const fs = require('fs');
 const path = require('path');
@@ -199,7 +199,8 @@ async function check(page, js) {
 
 // Opens each state in turn and lists what is wrong with it, by state. A screenshot of each
 // state with a problem is attached to the report.
-async function sweep(page, testInfo, label) {
+// `designed`: messages that describe a style's deliberate design, not a fault (beta only)
+async function sweep(page, testInfo, label, designed = []) {
   const problems = {};
   for (const [name, run] of Object.entries(STATES)) {
     await page.evaluate(CLOSE_ALL);
@@ -208,6 +209,7 @@ async function sweep(page, testInfo, label) {
     const found = await check(page, LAYOUT_PROBLEMS);
     if (!OVERLAYS.has(name)) found.push(...await check(page, SHELL_PROBLEMS));
     found.push(...await check(page, UNREACHABLE));
+    for (const d of designed) found.splice(0, found.length, ...found.filter(m => m !== d));
     if (found.length) {
       problems[name] = found;
       await testInfo.attach(`${label}, ${name}`, { body: await page.screenshot(), contentType: 'image/png' });
@@ -308,6 +310,31 @@ test.describe('every screen on this device', () => {
     await page.waitForTimeout(150);
     expect([...await check(page, LAYOUT_PROBLEMS), ...await check(page, SHELL_PROBLEMS)]).toEqual([]);
   });
+});
+
+// ─── Only in the beta: the other six styles ──────────────────────────────────
+// Each style changes fonts, sizes and spacing (Bold and Zen also swap the calorie ring and chips for
+// one large figure), so each gets the same sweep at the largest text size, on the smallest phone and
+// on a computer in each engine. Every font weight is loaded first, so none arrives mid-sweep.
+const BETA_STYLES = ['bold', 'gradient', 'zen', 'soft', 'editorial', 'retro'];
+const STYLE_DEVICES = ['android-galaxy-s8', 'iphone-se', 'firefox-android', 'desktop-chrome', 'desktop-safari', 'desktop-firefox'];
+
+test.describe('every screen in each of the beta\'s styles', () => {
+  for (const style of BETA_STYLES) {
+    test(`${style}: every screen and sheet fits and can be used, text at 160%`, async ({ page }, testInfo) => {
+      test.skip(!STYLE_DEVICES.includes(testInfo.project.name), 'the smallest phone and a computer in each engine');
+      test.setTimeout(120_000);
+      await page.addInitScript(s => localStorage.setItem('mt_style', s), style);
+      await openWithFullLog(page);
+      await expect(page.locator('html')).toHaveClass(new RegExp('\\bstyle-' + style + '\\b'));
+      await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())).then(() => document.fonts.ready));
+      await setText(page, 160);
+      // Bold's menu is a pill that floats 20px above the foot of the screen on purpose; everything else
+      // about it is still checked (on the screen, and covering nothing that can be tapped)
+      const designed = style === 'bold' ? ['the menu floats 20px above the foot of the screen'] : [];
+      expect(await sweep(page, testInfo, `${style}, 160%`, designed)).toEqual({});
+    });
+  }
 });
 
 // ─── A new user ──────────────────────────────────────────────────────────────

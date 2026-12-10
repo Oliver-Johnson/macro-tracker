@@ -1453,6 +1453,42 @@ test.describe('visual styles', () => {
     expect(yes).toEqual(['text', 'search', 'number', 'tel', 'email', 'password', 'url', 'textarea']);
   });
 
+  // Bold and Zen show one large calorie figure in place of the ring. With larger text an ordinary day's
+  // figure, Bold's macro pills and Zen's line of macros ran off a phone's screen or out of their boxes.
+  test('Bold and Zen: an ordinary day fits a small phone at 130% and 160% text', async ({ page }, testInfo) => {
+    test.skip(!onSizingPhone(testInfo), 'small phones, one per engine');
+    await seedReturningUser(page);
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('mt_test_day')) return;
+      sessionStorage.setItem('mt_test_day', '1');
+      const d = new Date().toLocaleDateString('en-CA');
+      localStorage.setItem('mt_logs', JSON.stringify([{ date: d, entries: [{ id: 'd1', name: 'Day', meal: 'Lunch', kcal: 2345, protein: 123.4, carbs: 234.5, fat: 67.8, weight: 400 }] }]));
+    });
+    await page.goto('/');
+    await expect(page.locator('#big-kcal-val')).toHaveText('2,345');
+    for (const style of ['bold', 'zen']) {
+      await page.evaluate(s => setStyle(s), style);
+      await page.evaluate(() => Promise.all([...document.fonts].map(f => f.load())));
+      for (const pct of [130, 160]) {
+        await page.evaluate(p => { document.documentElement.style.fontSize = p + '%'; }, pct);
+        const where = `${style}, text at ${pct}%`;
+        // Everything is on the screen, and no figure is wider than its own box
+        const faults = await page.evaluate(() => [...document.querySelectorAll('.big-cal-val, .bp, .bp-num, .zen-macroline > span')]
+          .filter(e => e.getClientRects().length)
+          .flatMap(e => {
+            const r = e.getBoundingClientRect(), name = e.className || e.parentElement.className;
+            return [
+              ...(r.left < -1 || r.right > innerWidth + 1 ? [`${name} "${e.textContent.trim()}" is off the screen`] : []),
+              ...(e.scrollWidth > e.clientWidth + 1 ? [`${name} "${e.textContent.trim()}" is wider than its box`] : []),
+            ];
+          }));
+        expect(faults, where).toEqual([]);
+        await expectNoHorizontalOverflow(page);
+      }
+      await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    }
+  });
+
   test('Bold style tiles fit a 320px phone with three-digit gram values', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-narrow-320', 'only the narrowest phone');
     await seedStyle(page, 'bold');
