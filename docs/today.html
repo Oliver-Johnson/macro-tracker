@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Today, targets and history — Macrolog</title>
+  <meta name="description" content="How the Today screen works: the calorie ring, meals, water, exercise, weight and notes, setting your targets, and looking back at earlier days.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
+
+  <style>
+    /* ── Design tokens ── */
+    :root {
+      --sc-canvas:   #0a0a0e;
+      --sc-surface:  #13131a;
+      --sc-surface2: #1c1c27;
+      --sc-ink:      #f0f0f8;
+      --sc-ink-soft: #8888a8;
+      --sc-accent:   #675eff;
+      --sc-accent2:  #9c94ff;
+      --sc-protein:  #4ade80;
+      --sc-carbs:    #facc15;
+      --sc-fat:      #f97316;
+      --sc-kcal:     #e879f9;
+      --sc-border:   rgba(255,255,255,0.08);
+
+      --sc-font-display: 'DM Serif Display', Georgia, serif;
+      --sc-font-text:    'DM Sans', system-ui, sans-serif;
+
+      --sc-1:  4px;
+      --sc-2:  8px;
+      --sc-3:  12px;
+      --sc-4:  16px;
+      --sc-5:  20px;
+      --sc-6:  24px;
+      --sc-7:  32px;
+      --sc-8:  40px;
+      --sc-9:  56px;
+      --sc-10: 80px;
+      --sc-11: 120px;
+      --sc-gutter: clamp(24px, 6vw, 80px);
+      --sc-measure: 68ch;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --sc-canvas:   #f8f7f4;
+        --sc-surface:  #eeecea;
+        --sc-surface2: #e4e1dc;
+        --sc-ink:      #0e0e14;
+        --sc-border:   rgba(0,0,0,0.08);
+        --sc-accent2: #4c3eff;
+        --sc-ink-soft: #555570;
+      }
+    }
+
+    /* ── Reset ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--sc-font-text);
+      background: var(--sc-canvas);
+      color: var(--sc-ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a { color: var(--sc-accent2); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    p a:not([class]), li a:not([class]) { text-decoration: underline; }
+    .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--sc-surface); color: var(--sc-ink); padding: 8px 14px; border-radius: 8px; }
+    .skip-link:focus { left: 8px; text-decoration: none; }
+    a:focus-visible {
+      outline: 2px solid var(--sc-accent);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+
+    img { display: block; max-width: 100%; }
+
+    /* ── Typography scale ── */
+    .t-display {
+      font-family: var(--sc-font-display);
+      font-size: clamp(2.6rem, 7vw, 5.4rem);
+      line-height: 1.03;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-display-sm {
+      font-family: var(--sc-font-display);
+      font-size: clamp(1.9rem, 4.5vw, 3.2rem);
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .t-lead {
+      font-size: clamp(1rem, 2vw, 1.2rem);
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+      max-width: 52ch;
+    }
+    .t-body {
+      font-size: 1rem;
+      line-height: 1.7;
+      color: var(--sc-ink-soft);
+      max-width: var(--sc-measure);
+    }
+    .t-label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--sc-ink-soft);
+    }
+    .t-caption {
+      font-size: 0.8rem;
+      line-height: 1.5;
+      color: var(--sc-ink-soft);
+    }
+
+    /* ── Layout utilities ── */
+    .wrap {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding-left: var(--sc-gutter);
+      padding-right: var(--sc-gutter);
+    }
+
+    /* ── Page hero ── */
+    .page-hero {
+      padding-top: clamp(56px, 9vw, 100px);
+      padding-bottom: clamp(40px, 7vw, 72px);
+    }
+    .page-hero .t-label { margin-bottom: var(--sc-5); }
+    .page-hero h1 { margin-bottom: var(--sc-6); }
+
+    /* ── Chapters ── */
+    section.chapter {
+      padding-top: var(--sc-10);
+      padding-bottom: var(--sc-10);
+      border-top: 1px solid var(--sc-border);
+    }
+    .chapter-body { max-width: var(--sc-measure); }
+    .chapter-body h2 { margin-bottom: var(--sc-5); }
+    .chapter-body .t-body { margin-bottom: var(--sc-6); }
+
+    /* ── Documentation list ── */
+    .doc-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-4);
+      margin-top: var(--sc-2);
+    }
+    .doc-list li {
+      position: relative;
+      padding-left: var(--sc-6);
+      font-size: 0.95rem;
+      line-height: 1.65;
+      color: var(--sc-ink-soft);
+    }
+    .doc-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.62em;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--sc-accent);
+    }
+    .doc-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Numbered step list ── */
+    .step-list {
+      list-style: none;
+      counter-reset: step;
+      display: flex;
+      flex-direction: column;
+      gap: var(--sc-5);
+      margin-top: var(--sc-2);
+    }
+    .step-list li {
+      counter-increment: step;
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: var(--sc-4);
+      align-items: start;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: var(--sc-ink-soft);
+    }
+    .step-list li::before {
+      content: counter(step);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--sc-accent2);
+      background: rgba(108,99,255,0.12);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 1px;
+      flex-shrink: 0;
+    }
+    .step-list strong { color: var(--sc-ink); font-weight: 500; }
+
+    /* ── Callout / tip box ── */
+    .callout {
+      background: rgba(108,99,255,0.06);
+      border: 1px solid rgba(108,99,255,0.3);
+      border-radius: 16px;
+      padding: var(--sc-8);
+      max-width: var(--sc-measure);
+    }
+    .callout__tag {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sc-2);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--sc-accent2);
+      background: rgba(108, 99, 255, 0.1);
+      border: 1px solid rgba(108, 99, 255, 0.2);
+      border-radius: 4px;
+      padding: 3px 8px;
+      margin-bottom: var(--sc-5);
+    }
+    .callout h2 { margin-bottom: var(--sc-4); }
+    .callout .t-body { margin-bottom: var(--sc-5); }
+    .callout .step-list li::before {
+      background: rgba(108,99,255,0.18);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+    /* ── Sub-headings, notes and callouts inside a chapter ── */
+    .chapter-body { overflow-wrap: anywhere; }
+    .chapter-body h3 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--sc-ink);
+      margin-top: var(--sc-7);
+      margin-bottom: var(--sc-3);
+    }
+    .chapter-body .doc-list + .t-body,
+    .chapter-body .step-list + .t-body,
+    .chapter-body .step-list + .doc-list,
+    .chapter-body .doc-list + .step-list { margin-top: var(--sc-6); }
+    .chapter-body .t-body:last-child { margin-bottom: 0; }
+    .chapter-body .callout { margin-top: var(--sc-7); padding: var(--sc-6); }
+    .callout .t-body:last-child, .callout .doc-list:last-child { margin-bottom: 0; }
+    .t-body strong { color: var(--sc-ink); font-weight: 500; }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
+      <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="#6c63ff"/>
+        <circle cx="15" cy="15" r="8" fill="none" stroke="#fff" stroke-width="2" opacity="0.3"/>
+        <path d="M15 7 A8 8 0 0 1 21.93 19" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M21.93 19 A8 8 0 0 1 10.5 22.4" fill="none" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M10.5 22.4 A8 8 0 0 1 15 7" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="15" cy="15" r="5" fill="#6c63ff"/>
+      </svg>
+      <span class="site-logo__name">Macrolog</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    </nav>
+  </header>
+
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Today, targets and history</li>
+    </ol>
+  </nav>
+
+  <main id="main">
+
+    <!-- ── Page hero ── -->
+    <section class="page-hero">
+      <div class="wrap">
+        <p class="t-label">Feature Guide</p>
+        <h1 class="t-display">Today, targets and history</h1>
+        <p class="t-lead">
+          The Today screen shows how your day is going: calories, macros, water, exercise, weight and notes. This guide explains each part, how to set your targets, and how to look back at earlier days.
+        </p>
+        <p class="t-body" style="margin-top: var(--sc-5);">
+          It describes Today in the Current, Gradient, Soft, Editorial and Retro styles. The Bold and Zen styles lay out the calorie card differently and leave some parts out, such as the ring, the bars, the sugar warning, the chips and ✎ Targets. Zen also hides the meal subtotals and each entry’s macros, and for now the edit and delete buttons too, so switch to another style when you want to change or delete something (see <a href="appearance.html#styles">Appearance</a>).
+        </p>
+      </div>
+    </section>
+
+    <!-- ── Chapter 01 ── -->
+    <section class="chapter" aria-labelledby="ch01">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">01 — The Calorie Card</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch01" class="t-display-sm">The ring and the bars.</h2>
+          <ul class="doc-list">
+            <li>The <strong>ring</strong> shows the calories you have eaten, and next to it how many are <strong>remaining</strong> before your target.</li>
+            <li>The <strong>bars</strong> show protein (P), carbs (C), fat (F) and fibre, each as eaten / target in grams.</li>
+            <li>Tap the ring to see a <strong>Calories Breakdown</strong>: every food you logged that day, biggest first, with the total. Tap a bar for the same list for that nutrient.</li>
+            <li>Tap anywhere else on the card (apart from the sugar line, below) to open <a href="#ch07">Macro History</a>.</li>
+          </ul>
+          <h3>The sugar warning</h3>
+          <p class="t-body">
+            When your sugar reaches three quarters of your daily sugar limit, a line under the bars says <strong>approaching daily limit</strong>. At the limit or over, it changes to a warning (⚠). Tap the warning to see which foods the sugar came from. The limit is 60 g a day unless you change it in Settings.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 02 ── -->
+    <section class="chapter" aria-labelledby="ch02">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">02 — Meals and Entries</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch02" class="t-display-sm">Your meals, entry by entry.</h2>
+          <ul class="doc-list">
+            <li>The <strong>Food Log</strong> card groups what you logged under Breakfast, Lunch, Dinner and Snacks, with a subtotal for each meal.</li>
+            <li>The <strong>Meal Breakdown</strong> card puts the same subtotals in a table: calories, protein, carbs and fat for each meal. It appears once you have logged something that day.</li>
+          </ul>
+          <h3>Changing an entry</h3>
+          <ol class="step-list">
+            <li><span>Tap the <strong>pencil</strong> next to the entry.</span></li>
+            <li><span>In <strong>Edit Entry</strong>, change the date (to move it to another day), the meal, the name, the weight or the figures. Changing the weight scales the calories and macros to match.</span></li>
+            <li><span>Tap <strong>Update</strong>. Or tap <strong>Save to your foods</strong> to update the entry and also keep it as a <a href="custom-foods.html">saved food</a>.</span></li>
+          </ol>
+          <h3>Deleting, and Undo</h3>
+          <ul class="doc-list">
+            <li>Tap the <strong>bin</strong> next to an entry to delete it. A <strong>Deleted</strong> message with an <strong>Undo</strong> button shows for about 5 seconds.</li>
+            <li>Delete several in a row and the message counts them, for example <strong>Deleted 2</strong>. One tap on Undo brings them all back.</li>
+            <li>Deleting an exercise or a weigh-in gives you the same Undo.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 03 ── -->
+    <section class="chapter" aria-labelledby="ch03">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">03 — Water and Exercise</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch03" class="t-display-sm">Water and exercise.</h2>
+          <h3>Water</h3>
+          <ul class="doc-list">
+            <li>Tap <strong>+250ml</strong>, <strong>+500ml</strong> or <strong>+750ml</strong>. For another amount, tap <strong>+ml</strong>, type the amount in ml and tap <strong>Add</strong>.</li>
+            <li>The bar fills towards your water target, for example <strong>750 / 2000 ml</strong>. The target is 2000 ml unless you change it in Settings.</li>
+            <li>Water can only be added, not taken away, so check the amount before you tap.</li>
+          </ul>
+          <h3>Exercise</h3>
+          <ol class="step-list">
+            <li><span>In the <strong>Exercise</strong> card, tap <strong>+ Add</strong>.</span></li>
+            <li><span>Type the activity name and the calories burned. The duration is optional.</span></li>
+            <li><span>Tap <strong>Add Exercise</strong>.</span></li>
+          </ol>
+          <p class="t-body">
+            Exercise does not change your calorie target or the remaining figure. Instead the calorie card adds a <strong>Net</strong> line: what you ate minus what you burned, for example <strong>Net: 550 kcal (consumed 850 − burned 300)</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 04 ── -->
+    <section class="chapter" aria-labelledby="ch04">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">04 — Weight and Notes</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch04" class="t-display-sm">Body weight and notes.</h2>
+          <h3>Body weight</h3>
+          <ul class="doc-list">
+            <li>Type your weight in kg in the <strong>Body weight</strong> box, then press Enter or tap away from the box. A green tick shows it is saved. It takes 20 to 300 kg.</li>
+            <li>There is one weigh-in a day. Typing a new weight replaces that day’s.</li>
+            <li>The <strong>📊</strong> button next to the box opens <strong>Weight History</strong>: your last 14 weigh-ins, each with a delete button.</li>
+            <li>The <strong>Weight</strong> card draws a line of your last 14 weigh-ins, with your latest weight and the change since the one before. It needs two weigh-ins; until then it says <strong>Log at least 2 weigh-ins to see your chart</strong>. For longer periods, see <a href="trends.html">Graphs and trends</a>.</li>
+          </ul>
+          <h3>Notes</h3>
+          <p class="t-body">
+            Write anything about the day in the <strong>Notes</strong> card. It saves as you type, and each day has its own note. Notes are part of your food log, so they go into your backups.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 05 ── -->
+    <section class="chapter" aria-labelledby="ch05">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">05 — Streaks and Averages</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch05" class="t-display-sm">The chips at the top.</h2>
+          <ul class="doc-list">
+            <li><strong>Day streak</strong>: days in a row with at least one food logged. Nothing logged yet today does not break it; a whole day with nothing does. The 🔥 badge in the Body weight row shows the same number.</li>
+            <li><strong>Protein days this month</strong>: days this month on which you reached that day’s protein target, out of the days so far, for example <strong>6/9</strong>.</li>
+            <li><strong>Kcal on target this month</strong>: days this month on which your calories were within 10% of that day’s target, over or under.</li>
+            <li>If the fasting tracker is on, a fourth chip says whether you are in your eating window or fasting, and the time until that changes. Tap it to open <a href="fasting.html">Fasting</a>.</li>
+          </ul>
+          <h3>7-Day Average</h3>
+          <p class="t-body">
+            This card shows your average calories, protein, carbs and fat a day over the 7 days up to the day on screen, counting only the days you logged food. It also says how many days that is.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 06 ── -->
+    <section class="chapter" aria-labelledby="ch06">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">06 — Targets</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch06" class="t-display-sm">Set your targets.</h2>
+          <p class="t-body">
+            Until you change them, your targets are 2500 kcal, 60 g protein, 310 g carbs, 85 g fat and 30 g fibre, with a sugar limit of 60 g and a water target of 2000 ml.
+          </p>
+          <h3>In Settings</h3>
+          <ol class="step-list">
+            <li><span>Open <strong>Settings</strong>. The <strong>Daily Targets</strong> card is at the top.</span></li>
+            <li><span>Change any of the figures. When you type protein, carbs or fat, the calories are worked out for you (4 kcal for each gram of protein or carbs, 9 for each gram of fat).</span></li>
+            <li><span>Tap <strong>Save Targets</strong>. If you leave Settings without saving, a <strong>Targets not saved</strong> message offers a <strong>Save</strong> button.</span></li>
+          </ol>
+          <p class="t-body">
+            New targets apply from today. Days you have already used keep the targets they had, so your history does not change. If you sync with your own server, your targets and settings (including any you change for one day) are shared with your other devices.
+          </p>
+          <h3>For one day only: ✎ Targets</h3>
+          <p class="t-body">
+            On the calorie card, tap <strong>✎ Targets</strong> to change the protein, carbs, fat and calories for the day on screen, then tap <strong>Save</strong>. Other days are not changed.
+          </p>
+          <h3>The targets wizard</h3>
+          <p class="t-body">
+            If you are new, Macrolog offers the wizard after the welcome tour. You can open it at any time with <strong>Recalculate targets</strong>, under Save Targets in Settings.
+          </p>
+          <ol class="step-list">
+            <li><span>Enter your biological sex, weight (kg), height (cm) and age.</span></li>
+            <li><span>Choose your activity level, from <strong>Sedentary</strong> to <strong>Extra active</strong>.</span></li>
+            <li><span>Choose your goal: <strong>Lose weight</strong> (300 kcal a day below what you burn), <strong>Maintain</strong>, <strong>Gain muscle</strong> (300 kcal above), or <strong>Custom</strong>, where you set the change yourself, up to 1000 kcal a day either way. A preview shows the result.</span></li>
+            <li><span>Choose a diet style, which sets how your calories are split: <strong>Standard</strong> (25% protein, 45% carbs, 30% fat), <strong>High Protein</strong> (35/35/30), <strong>Carb Heavy</strong> (20/55/25), <strong>Low Carb</strong> (30/20/50) or <strong>Keto</strong> (25/5/70).</span></li>
+            <li><span>Tap <strong>Set Targets</strong>.</span></li>
+          </ol>
+          <ul class="doc-list">
+            <li>The wizard never sets a calorie target below 1200 kcal, or below what you burn if that is lower. The preview says so when it has raised your target.</li>
+            <li>It sets fibre to 30 g and leaves your water target and sugar limit as they are.</li>
+            <li>If you have not weighed in today, the weight you entered is saved as today’s weigh-in.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 07 ── -->
+    <section class="chapter" aria-labelledby="ch07">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">07 — History</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch07" class="t-display-sm">Look back, or fill in an earlier day.</h2>
+          <h3>The calendar</h3>
+          <ul class="doc-list">
+            <li>Tap <strong>📅 History</strong> at the top of the Today screen. Use ‹ and › to change month.</li>
+            <li>A dot under a day means you logged food that day: <strong>green</strong> when your calories were within 20% of that day’s target, <strong>amber</strong> when they were further off.</li>
+            <li>Tap a day to open it on the Today screen. The heading shows its date instead of Today.</li>
+            <li>While an earlier day is on screen, what you add goes to that day: food, water, exercise, weight and notes. You can also change or delete its entries.</li>
+            <li>To come back, tap <strong>📅 History</strong>, then <strong>Jump to Today</strong>. Until you do, anything you log goes to the day on screen.</li>
+          </ul>
+          <h3>Macro History</h3>
+          <ul class="doc-list">
+            <li>Tap the calorie card anywhere except the ring, the bars and ✎ Targets. A chart of the last <strong>7 days</strong> or <strong>30 days</strong> opens.</li>
+            <li><strong>Absolute</strong> stacks protein, carbs and fat in each day’s bar, with a dashed line for your target. Switch between <strong>Grams</strong> and <strong>kcal</strong>.</li>
+            <li><strong>% of Target</strong> shows each day’s calories as a share of that day’s target: green at 100% or more, amber from 75% to 99%, red below 75%.</li>
+            <li>Tap a bar to see that day’s protein, carbs, fat and calories against your targets. <strong>Show as table</strong>, under the chart, lists the same numbers.</li>
+            <li>If you have logged fibre, sugar or sodium, small bars under <strong>Other Nutrients</strong> show them too.</li>
+            <li>Tap <strong>← Back</strong> to close it. On a phone you can also swipe right.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Chapter 08 ── -->
+    <section class="chapter" aria-labelledby="ch08">
+      <div class="wrap">
+        <div class="chapter-marker" aria-hidden="true">
+          <span class="chapter-marker__text">08 — Your Layout</span>
+          <span class="chapter-marker__rule"></span>
+        </div>
+        <div class="chapter-body">
+          <h2 id="ch08" class="t-display-sm">Show only what you use.</h2>
+          <p class="t-body">
+            Open <strong>Settings › Appearance</strong> and use the switches under <strong>Today Page Sections</strong> to hide any card you do not need, such as Water Tracker, Exercise Log or Diary Notes. Hiding a card deletes nothing: switch it back on and it returns as it was. The <strong>Style</strong> row above them changes the look, and Bold and Zen also change the calorie card. See <a href="appearance.html">Appearance</a>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="related-guides" aria-labelledby="related-guides-title">
+      <div class="related-guides__inner">
+        <h2 class="related-guides__title" id="related-guides-title">Related guides</h2>
+        <ul class="related-guides__list">
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="trends.html">Graphs and trends</a>
+            <p class="related-guides__desc">Your calories and weight over 2 weeks, 1, 3 or 6 months, or a year.</p>
+          </li>
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="fasting.html">Fasting</a>
+            <p class="related-guides__desc">Track fasts with 16:8, 18:6, 20:4 or your own eating window.</p>
+          </li>
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="custom-foods.html">Custom foods</a>
+            <p class="related-guides__desc">Save your own foods, or add just the calories and macros with Quick Add.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">macroslog.co.uk</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
+    </div>
+  </footer>
+
+</body>
+</html>

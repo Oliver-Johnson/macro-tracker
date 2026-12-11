@@ -2,14 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Recipes — Macrolog</title>
   <meta name="description" content="How to create, build, and save multi-ingredient recipes in Macrolog — including the pan weight trick for batch cooking.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
 
   <style>
     /* ── Design tokens ── */
@@ -124,28 +123,6 @@
       color: var(--sc-ink-soft);
     }
 
-    /* ── Chapter marker ── */
-    .chapter-marker {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-4);
-      margin-bottom: var(--sc-7);
-    }
-    .chapter-marker__text {
-      font-family: var(--sc-font-text);
-      font-size: 0.7rem;
-      font-weight: 500;
-      letter-spacing: 0.2em;
-      text-transform: uppercase;
-      color: var(--sc-ink-soft);
-      white-space: nowrap;
-    }
-    .chapter-marker__rule {
-      flex: 1;
-      height: 1px;
-      background: var(--sc-border);
-    }
-
     /* ── Layout utilities ── */
     .wrap {
       max-width: 1160px;
@@ -153,91 +130,6 @@
       padding-left: var(--sc-gutter);
       padding-right: var(--sc-gutter);
     }
-
-    /* ── Header ── */
-    .site-header {
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      background: rgba(10, 10, 14, 0.88);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--sc-border);
-      padding: var(--sc-4) var(--sc-gutter);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-6);
-    }
-
-    @media (prefers-color-scheme: light) {
-      .site-header { background: rgba(248, 247, 244, 0.88); }
-    }
-
-    .site-logo {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-3);
-      text-decoration: none;
-      color: var(--sc-ink);
-    }
-    .site-logo:hover { text-decoration: none; }
-    .site-logo__mark { width: 30px; height: 30px; flex-shrink: 0; }
-    .site-logo__name {
-      font-family: var(--sc-font-display);
-      font-size: 1.1rem;
-      letter-spacing: -0.01em;
-    }
-
-    .site-nav {
-      display: flex;
-      align-items: center;
-      gap: var(--sc-6);
-    }
-    .site-nav__cta {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sc-2);
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: #fff;
-      background: var(--sc-accent);
-      padding: 7px 16px;
-      border-radius: 64px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s;
-    }
-    .site-nav__cta:hover {
-      opacity: 0.88;
-      text-decoration: none;
-      transform: translateY(-1px);
-    }
-    .site-nav__cta:focus-visible {
-      outline: 2px solid var(--sc-accent2);
-      outline-offset: 3px;
-    }
-    .site-nav__cta:active { transform: translateY(0); }
-
-    /* ── Breadcrumb ── */
-    .breadcrumb {
-      border-bottom: 1px solid var(--sc-border);
-      background: var(--sc-canvas);
-    }
-    .breadcrumb__inner {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: var(--sc-4) var(--sc-gutter);
-      font-size: 0.82rem;
-      color: var(--sc-ink-soft);
-    }
-    .breadcrumb a {
-      color: var(--sc-ink-soft);
-      text-decoration: none;
-      transition: color 0.2s;
-    }
-    .breadcrumb a:hover { color: var(--sc-ink); text-decoration: none; }
-    .breadcrumb__sep { margin: 0 var(--sc-2); color: var(--sc-border); }
-    .breadcrumb__current { color: var(--sc-ink); }
 
     /* ── Page hero ── */
     .page-hero {
@@ -349,41 +241,6 @@
       background: rgba(108,99,255,0.18);
     }
 
-    /* ── Footer ── */
-    footer {
-      border-top: 1px solid var(--sc-border);
-      padding: var(--sc-8) var(--sc-gutter);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--sc-4);
-    }
-    .footer__cta {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--sc-2);
-      font-size: 0.95rem;
-      font-weight: 500;
-      color: #fff;
-      background: var(--sc-accent);
-      padding: 11px 24px;
-      border-radius: 64px;
-      text-decoration: none;
-      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
-    }
-    .footer__cta:hover {
-      opacity: 0.9;
-      transform: translateY(-2px);
-      box-shadow: 0 8px 32px rgba(108, 99, 255, 0.35);
-      text-decoration: none;
-    }
-    .footer__cta:active { transform: translateY(0); }
-    .footer__copy {
-      font-size: 0.82rem;
-      color: var(--sc-ink-soft);
-    }
-
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after {
@@ -396,8 +253,7 @@
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <!-- ── Header ── -->
-  <header class="site-header" role="banner">
+  <header class="site-header">
     <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
       <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <rect width="30" height="30" rx="7" fill="#6c63ff"/>
@@ -409,19 +265,36 @@
       </svg>
       <span class="site-logo__name">Macrolog</span>
     </a>
-
-    <nav class="site-nav" role="navigation" aria-label="Main">
-      <a class="site-nav__cta" href="https://macroslog.co.uk" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
     </nav>
   </header>
 
-  <!-- ── Breadcrumb ── -->
   <nav class="breadcrumb" aria-label="Breadcrumb">
-    <div class="breadcrumb__inner">
-      <a href="index.html">Docs</a>
-      <span class="breadcrumb__sep">/</span>
-      <span class="breadcrumb__current">Recipes</span>
-    </div>
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Recipes</li>
+    </ol>
   </nav>
 
   <main id="main">
@@ -471,8 +344,8 @@
             Every ingredient contributes to the recipe’s running totals, so you always know the full nutrition picture as you build.
           </p>
           <ul class="doc-list">
-            <li>Scan a barcode (or use a photo of one), search the <strong>food database</strong>, type an ingredient in by hand or pick one of your <strong>saved foods</strong>.</li>
-            <li>Set the <strong>weight</strong> for each ingredient, then tap <strong>Add to Recipe</strong> or press <strong>Enter</strong>.</li>
+            <li>Scan a barcode (or use a photo of one), search the <strong>food database</strong>, type an ingredient in by hand (give its calories, protein, carbs and fat <strong>per 100&nbsp;g</strong>, and the weight you used) or pick one of your <strong>saved foods</strong>. The <strong>+ Saved</strong> list is empty until you have logged some foods.</li>
+            <li>Set the <strong>weight</strong> for each ingredient, then tap <strong>Add to Recipe</strong> (<strong>Add</strong> for one typed in by hand) or press <strong>Enter</strong>.</li>
             <li>Totals update <strong>live</strong> as you add — calories and macros recalculate instantly.</li>
           </ul>
         </div>
@@ -493,11 +366,11 @@
             Cooking loses water and shifts weight, which makes portioning hard. Let the app do the maths: enter the weight of the empty pan and of the pan with the food, and it works out the total cooked weight for you.
           </p>
           <ol class="step-list">
-            <li>Weigh your empty <strong>pan or container</strong> and note the weight.</li>
-            <li>Add your food, then weigh <strong>pan + food</strong> together.</li>
-            <li>In the recipe, tap <strong>Use pan weight</strong> and enter the <strong>empty pan</strong> weight and the <strong>pan + food</strong> weight. Macrolog fills in the <strong>total cooked weight</strong> for you.</li>
-            <li>Optionally, enter the number of <strong>servings</strong>, so you can log one serving at a time.</li>
-            <li>Great for <strong>batch cooking</strong>: weigh the whole pot, then divide by the number of portions.</li>
+            <li><span>Weigh your empty <strong>pan or container</strong> and note the weight.</span></li>
+            <li><span>Add your food, then weigh <strong>pan + food</strong> together.</span></li>
+            <li><span>In the recipe, tap <strong>Use pan weight</strong> and enter the <strong>empty pan</strong> weight and the <strong>pan + food</strong> weight. Macrolog fills in the <strong>total cooked weight</strong> for you.</span></li>
+            <li><span>Optionally, enter the number of <strong>servings</strong>, so you can log one serving at a time.</span></li>
+            <li><span>Great for <strong>batch cooking</strong>: weigh the whole pot, then divide by the number of portions.</span></li>
           </ol>
         </div>
       </div>
@@ -526,12 +399,39 @@
       </div>
     </section>
 
+    <section class="related-guides" aria-labelledby="related-guides-title">
+      <div class="related-guides__inner">
+        <h2 class="related-guides__title" id="related-guides-title">Related guides</h2>
+        <ul class="related-guides__list">
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="custom-foods.html">Custom foods</a>
+            <p class="related-guides__desc">Save your own foods, or add just the calories and macros with Quick Add.</p>
+          </li>
+          <li class="related-guides__item">
+            <a class="related-guides__link" href="barcode-scanner.html">Barcode scanner</a>
+            <p class="related-guides__desc">Scan a product barcode, or read one from a photo, to look it up in Open Food Facts.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
   </main>
 
-  <!-- ── Footer ── -->
-  <footer role="contentinfo">
-    <a class="footer__cta" href="https://macroslog.co.uk">Open Macrolog &rarr;</a>
-    <span class="footer__copy">macroslog.co.uk &middot; Free &amp; private</span>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">macroslog.co.uk</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
+    </div>
   </footer>
 
 </body>

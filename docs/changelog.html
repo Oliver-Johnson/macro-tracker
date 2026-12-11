@@ -2,10 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Changelog — Macrolog</title>
   <meta name="description" content="Every change to Macrolog, newest first.">
+  <link rel="stylesheet" href="site.css">
+  <script src="site.js" defer></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -43,32 +45,6 @@
     p a, li a { text-decoration: underline; }
     a:hover { text-decoration: underline; }
 
-    header {
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 20px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .logo { display: flex; align-items: center; gap: 12px; }
-    .logo-icon {
-      width: 38px; height: 38px; border-radius: 10px;
-      background: var(--accent); color: #fff;
-      display: flex; align-items: center; justify-content: center; font-size: 18px;
-    }
-    .logo-text .logo-name { font-size: 16px; font-weight: 700; }
-    .logo-text p { font-size: 12px; color: var(--muted); }
-
-    .header-cta {
-      background: var(--accent); color: #fff;
-      padding: 8px 18px; border-radius: 20px;
-      font-size: 13px; font-weight: 600;
-    }
-    .header-cta:hover { opacity: 0.85; text-decoration: none; }
     .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--surface); color: var(--text); padding: 8px 14px; border-radius: 8px; }
     .skip-link:focus { left: 8px; text-decoration: none; }
 
@@ -88,16 +64,6 @@
       color: var(--muted);
       margin-bottom: 40px;
     }
-
-    .back-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 13px;
-      margin-bottom: 28px;
-      color: var(--muted);
-    }
-    .back-link:hover { color: var(--accent); text-decoration: none; }
 
     /* ── Release entry ── */
     .release {
@@ -195,18 +161,6 @@
       color: var(--muted);
     }
 
-    footer {
-      text-align: center;
-      padding: 32px 24px;
-      font-size: 13px;
-      color: var(--muted);
-      border-top: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    footer a { color: var(--link); }
-
     @media (max-width: 480px) {
       .container { padding: 32px 16px 64px; }
     }
@@ -214,23 +168,82 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header>
-    <div class="logo">
-      <div class="logo-icon">&#9679;</div>
-      <div class="logo-text">
-        <div class="logo-name">Macrolog</div>
-        <p>Nutrition PWA</p>
-      </div>
-    </div>
-    <a class="header-cta" href="https://macroslog.co.uk/">Open App &rarr;</a>
+
+  <header class="site-header">
+    <a class="site-logo" href="index.html" aria-label="Macrolog docs home">
+      <svg class="site-logo__mark" viewBox="0 0 30 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect width="30" height="30" rx="7" fill="#6c63ff"/>
+        <circle cx="15" cy="15" r="8" fill="none" stroke="#fff" stroke-width="2" opacity="0.3"/>
+        <path d="M15 7 A8 8 0 0 1 21.93 19" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M21.93 19 A8 8 0 0 1 10.5 22.4" fill="none" stroke="#facc15" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M10.5 22.4 A8 8 0 0 1 15 7" fill="none" stroke="#f97316" stroke-width="2.5" stroke-linecap="round"/>
+        <circle cx="15" cy="15" r="5" fill="#6c63ff"/>
+      </svg>
+      <span class="site-logo__name">Macrolog</span>
+    </a>
+    <nav class="site-nav" aria-label="Main">
+      <details class="site-menu">
+        <summary class="site-menu__toggle">Guides</summary>
+        <div class="site-menu__panel" id="site-menu-panel">
+          <ul class="site-menu__list" aria-label="Guides">
+            <li><a class="site-menu__link" href="today.html">Today, targets and history</a></li>
+            <li><a class="site-menu__link" href="custom-foods.html">Custom foods</a></li>
+            <li><a class="site-menu__link" href="barcode-scanner.html">Barcode scanner</a></li>
+            <li><a class="site-menu__link" href="nutrition-label.html">Nutrition labels</a></li>
+            <li><a class="site-menu__link" href="recipes.html">Recipes</a></li>
+            <li><a class="site-menu__link" href="trends.html">Graphs and trends</a></li>
+            <li><a class="site-menu__link" href="fasting.html">Fasting</a></li>
+            <li><a class="site-menu__link" href="backup.html">Backing up your data</a></li>
+            <li><a class="site-menu__link" href="install.html">Installing</a></li>
+            <li><a class="site-menu__link" href="appearance.html">Appearance</a></li>
+            <li><a class="site-menu__link" href="developer.html">Developer and AI</a></li>
+          </ul>
+          <div class="site-menu__extra"><a class="site-menu__link" href="changelog.html">Changelog</a></div>
+        </div>
+      </details>
+      <a class="site-nav__link site-nav__link--wide" href="changelog.html">Changelog</a>
+      <a class="site-nav__cta" href="https://macroslog.co.uk/" aria-label="Open App, the Macrolog app">Open App &rarr;</a>
+    </nav>
   </header>
+
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <ol class="breadcrumb__list">
+      <li class="breadcrumb__item"><a class="breadcrumb__link" href="index.html">Docs</a></li>
+      <li class="breadcrumb__item" aria-current="page">Changelog</li>
+    </ol>
+  </nav>
 
   <main id="main" class="container">
 
-    <a class="back-link" href="index.html">&larr; Documentation</a>
 
     <h1 class="page-title">Changelog</h1>
-    <p class="page-subtitle">A history of every update to Macrolog.</p>
+    <p class="page-subtitle" style="margin-bottom: 8px;">A history of every update to Macrolog.</p>
+    <p class="page-subtitle">Versions 2026-12-01.0 to 2026-12-05.1 were made one after another and reached the live app together on 8 December 2026.</p>
+
+    <!-- ── Beta: the main app's new help pages, written for the beta; Bold and Zen with larger text ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Beta</span>
+        <span class="release-date">10 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Bold and Zen with larger text</strong> — on a phone with a larger text size, the big calorie figure on Today could run off the side of the screen, Bold&rsquo;s protein, carbs and fat figures spilled out of their tiles, and Zen&rsquo;s line of macros ran off both sides. The figure now shrinks to fit, Bold&rsquo;s tiles take another row, and Zen&rsquo;s line breaks between macros</li>
+            <li><strong>Bold&rsquo;s menu with larger text</strong> — when larger text makes Bold&rsquo;s floating menu taller, it no longer covers the last buttons on a page, such as Log on the Manual tab and Add to Log on Quick Add. On a phone held sideways or a tablet the menu covered them even at the normal text size; that is fixed too</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Help pages</strong> — the beta&rsquo;s help pages now have the main app&rsquo;s new layout (the Guides menu, the same header and footer on every page, and related guides at the end of each guide) and load their fonts from the beta site itself instead of Google Fonts</li>
+            <li><strong>New guides, written for the beta</strong> — <a href="backup.html">Backing up your data</a>, <a href="today.html">Today, targets and history</a> and <a href="fasting.html">Fasting</a> describe what the beta does: what two-way sync shares and what it leaves on each device, the styles, and Trends over 6 months and a year</li>
+          </ul>
+        </div>
+      </div>
+    </div>
 
     <!-- ── Beta: on a computer ── -->
     <div class="release">
@@ -399,13 +412,108 @@
       </div>
     </div>
 
-    <!-- ── v2026-12-05.1 (Small fixes that protect your data) ── -->
+    <!-- ── v2026-12-10.1 (Fits more phones, tablets and browsers) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
+        <span class="release-version">v2026-12-10.1</span>
+        <span class="release-date">10 December 2026</span>
+        <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Macro History on laptops</strong> — on a laptop-sized window (or a tablet held sideways) the chart's box was cut short, hiding its colour key and the Show as table button. The box is now as tall as what it holds</li>
+            <li><strong>7-day averages with larger text</strong> — with a large text size on a phone, the four averages pushed Today sideways. They now go into two rows of two when they no longer fit across</li>
+            <li><strong>Targets wizard with larger text</strong> — when larger text makes the bottom menu taller, the wizard's Next button could end up behind it. The wizard now stays above the menu and scrolls in the space left</li>
+            <li><strong>Trends table on a sideways phone</strong> — opening Show as table on Trends with the phone held sideways made the whole app taller than the screen, so the menu could slide up the screen. It now stays put</li>
+            <li><strong>Log Food tabs with larger text</strong> — on a small phone with a large text size, the Scan, Search, Manual and Quick tabs ran off the side of the screen in Firefox and Safari. They now take a second row when they do not fit</li>
+            <li><strong>Today's chips with larger text</strong> — on a small phone with a large text size, the Fasting chip at the top of Today could push the row of chips off the side of the screen. The chips now take a second row when they do not fit</li>
+            <li><strong>Fasting with larger text</strong> — on a small phone with a large text size, the 16:8, 18:6, 20:4 and Custom choices and the key under Last 7 Days ran off the side of the screen in Safari. They now wrap</li>
+            <li><strong>"Keep my data" in Firefox</strong> — when Macrolog asks the browser to keep its data, Firefox puts the question to you and answers only once you do. Until then, every food you saved asked Firefox again. Macrolog now asks once by itself; you can still ask from Settings › Data</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Tested on more devices</strong> — the automatic checks now open every screen and sheet, with a full log, on 16 devices: small and large Android phones, an Android tablet and a foldable, iPhones and iPads, laptops and desktops in Chrome, Edge, Safari and Firefox, each upright and sideways, at normal and larger text, and zoomed on computers. The app's main features, offline use, installing and updates are now also checked in Safari's and Firefox's engines, not only in Chrome's</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Sync server (self-hosting) ── -->
+    <!-- ── Docs (9 December 2026) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Docs</span>
+        <span class="release-date">9 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Added</div>
+          <ul class="changes">
+            <li><strong>Three new guides</strong> — <a href="backup.html">Backing up your data</a> (backups, moving to a new phone, the iPhone storage note, what Clear All Data removes), <a href="today.html">Today, targets and history</a> (the Today screen, the targets wizard, the History calendar and Macro History) and <a href="fasting.html">Fasting</a></li>
+            <li><strong>Easier to find your way around</strong> — every docs page now has the same header with a Guides menu, the same footer, and links to related guides at the end of each guide</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>No more Google Fonts</strong> — the docs pages now load their fonts from macroslog.co.uk itself, so reading them no longer contacts Google</li>
+            <li><strong>Clearer about privacy</strong> — the docs now say exactly what stays on your device and what is sent when you search for a food, look up a barcode, sync or use AI</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Guides that did not match the app</strong> — what happens after a barcode scan, that label and hand-typed figures are per 100 g, the Trends buttons (2W, 1M, 3M) and how the bars show protein, carbs and fat, how to change a saved food without making a copy, what works offline, the name under the home-screen icon on Android, and what the sync server and AI providers receive</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">Sync server</span>
+        <span class="release-date">8 December 2026</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>It needs an API key to start</strong> — if you run the optional sync server yourself, it will not start without one. Make a key with <code style="white-space:nowrap">--new-key</code> and start the server with it in <code>SYNC_API_KEY</code>. If you only use the server from the same computer, start it with <code style="white-space:nowrap">--no-auth</code> instead: it then listens on that computer only</li>
+            <li><strong>Only Macrolog's own sites can talk to it</strong> — browsers are only allowed in from macroslog.co.uk, the beta site and localhost, unless you change <code>SYNC_ALLOWED_ORIGINS</code></li>
+            <li><strong>Bigger uploads</strong> — it now accepts uploads up to 32 MB. <code>SYNC_MAX_UPLOAD_MB</code> changes the limit</li>
+            <li><strong>Setup steps</strong> — the install steps in the guide now use a virtual environment</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Added</div>
+          <ul class="changes">
+            <li><strong>Earlier copies of your log</strong> — before it saves a changed upload, the server keeps the previous log in a <code>backups</code> folder: the newest 10, plus one a day for 14 days</li>
+            <li><strong>Your choice of folder</strong> — <code>SYNC_DATA_DIR</code> sets where the server keeps its files</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>A damaged data file is not overwritten</strong> — if the saved log cannot be read, the server refuses the upload instead of replacing the file</li>
+            <li><strong>Clearer errors</strong> — apart from a wrong key, which still gets a short JSON reply, the server now says plainly in text why it refused a request</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-05.1 (Small fixes that protect your data) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
         <span class="release-version">v2026-12-05.1</span>
         <span class="release-date">5 December 2026</span>
-        <span class="release-badge">Latest</span>
       </div>
       <div class="release-body">
         <div class="change-group">
@@ -1302,15 +1410,21 @@
 
   </main>
 
-  <footer>
-    <p>
-      <a href="index.html">Documentation</a>
-      &nbsp;&middot;&nbsp;
-      <a href="https://macroslog.co.uk/">Open App</a>
-      &nbsp;&middot;&nbsp;
-      <a href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a>
-    </p>
-    <p style="margin-top:4px;">Macrolog is free software licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License v3</a>. Copyright &copy; 2026 Oliver Johnson.</p>
+  <footer class="site-footer">
+    <div class="site-footer__inner">
+      <nav aria-label="Footer">
+        <ul class="site-footer__links">
+          <li><a class="site-footer__link" href="index.html">Docs</a></li>
+          <li><a class="site-footer__link" href="index.html#features">Guides</a></li>
+          <li><a class="site-footer__link" href="changelog.html">Changelog</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">Open App</a></li>
+          <li><a class="site-footer__link" href="https://macroslog.co.uk/">macroslog.co.uk</a></li>
+          <li><a class="site-footer__link" href="https://github.com/Oliver-Johnson/macro-tracker">GitHub</a></li>
+        </ul>
+      </nav>
+      <p class="site-footer__note">Macrolog is free and open source (<a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>). No account, no tracking.</p>
+      <p class="site-footer__copy">Copyright &copy; 2026 Oliver Johnson.</p>
+    </div>
   </footer>
 
 </body>

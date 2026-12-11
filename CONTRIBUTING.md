@@ -7,7 +7,7 @@ it sounds.
 ## The one thing that will trip you up
 
 **`index.html` is the whole app (it loads two pinned libraries from `vendor/` only
-when scanning). The documentation site is the ten pages in `docs/`.**
+when scanning). The documentation site is the pages in `docs/`.**
 
 The app intentionally has no build step — it is one HTML file plus those two
 libraries, with no other dependencies. This is what makes it work offline and load instantly. If you are
@@ -18,20 +18,39 @@ making changes, edit `index.html` directly.
 To try a change, serve the repo root with any static server (for example
 `python3 -m http.server`) and open it in a browser.
 
-The smoke tests in `tests/` drive the app in Playwright on Android, iPhone, iPad
-and desktop sizes. To run them locally in Chromium:
+The smoke tests in `tests/` drive the app in Playwright on 16 devices: Android
+phones (small, large, sideways), an Android tablet and a foldable, iPhones,
+iPads, and computers in Chrome, Edge, Safari and Firefox. To run them locally in
+Chromium:
 
 ```bash
-npm install --no-save playwright@1.56.1 @zxing/library@0.23.0 && npx playwright install chromium
+npm install --no-save playwright@1.63.0 @zxing/library@0.23.0 && npx playwright install chromium
 MT_BROWSERS=chromium npx playwright test -c tests/playwright.config.js
 ```
 
-CI runs the smoke tests in Chromium and WebKit, and checks that:
+That command also runs the checks on the docs pages (`tests/docs.spec.js`). On the
+beta it also runs the two-way sync tests (`tests/sync.spec.js`), which start the
+sync server: they need Python with flask and flask-cors (`MT_PYTHON` picks the
+Python) and are skipped without them.
+
+Add `firefox` or `webkit` to `MT_BROWSERS` (and to `playwright install`) to run
+those engines too. CI runs each engine in a job of its own, and checks that:
 
 - the version string in `index.html` matches the cache name in `sw.js`
+- `docs/changelog.html` has an entry for the version in `index.html`
 - `.nojekyll` is present, so GitHub Pages serves the site as is
 - there are no broken symlinks
 - there are no leftover merge conflict markers
+- the sync server's own tests pass (to run them, go to the `sync-server` folder and
+  run `python -m unittest test_auth test_server`)
+
+If you change `index.html` or `sw.js`, bump the version (`Version YYYY-MM-DD.N` in
+`index.html`, and the same version in `CACHE_NAME` and `APP_VERSION` in `sw.js`), add
+an entry at the top of `docs/changelog.html`, and keep the four What's New cards in
+`docs/index.html` current. On the `beta` branch, leave the version alone (the beta
+publish stamps its own), put beta-only changes in the "Beta" entry at the top of
+`docs/changelog.html`, and keep the "Only in the beta" card, which comes first in
+What's New, current.
 
 Before submitting a PR, check that CI passes.
 

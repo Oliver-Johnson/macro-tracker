@@ -1,9 +1,10 @@
 // Desktop extras: previous and next day, the sidebar's sync status, keyboard shortcuts and the
-// wide layouts. Checked on the desktop project only; they need a mouse-and-keyboard window.
+// wide layouts. Checked on one computer per engine (Chrome, Safari, Firefox); they need a mouse-and-keyboard window.
 const { test: base, expect } = require('playwright/test');
 
 const TARGETS = { kcal: 2000, protein: 150, carbs: 200, fat: 70, fibre: 30, sugarLimit: 60 };
-const SYNC_URL = 'http://127.0.0.1:9';
+// Not port 9: Firefox and WebKit refuse it (a blocked port) before page.route sees the request
+const SYNC_URL = 'http://127.0.0.1:5999';
 
 const test = base.extend({
   // Only the local test server is reachable; a test that wants a sync server adds its own route
@@ -22,9 +23,10 @@ const test = base.extend({
   }, { auto: true }],
 });
 
-// Every group but the last needs the desktop layout with a mouse and keyboard
+// Every group but the last needs the desktop layout with a mouse and keyboard: one computer per engine
+const COMPUTERS = ['desktop-chrome', 'desktop-safari', 'desktop-firefox'];
 const desktopOnly = () => test.beforeEach(async ({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop-chrome', 'desktop layout with a mouse and keyboard');
+  test.skip(!COMPUTERS.includes(testInfo.project.name), 'desktop layout with a mouse and keyboard');
 });
 
 // Local calendar dates, as the app keys its days

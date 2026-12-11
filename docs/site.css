@@ -1,0 +1,435 @@
+/* Macrolog docs: the parts every page in docs/ shares.
+   The fonts (served from docs/fonts/, see fonts/README.md), the header with its Guides menu,
+   the breadcrumb, the footer, the "Related guides" block at the end of each guide and the
+   chapter labels. Each page keeps its own design tokens and body styles in its own <style>,
+   which comes after this file. These rules use their own --site-* tokens so they look the same
+   on every page, whatever the page's own tokens are called. */
+
+/* ── Fonts (Latin subset, unchanged from @fontsource; font-display: swap) ── */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-300-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-400-italic.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-500-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(fonts/dm-sans-latin-600-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Serif Display';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/dm-serif-display-latin-400-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Serif Display';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/dm-serif-display-latin-400-italic.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ── Shared tokens (dark by default, light when the device asks for it, like the pages) ── */
+:root {
+  --site-canvas:    #0a0a0e;
+  --site-surface:   #13131a;
+  --site-surface2:  #1c1c27;
+  --site-ink:       #f0f0f8;
+  --site-ink-soft:  #8888a8;
+  --site-accent:    #675eff;
+  --site-accent2:   #9c94ff;
+  --site-border:    rgba(255,255,255,0.08);
+  --site-border-strong: rgba(255,255,255,0.16);
+  --site-header-bg: rgba(10, 10, 14, 0.88);
+  --site-shadow:    0 18px 48px rgba(0,0,0,0.55);
+  --site-font-display: 'DM Serif Display', Georgia, serif;
+  --site-font-text:    'DM Sans', system-ui, sans-serif;
+  --site-gutter:    clamp(24px, 6vw, 80px);
+  --site-max:       1160px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --site-canvas:    #f8f7f4;
+    --site-surface:   #eeecea;
+    --site-surface2:  #e4e1dc;
+    --site-ink:       #0e0e14;
+    --site-ink-soft:  #555570;
+    --site-accent2:   #4c3eff;
+    --site-border:    rgba(0,0,0,0.08);
+    --site-border-strong: rgba(0,0,0,0.16);
+    --site-header-bg: rgba(248, 247, 244, 0.9);
+    --site-shadow:    0 18px 48px rgba(20,20,40,0.18);
+  }
+}
+
+/* Anchored headings stop below the sticky header, not under it */
+html { scroll-padding-top: 88px; }
+
+/* ── Header ── */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50; /* under the skip link (z-index 100 on each page) */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px var(--site-gutter);
+  background: var(--site-header-bg);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--site-border);
+  font-family: var(--site-font-text);
+  line-height: 1.4;
+}
+.site-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  color: var(--site-ink);
+  text-decoration: none;
+  border-radius: 8px;
+}
+.site-logo:hover { color: var(--site-ink); text-decoration: none; }
+.site-logo__mark { display: block; width: 30px; height: 30px; flex-shrink: 0; }
+.site-logo__name {
+  font-family: var(--site-font-display);
+  font-size: 1.1rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.site-nav__link,
+.site-menu__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--site-ink-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.2s, background-color 0.2s;
+}
+.site-nav__link:hover,
+.site-menu__toggle:hover { color: var(--site-ink); background: var(--site-surface); text-decoration: none; }
+.site-nav__link[aria-current="page"] { color: var(--site-ink); }
+.site-nav__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 6px;
+  padding: 8px 16px;
+  border-radius: 64px;
+  background: var(--site-accent);
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: opacity 0.2s, transform 0.15s;
+}
+.site-nav__cta:hover { color: #fff; opacity: 0.88; text-decoration: none; transform: translateY(-1px); }
+.site-nav__cta:active { transform: translateY(0); }
+
+.site-logo:focus-visible,
+.site-nav__link:focus-visible,
+.site-menu__toggle:focus-visible,
+.site-menu__link:focus-visible,
+.breadcrumb__link:focus-visible,
+.site-footer a:focus-visible,
+.related-guides__link:focus-visible {
+  outline: 2px solid var(--site-accent2);
+  outline-offset: 2px;
+}
+.site-nav__cta:focus-visible { outline: 2px solid var(--site-accent2); outline-offset: 3px; }
+
+/* ── Guides menu ──
+   In the HTML it is a <details> list of links, so it works with no script at all. site.js turns
+   it into a button (aria-expanded, aria-controls) that opens the same list as a dropdown. */
+.site-menu { position: relative; }
+.site-menu > summary { list-style: none; }
+.site-menu > summary::-webkit-details-marker { display: none; }
+.site-menu__toggle::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -3px 2px 0 2px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+details[open] > .site-menu__toggle,
+.site-menu__toggle[aria-expanded="true"] { color: var(--site-ink); background: var(--site-surface); }
+details[open] > .site-menu__toggle::after,
+.site-menu__toggle[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
+
+.site-menu__panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 1;
+  width: 300px;
+  max-height: calc(100vh - 96px);
+  max-height: calc(100dvh - 96px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  border: 1px solid var(--site-border-strong);
+  border-radius: 14px;
+  background: var(--site-surface);
+  box-shadow: var(--site-shadow);
+}
+.site-menu__panel[hidden] { display: none; }
+.site-menu__list { list-style: none; margin: 0; padding: 0; }
+.site-menu__link {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 8px;
+  color: var(--site-ink);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.site-menu__link:hover { background: var(--site-surface2); color: var(--site-ink); text-decoration: none; }
+.site-menu__link[aria-current="page"] { color: var(--site-accent2); background: var(--site-surface2); }
+.site-menu__extra {
+  display: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--site-border);
+}
+
+/* Narrow screens: the Changelog link moves into the menu, and the menu spans the screen */
+@media (max-width: 560px) {
+  .site-header { gap: 8px; }
+  .site-nav { gap: 2px; }
+  .site-menu__toggle { padding: 8px; }
+  .site-nav__cta { margin-left: 2px; padding: 8px 12px; }
+  .site-nav__link--wide { display: none; }
+  .site-menu__extra { display: block; }
+  .site-menu { position: static; }
+  .site-menu__panel { left: 12px; right: 12px; width: auto; top: calc(100% + 6px); }
+}
+@media (max-width: 359px) {
+  .site-logo__name { display: none; }
+}
+
+/* ── Breadcrumb ── */
+.breadcrumb {
+  border-bottom: 1px solid var(--site-border);
+  font-family: var(--site-font-text);
+}
+.breadcrumb__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: 14px var(--site-gutter);
+  list-style: none;
+  color: var(--site-ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.breadcrumb__item + .breadcrumb__item::before {
+  content: "/";
+  content: "/" / "";
+  margin-right: 8px;
+  opacity: 0.6;
+}
+.breadcrumb__item[aria-current="page"] { color: var(--site-ink); }
+.breadcrumb__link { color: var(--site-ink-soft); text-decoration: none; border-radius: 2px; }
+.breadcrumb__link:hover { color: var(--site-ink); text-decoration: underline; }
+
+/* ── Related guides (end of <main> on each guide) ── */
+.related-guides {
+  padding: 56px 0 72px;
+  border-top: 1px solid var(--site-border);
+  font-family: var(--site-font-text);
+}
+.related-guides__inner {
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: 0 var(--site-gutter);
+}
+.related-guides__title {
+  margin: 0 0 20px;
+  color: var(--site-ink);
+  font-family: var(--site-font-display);
+  font-size: clamp(1.6rem, 3.4vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.related-guides__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related-guides__item {
+  position: relative;
+  padding: 18px 20px;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--site-surface);
+  transition: border-color 0.2s, transform 0.15s;
+}
+.related-guides__item:hover { border-color: var(--site-accent); transform: translateY(-2px); }
+.related-guides__link {
+  color: var(--site-ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.related-guides__link::after { content: " \2192"; color: var(--site-accent2); }
+/* The whole card is the link's click area; the link text alone is its name */
+.related-guides__link::before { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.related-guides__link:hover { color: var(--site-ink); text-decoration: none; }
+.related-guides__desc {
+  margin: 6px 0 0;
+  color: var(--site-ink-soft);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+/* ── Footer ── */
+.site-footer {
+  border-top: 1px solid var(--site-border);
+  font-family: var(--site-font-text);
+}
+.site-footer__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: 36px var(--site-gutter) 44px;
+}
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-footer__links li { white-space: nowrap; }
+.site-footer__links li:not(:last-child)::after {
+  content: "\00b7";
+  content: "\00b7" / "";
+  margin: 0 10px;
+  color: var(--site-ink-soft);
+  opacity: 0.6;
+}
+/* Narrow screens: the links wrap, so space them out instead of a dot at the end of a line */
+@media (max-width: 560px) {
+  .site-footer__links { gap: 6px 22px; }
+  .site-footer__links li:not(:last-child)::after { display: none; }
+}
+.site-footer__link {
+  color: var(--site-ink-soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 2px;
+}
+.site-footer__link:hover { color: var(--site-ink); text-decoration: underline; }
+.site-footer__note,
+.site-footer__copy {
+  margin: 0;
+  color: var(--site-ink-soft);
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+.site-footer__note a { color: var(--site-ink-soft); text-decoration: underline; text-underline-offset: 2px; }
+.site-footer__note a:hover { color: var(--site-ink); }
+
+/* ── Chapter labels ("01 — Title") on the guides ── */
+.chapter-marker {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 40px;
+}
+.chapter-marker__text {
+  font-family: var(--site-font-text);
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--site-ink-soft);
+}
+.chapter-marker__rule {
+  flex: 1 1 32px;
+  min-width: 32px;
+  height: 1px;
+  background: var(--site-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Each page shortens every transition to 0.01ms here rather than removing it, so when the fonts
+     above arrive, everything sized in ch or em (most text blocks) would start a transition at once.
+     With motion reduced, nothing transitions. */
+  *, *::before, *::after { transition-property: none !important; }
+  .site-nav__cta:hover, .related-guides__item:hover { transform: none; }
+}

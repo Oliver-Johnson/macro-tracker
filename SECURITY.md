@@ -17,9 +17,10 @@ uploaded.
 
 - Text you type into food search is sent to Open Food Facts and USDA FoodData
   Central. A scanned barcode is sent to Open Food Facts.
-- The docs pages load fonts from Google Fonts, so Google can see the visitor's IP
-  address. The app's own fonts (for the beta's Bold, Zen and Gradient styles) are
-  served from the site itself.
+- No fonts come from other sites. The docs pages serve their own copies of their
+  fonts (`docs/fonts/`), and the app's own fonts (for the beta's Bold, Zen and
+  Gradient styles) are served from the site itself (`fonts/`), so Google Fonts never
+  sees the visitor's IP address.
 
 **Optional, off by default (set up under Developer Mode).**
 
