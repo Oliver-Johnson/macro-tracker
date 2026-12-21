@@ -1549,7 +1549,7 @@ test.describe('visual styles', () => {
       if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_fullday')) return;
       sessionStorage.setItem('mt_test_fullday', '1');
       const key = i => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); return d.toLocaleDateString('en-CA'); };
-      const E = (id, name, meal, kcal) => ({ id, name, meal, weight: 150, kcal, protein: kcal / 20, carbs: kcal / 9, fat: kcal / 30, fibre: 3, sugar: 8 });
+      const E = (id, name, meal, kcal) => ({ id, name, meal, weight: 150, kcal, protein: kcal / 20, carbs: kcal / 9, fat: kcal / 30, fibre: 3, sugar: 22 });
       const logs = [];
       for (let i = 6; i >= 1; i--) logs.push({ date: key(i), entries: [E('d' + i, 'Porridge', 'Breakfast', 400), E('e' + i, 'Pasta', 'Dinner', 700)] });
       logs.push({ date: key(0), notes: 'A note', entries: [E('t1', 'Porridge', 'Breakfast', 335), E('t2', 'Chicken wrap', 'Lunch', 560), E('t3', 'Salmon', 'Dinner', 290)] });
@@ -1571,6 +1571,8 @@ test.describe('visual styles', () => {
     for (const style of ['bold', 'zen']) {
       await test.step(style, async () => {
         const p = await page.context().newPage();
+        const errors = [];
+        p.on('pageerror', e => errors.push(e.message));
         await seedStyle(p, style);
         await seedFullDay(p);
         await p.goto('/');
@@ -1584,14 +1586,17 @@ test.describe('visual styles', () => {
         // The calorie figure opens the calorie breakdown and each macro opens its own, as the ring and bars do
         await p.locator('#big-kcal-val').click();
         await expect(p.locator('#macro-breakdown-modal h3'), `${style}: calorie figure`).toHaveText('Calories Breakdown');
+        await expect(p.locator('#view-history'), `${style}: the card under the figure stays shut`).not.toHaveClass(/\bopen\b/);
         await p.keyboard.press('Escape');
         await expect(p.locator('#macro-breakdown-modal')).toBeHidden();
         await p.getByRole('button', { name: /^Protein [\d.]+ of 150 g, show breakdown$/ }).click();
         await expect(p.locator('#macro-breakdown-modal h3'), `${style}: protein`).toHaveText('Protein Breakdown');
+        await expect(p.locator('#view-history'), `${style}: the card under the tile stays shut`).not.toHaveClass(/\bopen\b/);
         await p.keyboard.press('Escape');
         await expect(p.locator('#macro-breakdown-modal')).toBeHidden();
-        // Targets, and the calories left after exercise
+        // Targets, the calories left after exercise and the sugar warning (66 g, over the 60 g limit)
         await expect(p.locator('#net-kcal-display'), `${style}: net calories`).toBeVisible();
+        await expect(p.locator('#sugar-warning'), `${style}: sugar warning`).toContainText('Sugar: 66g');
         await p.locator('.targets-btn').click();
         await expect(p.locator('#edit-targets-modal'), `${style}: Targets`).toHaveClass(/\bopen\b/);
         await p.keyboard.press('Escape');
@@ -1603,12 +1608,13 @@ test.describe('visual styles', () => {
         await openView(p, 'Recipes');
         await expect(p.getByRole('button', { name: 'Edit Chilli', exact: true })).toBeVisible();
         await expect(p.getByRole('button', { name: 'Delete draft Curry', exact: true })).toBeVisible();
+        expect(errors, `${style}: uncaught errors`).toEqual([]);
         await p.close();
       });
     }
   });
 
-  test('text on Today, Recipes and Fasting reaches WCAG AA in each beta style, dark and light', async ({ page }, testInfo) => {
+  test('text on Today, Recipes, Fasting, a recipe sheet and Macro History reaches WCAG AA in each beta style, in Dark, Light and Auto', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-galaxy-s8', 'colours do not depend on the screen');
     const BACKGROUNDS = String.raw`(() => {
       const parse = s => { const m = s && s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
@@ -1634,8 +1640,8 @@ test.describe('visual styles', () => {
         return [layers.reduceRight((acc, l) => over(l, acc), { r: 255, g: 255, b: 255, a: 1 })];
       };
       const bad = [];
-      for (const el of document.querySelectorAll('#view-today *, #view-recipes *, #view-fasting *, nav *')) {
-        if (el instanceof SVGElement || el.closest('[aria-hidden="true"], button:disabled')) continue;
+      for (const el of document.querySelectorAll('.view.active *, nav *, .modal-backdrop.open *, #view-history.open *')) {
+        if (el instanceof SVGElement || el.closest('[aria-hidden="true"], button:disabled, .sr-only, .sr-only-focusable')) continue;
         if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || !el.getClientRects().length) continue;
         const cs = getComputedStyle(el);
         if (cs.visibility === 'hidden' || /^[●✓✗·]$/.test(el.textContent.trim())) continue; // the fasting day dots and legend are shared with the live app
@@ -1646,10 +1652,12 @@ test.describe('visual styles', () => {
       }
       return bad;
     })()`;
-    for (const style of BETA_STYLE_NAMES) for (const theme of ['dark', 'light']) {
+    for (const style of BETA_STYLE_NAMES) for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light']]) {
       await test.step(`${style} ${theme}`, async () => {
         const p = await page.context().newPage();
-        await p.emulateMedia({ colorScheme: theme });
+        const errors = [];
+        p.on('pageerror', e => errors.push(e.message));
+        await p.emulateMedia({ colorScheme: scheme });
         await seedStyle(p, style, theme);
         await seedFullDay(p);
         await p.goto('/');
@@ -1661,11 +1669,19 @@ test.describe('visual styles', () => {
           await openView(p, view);
           bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => view + ': ' + b));
         }
-        expect(bad, `${style} ${theme}: text below WCAG AA`).toEqual([]);
+        await p.evaluate(() => openEditRecipe(0));
+        await expect(p.locator('#recipe-edit-modal')).toHaveClass(/\bopen\b/);
+        bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => 'Edit Recipe: ' + b));
+        await p.evaluate(() => { closeModal('recipe-edit-modal'); openHistoryScreen(); });
+        await expect(p.locator('#view-history')).toHaveClass(/\bopen\b/);
+        bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => 'Macro History: ' + b));
+        // Every combination is reported, not only the first that fails
+        expect.soft(bad, `${style} ${theme}: text below WCAG AA`).toEqual([]);
+        expect.soft(errors, `${style} ${theme}: uncaught errors`).toEqual([]);
         // Retro's Light theme is amber on cream: the chosen menu item is too, not the Dark theme's green
         if (style === 'retro') {
           const active = await p.evaluate(() => getComputedStyle(document.querySelector('nav button.active')).backgroundColor);
-          expect(active, 'Retro: chosen menu item').toBe(await rgbOf(p, theme === 'light' ? '#836313' : '#00ff41'));
+          expect.soft(active, 'Retro: chosen menu item').toBe(await rgbOf(p, scheme === 'light' ? '#836313' : '#00ff41'));
         }
         await p.close();
       });
@@ -5778,6 +5794,14 @@ test.describe('on a computer', () => {
     await page.emulateMedia({ media: 'print' });
     expect(await page.evaluate(() => [getComputedStyle(document.getElementById('app')).display, getComputedStyle(document.getElementById('view-history')).position]))
       .toEqual(['none', 'static']);
+    // Beta: Bold's and Zen's calorie figure and macros are buttons on screen, and they print like the ring and bars
+    await page.evaluate(() => closeHistoryScreen());
+    for (const style of ['bold', 'zen']) {
+      await page.evaluate(s => setStyle(s), style);
+      const shown = await page.evaluate(() => [...document.querySelectorAll('#big-kcal-val, .bp, .zen-macro')]
+        .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => e.textContent.trim()));
+      expect(shown.length, `${style}: figure and three macros printed (${shown.join(' | ')})`).toBe(4);
+    }
   });
 
   test('the tour shows and points at what each step describes, in words for the device', async ({ page }, testInfo) => {
