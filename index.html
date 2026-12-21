@@ -243,6 +243,8 @@
   .recipe-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 10px; cursor: pointer; }
   .recipe-name { font-size: 0.9375rem; font-weight: 600; }
   .recipe-meta { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+  html.theme-light .recipe-draft-badge { color: #7a5200; background: rgba(250,204,21,0.22); border-color: rgba(154,100,6,0.4); }
+  @media (prefers-color-scheme: light) { html.theme-auto .recipe-draft-badge { color: #7a5200; background: rgba(250,204,21,0.22); border-color: rgba(154,100,6,0.4); } }
   .recipe-draft-badge { font-size: 0.65rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; background: rgba(250,204,21,0.15); color: #facc15; border: 1px solid rgba(250,204,21,0.3); border-radius: 4px; padding: 1px 5px; margin-left: 6px; vertical-align: middle; }
   .ingredient-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
   .ingredient-row:last-child { border-bottom: none; }
@@ -712,27 +714,36 @@
 
   /* ─── Selectable visual styles ─────────────────────────────────────── */
   .big-cal, .bold-pills, .zen-macroline { display: none; }
+  /* Bold's and Zen's big calorie figure opens the calorie breakdown, as the ring does in the other styles */
+  .big-cal-val { display: block; width: 100%; background: none; border: none; padding: 0; font-family: inherit; cursor: pointer; text-align: inherit; }
 
   /* GRADIENT ─── */
   html.style-gradient { --accent:#7956ff; --accent2:#5bd0c0; --kcal:#bdacff; --muted:#b5b5ce; --fat:#fba264; }
   /* The darker dark-mode accent is for button fills; accent-coloured text keeps the lighter tint */
   html.style-gradient.theme-dark { --accent-text:#bdacff; }
   @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto { --accent-text:#bdacff; } }
-  html.style-gradient.theme-light { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; }
-  @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --muted:#48484b; --kcal:#6942ff; --accent2:#22756a; --fat:#f97316; } }
+  /* Dark: sheets, Macro History and the menu take the gradient's deep violet instead of the Current style's grey,
+     and warning and fibre text is lighter so it reads on the glass cards over the teal end of the gradient */
+  html.style-gradient.theme-dark { --bg:#17143a; --bg2:#1f1b47; --bg3:#2a2659; --border:#3a3570; --danger:#ff9b9b; --fibre:#3ad6b4; }
+  @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto { --bg:#17143a; --bg2:#1f1b47; --bg3:#2a2659; --border:#3a3570; --danger:#ff9b9b; --fibre:#3ad6b4; } }
+  /* Light: text sits on see-through white over the pastel gradient, so macro, water, warning and accent text
+     is a shade darker than the Current style's to read as well */
+  html.style-gradient.theme-light { --muted:#3d3d42; --kcal:#6942ff; --accent2:#1c6359; --accent-text:#5a32f0; --protein:#126b33; --carbs:#735c02; --fat:#9a4204; --fibre:#0e6b58; --water:#05628c; --danger:#c40a0a; }
+  @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --muted:#3d3d42; --kcal:#6942ff; --accent2:#1c6359; --accent-text:#5a32f0; --protein:#126b33; --carbs:#735c02; --fat:#9a4204; --fibre:#0e6b58; --water:#05628c; --danger:#c40a0a; } }
   html.style-gradient .water-btn, html.style-editorial .water-btn { color: var(--kcal); }
   html.style-gradient.theme-dark #water-display { color: #40c0f8 !important; }
   @media (prefers-color-scheme: dark) { html.style-gradient.theme-auto #water-display { color: #40c0f8 !important; } }
   html.style-gradient { --bar-bg:#2b2260; }
   html.style-gradient.theme-light { --bar-bg:#b8aaff; }
   @media (prefers-color-scheme: light) { html.style-gradient.theme-auto { --bar-bg:#b8aaff; } }
-  html.style-gradient #app { background: linear-gradient(165deg,var(--bar-bg) 0%,#1e2a55 40%,#123f4d 100%); }
+  html.style-gradient #app { background: linear-gradient(165deg,var(--bar-bg) 0%,#1e2a55 40%,#0c2f3b 100%); }
   html.style-gradient .card, html.style-gradient .water-card, html.style-gradient .exercise-card {
     background: rgba(255,255,255,.06);
     border: 1px solid rgba(255,255,255,.12);
   }
   html.style-gradient #kcal-ring { stroke: url(#kcalGrad); }
   html.style-gradient body { font-family: 'Manrope',-apple-system,sans-serif; }
+  html:is(.style-gradient, .style-zen, .style-bold, .style-retro) :is(button, input, select, textarea, kbd) { font-family: inherit; }
   html.style-gradient.theme-light #app,
   html.style-gradient.theme-light body {
     background: linear-gradient(165deg, var(--bar-bg) 0%, #a8c0ff 50%, #8ee0d8 100%);
@@ -753,6 +764,7 @@
   html.style-gradient.theme-light #diary-notes {
     background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
   }
+  html.style-gradient.theme-light .streak-badge { background: rgba(255,255,255,.72); }
   html.style-gradient.theme-light .kofi-mobile-card {
     background: rgba(255,255,255,.72); border-color: rgba(140,110,255,.22);
   }
@@ -788,6 +800,7 @@
     html.style-gradient.theme-auto #diary-notes {
       background: rgba(255,255,255,.72) !important; border-color: rgba(140,110,255,.22) !important;
     }
+    html.style-gradient.theme-auto .streak-badge { background: rgba(255,255,255,.72); }
     html.style-gradient.theme-auto .kofi-mobile-card {
       background: rgba(255,255,255,.72); border-color: rgba(140,110,255,.22);
     }
@@ -844,13 +857,18 @@
   /* ZEN ─── */
   html.style-zen { --accent:#8ba888; --accent2:#8ba888; --on-accent:#111112; --bg:#111112; --bg2:#111112; --bg3:#1a1a1b; --border:#262627; --text:#f2f2f0; --muted:#838381; --kcal:#8ba888; }
   html.style-zen body { font-family: 'Inter',-apple-system,sans-serif; }
-  html.style-zen #today-ring-row,
+  html.style-zen .ring-wrap,
+  html.style-zen .kcal-remaining-line,
   html.style-zen #macro-bars,
   html.style-zen .stat-chips,
   html.style-zen .log-macros,
-  html.style-zen .btn-icon,
-  html.style-zen .meal-subtotal,
-  html.style-zen #dashboard-card .btn { display: none !important; }
+  html.style-zen .meal-subtotal { display: none !important; }
+  /* The rest of the ring's row stays, centred under the macro line: calories net of exercise, the sugar
+     note and Targets as a quiet text button. Edit and delete buttons show in muted grey, as elsewhere. */
+  html.style-zen #today-ring-row { display: block !important; text-align: center; margin: -16px 0 16px !important; }
+  html.style-zen #net-kcal-display { margin-bottom: 0 !important; }
+  html.style-zen #sugar-warning { text-align: left; }
+  html.style-zen .targets-btn { width: auto; background: none !important; border: none; color: var(--muted) !important; font-weight: 400; font-size: 0.75rem !important; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-ctl); margin-top: 2px !important; min-height: 32px; }
   html.style-zen #dashboard-card { background: none; border: none; padding: 0; }
   html.style-zen .big-cal { display: block; padding: 32px 0 8px; text-align: center; }
   html.style-zen .big-cal-kicker { font-size: 0.6875rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
@@ -861,9 +879,11 @@
   html.style-zen .big-cal-sub { font-size: 0.75rem; color: var(--muted); margin-top: 6px; }
   html.style-zen .big-cal-sub b { font-weight: 400; }
   /* With larger text the line breaks between the macros, never inside one */
-  html.style-zen .zen-macroline { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; font-size: 0.8125rem; color: var(--muted); padding: 8px 0 24px; }
-  html.style-zen .zen-macroline > span { display: flex; gap: 10px; }
+  html.style-zen .zen-macroline { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 10px; font-size: 0.8125rem; color: var(--muted); padding: 2px 0 18px; }
+  html.style-zen .zen-macroline > span { display: flex; align-items: center; gap: 10px; }
   html.style-zen .zen-macroline b { color: var(--text); font-weight: 500; }
+  /* Each macro opens its breakdown, as the bars do in the other styles */
+  html.style-zen .zen-macro { background: none; border: none; color: inherit; font: inherit; padding: 6px 2px; min-height: 32px; cursor: pointer; border-radius: 6px; }
   html.style-zen .zen-macroline .sep { opacity: .4; }
   html.style-zen .log-entry { border-bottom: 1px solid var(--border); padding: 10px 0; }
   html.style-zen .log-name { font-size: 0.875rem; font-weight: 300; }
@@ -876,8 +896,16 @@
   /* BOLD ─── */
   html.style-bold { --accent:#c6ff3a; --accent2:#c6ff3a; --on-accent:#0b0c10; --bg:#08090c; --bg2:#0f1014; --bg3:#15161b; --border:#16171b; --text:#f5f5f5; --muted:#7d8089; --kcal:#c6ff3a; }
   html.style-bold body { font-family: 'Archivo',-apple-system,sans-serif; }
-  html.style-bold #today-ring-row,
+  html.style-bold .ring-wrap,
+  html.style-bold .kcal-remaining-line,
+  html.style-bold #macro-bars,
   html.style-bold .stat-chips { display: none !important; }
+  /* The rest of the ring's row stays under the tiles: calories net of exercise, the sugar note and Targets */
+  html.style-bold #today-ring-row { display: flex !important; flex-wrap: wrap; align-items: center; margin: -8px 0 16px !important; }
+  html.style-bold .ring-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  html.style-bold #net-kcal-display { margin-bottom: 0 !important; font-size: 0.75rem !important; }
+  html.style-bold #sugar-warning { flex-basis: 100%; margin-top: 0 !important; }
+  html.style-bold .targets-btn { width: auto; margin-top: 0 !important; border-radius: 14px; font-weight: 700; color: var(--text) !important; }
   html.style-bold #dashboard-card { background: none; border: none; padding: 0; }
   html.style-bold .big-cal { display: block; padding: 6px 0 4px; }
   html.style-bold .big-cal-kicker { font-size: 0.625rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
@@ -888,7 +916,9 @@
   html.style-bold .big-cal-sub b { font-weight: 700; color: var(--text); }
   /* With larger text (or four-digit grams) the pills take another row rather than run off the screen */
   html.style-bold .bold-pills { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 0 20px; }
-  html.style-bold .bp { flex: 1; border-radius: 14px; padding: 12px 10px; text-align: center; }
+  /* Each tile opens its macro's breakdown, as the bars do in the other styles */
+  html.style-bold .bp { flex: 1; border-radius: 14px; padding: 12px 10px; text-align: center; border: none; font: inherit; cursor: pointer; }
+  html.style-bold .bp > span { display: block; }
   html.style-bold .bp-lbl { font-size: 0.625rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
   html.style-bold .bp-num { font-size: 1.375rem; font-weight: 900; }
   html.style-bold .bp-goal { font-size: 0.6875rem; opacity: .85; margin-top: 4px; }
@@ -903,6 +933,8 @@
   html.style-bold .log-kcal { font-size: 1.125rem; }
   /* One row at its natural width; it wraps (master #34) only when larger text would not fit the screen */
   html.style-bold nav { position: fixed; bottom: calc(20px + var(--safe-bottom)); left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 16px); border-top: none; background: #15161b; border-radius: 28px; padding: 8px 20px; box-shadow: 0 4px 24px rgba(0,0,0,.6); transition: transform 0.2s ease; }
+  /* "Log Food" stays on one line where the screen has room for it */
+  @media (min-width: 380px) and (max-width: 1023px) { html.style-bold nav button { white-space: nowrap; padding-left: 7px; padding-right: 7px; } }
   html.style-bold body.modal-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   html.style-bold body.keyboard-open nav { transform: translateX(-50%) translateY(calc(100% + 32px)); pointer-events: none; }
   /* Room under the last control for the floating menu, which wraps onto more rows with larger text:
@@ -919,9 +951,13 @@
   html.style-soft { --accent:#e8845a; --accent2:#f0b57e; --on-accent:#1a1210; --bg:#1a1210; --bg2:#231815; --bg3:#2e211d; --border:#3d2e28; --text:#f5ede8; --muted:#a2857a; --kcal:#e8845a; }
   html.style-soft .card, html.style-soft .water-card, html.style-soft .exercise-card { border-radius:24px; }
   html.style-soft nav button { border-radius:20px; }
+  @media (max-width: 1023px) {
+    html.style-soft nav { padding: 5px 4px calc(5px + var(--safe-bottom)); }
+    html.style-soft nav button { padding: 7px 4px; }
+  }
   html.style-soft nav button.active { background:var(--accent); color:var(--on-accent); }
-  html.style-soft.theme-light { --accent:#995131; --accent2:#995312; --on-accent:#fff; --bg:#f4efe6; --bg2:#fffdf8; --bg3:#ebe3d6; --border:#ddd2c0; --text:#33291f; --muted:#6e6456; --kcal:#995131; }
-  @media(prefers-color-scheme:light){html.style-soft.theme-auto{--accent:#995131;--accent2:#995312;--on-accent:#fff;--bg:#f4efe6;--bg2:#fffdf8;--bg3:#ebe3d6;--border:#ddd2c0;--text:#33291f;--muted:#6e6456;--kcal:#995131;}}
+  html.style-soft.theme-light { --accent:#995131; --accent2:#995312; --on-accent:#fff; --bg:#f4efe6; --bg2:#fffdf8; --bg3:#ebe3d6; --border:#ddd2c0; --text:#33291f; --muted:#6e6456; --kcal:#995131; --fat:#96400a; --water:#05628c; --danger:#c40a0a; }
+  @media(prefers-color-scheme:light){html.style-soft.theme-auto{--accent:#995131;--accent2:#995312;--on-accent:#fff;--bg:#f4efe6;--bg2:#fffdf8;--bg3:#ebe3d6;--border:#ddd2c0;--text:#33291f;--muted:#6e6456;--kcal:#995131;--fat:#96400a;--water:#05628c;--danger:#c40a0a;}}
 
   /* EDITORIAL ─── */
   html.style-editorial { --accent:#1c6ef5; --accent2:#60a5fa; --bg:#0c0d0f; --bg2:#141618; --bg3:#1c1e22; --border:#2a2d33; --text:#f0f2f5; --muted:#808695; --kcal:#3b82f6; }
@@ -929,17 +965,29 @@
   @media (prefers-color-scheme: dark) { html.style-editorial.theme-auto { --accent-text:#3b82f6; } }
   html.style-editorial .card, html.style-editorial .water-card, html.style-editorial .exercise-card { border-radius:4px; }
   html.style-editorial nav { border-radius:0; }
+  /* Headlines in a serif, as in print (the device's own Georgia or Times, nothing to download); text, numbers and controls stay in the sans */
+  html.style-editorial { --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif; }
+  html.style-editorial :is(.section-title, .modal-title, .history-title) { font-family: var(--serif); letter-spacing: -0.01em; }
+  html.style-editorial .section-title { font-size: 1.3125rem; }
+  html.style-editorial .card-title { font-family: var(--serif); letter-spacing: 0.08em; }
+  @media (min-width: 1024px) { html.style-editorial nav::before { font-family: var(--serif); font-size: 1.3125rem; } }
   html.style-editorial.theme-light { --accent:#1d4ed8; --accent2:#0765da; --bg:#f8f9fa; --bg2:#ffffff; --bg3:#e9ecef; --border:#dee2e6; --text:#111827; --muted:#646a77; --kcal:#1d4ed8; }
   @media(prefers-color-scheme:light){html.style-editorial.theme-auto{--accent:#1d4ed8;--accent2:#0765da;--bg:#f8f9fa;--bg2:#ffffff;--bg3:#e9ecef;--border:#dee2e6;--text:#111827;--muted:#646a77;--kcal:#1d4ed8;}}
 
   /* RETRO ─── */
   html.style-retro { --accent:#00ff41; --accent2:#00cc33; --on-accent:#0a0a0a; --bg:#0a0a0a; --bg2:#0f0f0f; --bg3:#141414; --border:#1a2e1a; --text:#00ff41; --muted:#239223; --kcal:#00ff41; --protein:#00ff41; --carbs:#00ff41; --fat:#00ff41; }
   html.style-retro body { font-family:'Courier New',Courier,monospace; }
-  html.style-retro .card, html.style-retro .water-card, html.style-retro .exercise-card { border-radius:0; border:1px solid #1a6b1a; background:#0a0a0a; }
-  html.style-retro nav { border-radius:0; border-top:1px solid #1a6b1a; }
-  html.style-retro nav button.active { background:#00ff41; color:#0a0a0a; border-radius:0; }
-  html.style-retro.theme-light { --accent:#836313; --accent2:#816715; --on-accent:#fff; --bg:#fff8e7; --bg2:#fffef5; --bg3:#f5edcc; --border:#c8b464; --text:#1a1000; --muted:#796a2a; --kcal:#836313; --protein:#836313; --carbs:#836313; --fat:#836313; }
-  @media(prefers-color-scheme:light){html.style-retro.theme-auto{--accent:#836313;--accent2:#816715;--on-accent:#fff;--bg:#fff8e7;--bg2:#fffef5;--bg3:#f5edcc;--border:#c8b464;--text:#1a1000;--muted:#796a2a;--kcal:#836313;--protein:#836313;--carbs:#836313;--fat:#836313;}
+  html.style-retro { --retro-line:#1a6b1a; }
+  html.style-retro .card, html.style-retro .water-card, html.style-retro .exercise-card { border-radius:0; border:1px solid var(--retro-line); background:#0a0a0a; }
+  html.style-retro nav { border-radius:0; border-top:1px solid var(--retro-line); }
+  html.style-retro nav button.active { background:var(--accent); color:var(--on-accent); border-radius:0; }
+  /* Macro History draws in the screen's one colour too; the stripes and dots tell carbs and fat apart, as on Trends */
+  html.style-retro .hist-bar { fill: var(--kcal); }
+  html.style-retro #hist-legend .hist-legend-dot { background-color: var(--kcal) !important; }
+  html.style-retro .hist-mini-bar { background: var(--accent2) !important; }
+  html.style-retro #hist-chart-svg line[stroke-dasharray] { stroke: var(--muted); }
+  html.style-retro.theme-light { --retro-line:#a8924a; --accent:#836313; --accent2:#816715; --on-accent:#fff; --bg:#fff8e7; --bg2:#fffef5; --bg3:#f5edcc; --border:#c8b464; --text:#1a1000; --muted:#796a2a; --kcal:#836313; --protein:#836313; --carbs:#836313; --fat:#836313; }
+  @media(prefers-color-scheme:light){html.style-retro.theme-auto{--retro-line:#a8924a;--accent:#836313;--accent2:#816715;--on-accent:#fff;--bg:#fff8e7;--bg2:#fffef5;--bg3:#f5edcc;--border:#c8b464;--text:#1a1000;--muted:#796a2a;--kcal:#836313;--protein:#836313;--carbs:#836313;--fat:#836313;}
     html.style-retro.theme-auto .card, html.style-retro.theme-auto .water-card, html.style-retro.theme-auto .exercise-card { background:var(--bg2); }}
   html.style-retro.theme-light .card, html.style-retro.theme-light .water-card, html.style-retro.theme-light .exercise-card { background:var(--bg2); }
   .hidden { display: none; }
@@ -1336,15 +1384,15 @@ function syncBarColour() {
     <!-- Kcal ring -->
     <div class="card" id="dashboard-card" data-section="today-macro-card" onclick="if (!String(getSelection())) openHistoryScreen()" style="cursor:pointer;position:relative;">
       <button class="sr-only-focusable" onclick="event.stopPropagation(); openHistoryScreen()">Macro history</button>
-      <div class="big-cal" aria-hidden="true">
+      <div class="big-cal">
         <div class="big-cal-kicker" id="big-cal-kicker">Calories Today</div>
-        <div class="big-cal-val" id="big-kcal-val">0</div>
+        <button type="button" class="big-cal-val" id="big-kcal-val" onclick="event.stopPropagation();showMacroBreakdown('kcal','Calories','kcal')">0</button>
         <div class="big-cal-sub">of <b id="big-kcal-goal">0</b> kcal · <b id="big-kcal-left">0</b> left</div>
       </div>
-      <div class="bold-pills" aria-hidden="true" id="bold-pills"></div>
-      <div class="zen-macroline" aria-hidden="true" id="zen-macroline"></div>
+      <div class="bold-pills" id="bold-pills"></div>
+      <div class="zen-macroline" id="zen-macroline"></div>
       <div id="today-ring-row" style="display:flex; align-items:center; gap:16px; margin-bottom:16px;">
-        <div style="position:relative; width:90px; height:90px; flex-shrink:0; cursor:pointer;" role="button" tabindex="0" aria-label="Calories breakdown" onclick="event.stopPropagation();showMacroBreakdown('kcal','Calories','kcal')">
+        <div class="ring-wrap" style="position:relative; width:90px; height:90px; flex-shrink:0; cursor:pointer;" role="button" tabindex="0" aria-label="Calories breakdown" onclick="event.stopPropagation();showMacroBreakdown('kcal','Calories','kcal')">
           <svg viewBox="0 0 90 90" width="90" height="90">
             <defs>
               <linearGradient id="kcalGrad" x1="0" y1="0" x2="1" y2="1">
@@ -1359,14 +1407,14 @@ function syncBarColour() {
             <span style="font-size:0.75rem; color:var(--muted);">kcal</span>
           </div>
         </div>
-        <div style="flex:1;">
-          <div style="font-size:0.8125rem; color:var(--muted); margin-bottom:4px;">
+        <div class="ring-side" style="flex:1;">
+          <div class="kcal-remaining-line" style="font-size:0.8125rem; color:var(--muted); margin-bottom:4px;">
             <span id="kcal-remaining" style="font-weight:700; color:var(--text);">0</span> remaining
           </div>
           <div id="net-kcal-display" style="display:none; font-size:0.6875rem; margin-bottom:6px;"></div>
           <div class="macro-bars" id="macro-bars"></div>
           <div id="sugar-warning" style="display:none; margin-top:6px; font-size:0.6875rem; border-radius:6px; padding:6px 8px;"></div>
-          <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();openEditTargets()" style="margin-top:8px; font-size:0.6875rem; padding:5px 10px; color:var(--muted);">✎ Targets</button>
+          <button class="btn btn-secondary btn-sm targets-btn" onclick="event.stopPropagation();openEditTargets()" style="margin-top:8px; font-size:0.6875rem; padding:5px 10px; color:var(--muted);">✎ Targets</button>
         </div>
       </div>
     </div>
@@ -3342,17 +3390,20 @@ function renderToday() {
 
   // Big-cal / Bold / Zen theme elements
   const bcv = document.getElementById('big-kcal-val');
-  if (bcv) bcv.textContent = Math.round(totals.kcal).toLocaleString();
+  if (bcv) { bcv.textContent = Math.round(totals.kcal).toLocaleString(); bcv.setAttribute('aria-label', 'Calories ' + Math.round(totals.kcal) + ', show breakdown'); }
   const bkg = document.getElementById('big-kcal-goal');
   if (bkg) bkg.textContent = Math.round(s.kcal).toLocaleString();
   const bkl = document.getElementById('big-kcal-left');
   if (bkl) bkl.textContent = Math.max(0, Math.round(s.kcal - totals.kcal)).toLocaleString();
-  const pill = (cls, lbl, val, goal) => `<div class="bp ${cls}"><div class="bp-lbl">${lbl}</div><div class="bp-num">${r1(val)}g</div><div class="bp-goal">/ ${num(goal)}g</div></div>`;
+  // Bold's tiles and Zen's macro line stand in for the macro bars, so a tap on one opens its breakdown, as a bar does
+  const showBreakdown = (m, lbl) => `onclick="event.stopPropagation();showMacroBreakdown('${m}','${lbl}','g')" aria-label="${lbl} ${r1(totals[m])} of ${num(s[m])} g, show breakdown"`;
+  const pill = (cls, m, lbl) => `<button type="button" class="bp ${cls}" ${showBreakdown(m, lbl)}><span class="bp-lbl">${lbl}</span><span class="bp-num">${r1(totals[m])}g</span><span class="bp-goal">/ ${num(s[m])}g</span></button>`;
   const boldPills = document.getElementById('bold-pills');
-  if (boldPills) boldPills.innerHTML = pill('p','Protein',totals.protein,s.protein) + pill('c','Carbs',totals.carbs,s.carbs) + pill('f','Fat',totals.fat,s.fat);
+  if (boldPills) boldPills.innerHTML = pill('p','protein','Protein') + pill('c','carbs','Carbs') + pill('f','fat','Fat');
   const zenLine = document.getElementById('zen-macroline');
   // Each macro is one piece, with the dot after it, so a line that wraps breaks between macros
-  if (zenLine) zenLine.innerHTML = `<span>Protein <b>${r1(totals.protein)}g</b> <span class="sep">·</span></span><span>Carbs <b>${r1(totals.carbs)}g</b> <span class="sep">·</span></span><span>Fat <b>${r1(totals.fat)}g</b></span>`;
+  const zenPart = (m, lbl, last) => `<span><button type="button" class="zen-macro" ${showBreakdown(m, lbl)}>${lbl} <b>${r1(totals[m])}g</b></button>${last ? '' : ' <span class="sep" aria-hidden="true">·</span>'}</span>`;
+  if (zenLine) zenLine.innerHTML = zenPart('protein', 'Protein') + zenPart('carbs', 'Carbs') + zenPart('fat', 'Fat', true);
 
   // Net kcal (exercise burn)
   const burned = getBurnedFor(viewingDate);
