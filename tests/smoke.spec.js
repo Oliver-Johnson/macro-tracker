@@ -3685,6 +3685,9 @@ test.describe('nothing sits on top of anything else', () => {
   test('an Undo toast never covers a sheet\'s main button, and Undo still works', async ({ page }) => {
     await page.locator('#food-log-list').getByRole('button', { name: 'Delete Banana' }).click();
     await expect(page.locator('#toast .toast-action')).toBeVisible();
+    // The Undo shows for 5 seconds. On a busy machine the checks below took longer than that (5.4s in
+    // Firefox) and the Undo was gone before the click at the end, so its timer is stopped: it stays until used
+    await page.evaluate(() => clearTimeout(toastTimer));
     const before = await page.locator('#toast .toast-action').boundingBox();
     for (const [open, sheet] of [
       [() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }), '#weight-modal'],
