@@ -107,12 +107,14 @@ async function device(browser, baseURL, server, { seeded = false, init = null, w
   page.errors = []; page.dialogs = [];
   page.on('pageerror', e => page.errors.push(e.message));
   page.on('dialog', d => { page.dialogs.push(d.message()); d.accept(); });
-  // A device whose clock is wrong: clock milliseconds ahead (or behind, if negative)
+  // A device whose clock is wrong: clock milliseconds ahead (or behind, if negative), plus
+  // window.__jump, which a test can set to make the clock jump while the app is open
   if (clock) await page.addInitScript(off => {
     const RealDate = Date;
-    function FakeDate(...a) { if (!new.target) return new RealDate(RealDate.now() + off).toString(); return a.length ? new RealDate(...a) : new RealDate(RealDate.now() + off); }
+    const t = () => RealDate.now() + off + (window.__jump || 0);
+    function FakeDate(...a) { if (!new.target) return new RealDate(t()).toString(); return a.length ? new RealDate(...a) : new RealDate(t()); }
     FakeDate.prototype = RealDate.prototype;
-    FakeDate.now = () => RealDate.now() + off;
+    FakeDate.now = t;
     FakeDate.parse = RealDate.parse;
     FakeDate.UTC = RealDate.UTC;
     window.Date = FakeDate;
@@ -1074,6 +1076,152 @@ test('an API key pasted with an invisible character works; one with curly quotes
   await quoted.evaluate(() => { document.getElementById('set-sync-url').value = getSyncUrl(); document.getElementById('set-sync-key').value = '\u201ckey\u201d'; saveSyncSettings(); });
   expect(await toasts(quoted)).toContainEqual(expect.stringMatching(/^Not saved: the API key has a character/));
   noErrors(zw, quoted);
+});
+
+// ─── Review of the stress-test fixes ─────────────────────────────────────────
+
+const delEntry = (p, id) => p.evaluate(id => {
+  const d = getLogs().find(x => x.entries.some(e => e.id === id));
+  viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id));
+  viewingDate = todayKey(); renderToday();
+}, id);
+// Runs f once, when the page's next request of this method to /sync/state is on its way
+async function duringNext(page, method, f) {
+  let done = false;
+  await page.route(u => new URL(u).pathname === '/sync/state', async route => {
+    if (route.request().method() === method && !done) { done = true; await f(); }
+    return route.continue();
+  });
+  return () => done;
+}
+
+test('an entry deleted on another device stays deleted when something is logged here while the upload is on its way', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await delEntry(desk, 'e2-1'); await hush(desk); await sync(desk);
+  // The phone has a change of its own to send, and a glass of water is added during the upload
+  await addEntry(phone, 'mine-1', day(0)); await hush(phone);
+  const ran = await duringNext(phone, 'PUT', () => phone.evaluate(() => addWater(250)));
+  await sync(phone);
+  expect(ran()).toBe(true);
+  await phone.unrouteAll();
+  await sync(phone, true); await sync(phone, true); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await has(p, 'e2-1')).toBe(false);
+    expect(await has(p, 'mine-1')).toBe(true);
+    expect(await water(p)).toBe(w0 + 250);
+  }
+  expect(server.entries().some(e => e.id === 'e2-1')).toBe(false);
+  noErrors(phone, desk);
+});
+
+test('a delete pressed while a sync downloads stays deleted', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  await addEntry(desk, 'desk-1', day(0)); await hush(desk); await sync(desk);
+  const ran = await duringNext(phone, 'GET', () => delEntry(phone, 'e3-1'));
+  await sync(phone);
+  expect(ran()).toBe(true);
+  await phone.unrouteAll();
+  await sync(phone, true); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await has(p, 'e3-1')).toBe(false);
+    expect(await has(p, 'desk-1')).toBe(true);
+  }
+  noErrors(phone, desk);
+});
+
+test('a weigh-in logged again stays when its upload is refused because another device synced first', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  const weighed = p => p.evaluate(() => getWeightLog().some(w => w.date === todayKey()));
+  await desk.evaluate(() => { viewingDate = todayKey(); logWeightToday('80.4'); });
+  await hush(desk); await sync(desk); await sync(phone);
+  await desk.evaluate(() => { openWeightHistory(); deleteWeightEntry(getWeightLog().slice(-14).reverse().findIndex(w => w.date === todayKey())); closeModal('weight-history-modal'); });
+  await hush(desk); await sync(desk); await sync(phone);
+  expect(await weighed(phone)).toBe(false);
+  // The same weight again on the phone; the desktop syncs while the phone's upload is on its way (409)
+  await phone.evaluate(() => { viewingDate = todayKey(); logWeightToday('80.4'); });
+  await addEntry(desk, 'desk-2', day(0)); await hush(phone, desk);
+  const ran = await duringNext(phone, 'PUT', () => sync(desk));
+  await sync(phone);
+  expect(ran()).toBe(true);
+  await phone.unrouteAll();
+  await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) {
+    expect(await weighed(p)).toBe(true);
+    expect(await has(p, 'desk-2')).toBe(true);
+  }
+  noErrors(phone, desk);
+});
+
+test('storage filling part way through a sync counts no water twice', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await desk.evaluate(() => { addWater(300); LS.set('mt_exercise_log', [...getExerciseLog(), { id: 'ex-1', date: todayKey(), name: 'Run', duration_min: 30, kcal_burned: 300 }]); });
+  await hush(desk); await sync(desk);
+  await phone.evaluate(() => addWater(250)); await hush(phone);
+  // The upload lands and its reply arrives, then saving the exercise it brought fills the storage
+  await phone.evaluate(() => {
+    const real = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'mt_exercise_log') { Storage.prototype.setItem = real; throw new DOMException('full', 'QuotaExceededError'); }
+      return real.call(this, k, v);
+    };
+  });
+  expect(await sync(phone, true)).toMatch(/storage full on this device/);
+  await sync(phone, true); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await water(p)).toBe(w0 + 550);
+    expect(await p.evaluate(() => getExerciseLog().some(e => e.id === 'ex-1'))).toBe(true);
+  }
+  noErrors(phone, desk);
+});
+
+test('a lost reply followed by deletions that pause the sync counts nothing twice and keeps later edits', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await phone.evaluate(() => addWater(100)); await editEntry(phone, 'e3-0', { kcal: 111 }); await hush(phone);
+  const dropped = await loseNextReply(phone);
+  await sync(phone, true);
+  expect(dropped()).toBe(true);
+  await phone.unrouteAll();
+  // The desktop changes the same entry again and adds water; then a script marks 7 entries deleted
+  await sync(desk);
+  await editEntry(desk, 'e3-0', { kcal: 333 }); await desk.evaluate(() => addWater(500)); await hush(desk); await sync(desk);
+  const victims = (await entries(desk)).filter(e => e.id !== 'e3-0').slice(0, 7);
+  const marks = await desk.evaluate(vs => Object.fromEntries(vs.map(v => { const { date, ...entry } = v; return [v.id, { at: Date.now(), fp: syncFp('entries', { date, entry }) }]; })), victims);
+  const d = server.read(); for (const v of victims) for (const x of d.logs) x.entries = x.entries.filter(e => e.id !== v.id);
+  d._deleted = Object.assign({}, d._deleted, { entries: Object.assign({}, (d._deleted || {}).entries, marks) }); server.write(d);
+  expect(await sync(phone, true)).toMatch(/^Sync paused/);
+  await review(phone, 'Delete them');
+  await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await water(p)).toBe(w0 + 600);
+    expect((await entries(p)).find(e => e.id === 'e3-0').kcal).toBe(333);
+    for (const v of victims) expect(await has(p, v.id)).toBe(false);
+  }
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a device whose clock jumps months ahead merges as usual (it is not "away")', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true, clock: 1 });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone, day(0));
+  await phone.evaluate(() => { window.__jump = 200 * 24 * 60 * 60 * 1000; });
+  await editEntry(desk, 'e3-0', { kcal: 333 }); await addWaterOn(desk, day(0), 500); await hush(desk); await sync(desk);
+  // (written straight to storage: the app would now log water on the phone's new "today")
+  await phone.evaluate(d => { const w = getWaterLog(); w[d] = (w[d] || 0) + 100; LS.set('mt_water_log', w); }, day(0)); await hush(phone);
+  await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect((await entries(p)).find(e => e.id === 'e3-0').kcal).toBe(333);
+    expect(await water(p, day(0))).toBe(w0 + 600);
+  }
+  noErrors(phone, desk);
 });
 
 // Settings typed and not saved survive a sync that brings changes; nothing else is held back

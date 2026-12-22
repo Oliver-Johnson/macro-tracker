@@ -327,7 +327,7 @@ def write_store(existing, data):
         prune_backups()
 
 
-UPLOADS_KEPT = 50  # as many upload ids as the app keeps (SYNC_UPLOADS_KEPT in index.html)
+UPLOADS_KEPT = 200  # as many upload ids as the app keeps (SYNC_UPLOADS_KEPT in index.html)
 
 
 def stamp_sync(current, new):

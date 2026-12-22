@@ -77,10 +77,10 @@ class SyncServerTest(unittest.TestCase):
         rev = self.put_state(rev, {"logs": [], "_sync": sent}).get_json()["rev"]
         rev = self.put_state(rev, {"logs": [], "_sync": {"version": 2, "upload": "old"}}).get_json()["rev"]
         self.assertEqual(self.get_state()["data"]["_sync"]["uploads"], ["old", "u2", "u1"])
-        many = ["n%d" % i for i in range(50)]
+        many = ["n%d" % i for i in range(server.UPLOADS_KEPT)]
         rev = self.put_state(rev, {"logs": [], "_sync": {"upload": "n0", "uploads": many}}).get_json()["rev"]
         self.put_state(rev, {"logs": [], "_sync": {"upload": "old2"}})
-        self.assertEqual(self.get_state()["data"]["_sync"]["uploads"], ["old2"] + many[:49])
+        self.assertEqual(self.get_state()["data"]["_sync"]["uploads"], ["old2"] + many[:-1])
 
     def test_stale_put_is_rejected(self):
         rev = self.get_state()["rev"]
