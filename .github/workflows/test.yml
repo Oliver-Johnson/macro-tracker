@@ -15,7 +15,8 @@ jobs:
   smoke:
     name: smoke (${{ matrix.engine }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # The Chromium job also runs the two-way sync tests (about 4 minutes, one at a time)
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -28,6 +29,17 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+
+      # tests/sync.spec.js starts the sync server (sync-server/server.py); it runs in the
+      # Chromium job only, one test at a time (about 4 minutes)
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        if: matrix.engine == 'chromium'
+        with:
+          python-version: '3.12'
+
+      - name: Install sync server dependencies
+        if: matrix.engine == 'chromium'
+        run: pip install -r sync-server/requirements.txt
 
       # The app has no package.json; install the test runner without creating one.
       - name: Install Playwright

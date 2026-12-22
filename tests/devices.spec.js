@@ -7,7 +7,7 @@
 // over other text (LAYOUT_PROBLEMS), and every control must be reachable: scrolled into view, it
 // is on the screen, above the menu and the thing a tap on it hits. Phones and tablets are also
 // turned sideways (and back) in the middle of a task, and computers are zoomed to 150%.
-// The sweep also opens Trends over 6 months and a year (one bar per week).
+// The sweep also opens Trends over 6 months and a year (one bar per week) and a paused two-way sync.
 // The last part runs the app offline in every engine, with its service worker.
 const fs = require('fs');
 const path = require('path');
@@ -111,11 +111,14 @@ const STATES = {
   'Log exercise': `openExerciseModal()`,
   'Calories breakdown': `showMacroBreakdown('kcal', 'Calories', 'kcal')`,
   'Targets wizard': `openTDEEWizard()`,
+  // Two-way sync pauses before deleting a lot and asks (the answer is never given here)
+  'Sync paused': `void syncAskUser(syncReviewText({ lostLocal: { entries: 12, weightLog: 3, days: 1 }, lostServer: { recipes: 1, customFoods: 2, exerciseLog: 1 } }))`,
 };
 
 // The states above that open a sheet or an overlay over the page
 const OVERLAYS = new Set(['Macro History', 'Edit targets', 'Edit a logged food', 'History calendar', 'Add a food', 'Log a recipe',
-  'Edit a recipe', 'New recipe', 'Weigh-in history', 'Log exercise', 'Calories breakdown', 'Targets wizard']);
+  'Edit a recipe', 'New recipe', 'Weigh-in history', 'Log exercise', 'Calories breakdown', 'Targets wizard',
+  'Sync paused']);
 
 // Every control in the top sheet or overlay (or the active view and the menu) can be reached:
 // scrolled into view as far as it will go, its visible part is on the screen and is what a tap

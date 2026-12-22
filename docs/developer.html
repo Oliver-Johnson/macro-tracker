@@ -369,7 +369,7 @@
         <div class="chapter-body">
           <h2 id="ch01" class="t-display-sm">Sync across every device.</h2>
           <p class="t-body">
-            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Today it is a one-way copy, not a replacement for a backup file (see <a href="backup.html">Backing up your data</a>): Macrolog sends your log, recipes, custom foods and targets to the server, and fills in fibre, sugar and sodium values that were added on the server.
+            The sync server keeps a copy of your food log on a computer you control, reachable on your network or anywhere via a Cloudflare tunnel. It's a small Flask app you run yourself. If you use a Cloudflare tunnel, your log passes through Cloudflare on the way. Every phone, tablet and computer that points at the same server shares one log: add a meal on your phone and it appears on your desktop, and the other way round. It does not replace a backup file, because a delete on one device deletes on all of them (see <a href="backup.html">Backing up your data</a>).
           </p>
 
           <h3 class="t-label" style="margin-bottom: var(--sc-4);">Getting started</h3>
@@ -377,10 +377,10 @@
             <li>Requires <strong>Python 3.9</strong> or later (install the dependencies in a virtual environment).</li>
             <li>Clone the repo, install the dependencies, and start the server.</li>
             <li>The server listens on port <strong>5001</strong> by default, on the address you configure (all network interfaces unless you pass <strong>--host</strong> or set <strong>SYNC_HOST</strong>).</li>
-            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only. In that case, enter <strong>http://localhost:5001</strong> as the address in Macrolog, on that same computer (some browsers may still refuse it).</li>
+            <li>The server needs an API key: run <strong>.venv/bin/python server.py --new-key</strong> to make one, then start the server with it in <strong>SYNC_API_KEY</strong>. It will not start without one: if you ran it without a key before, it now stops with a message until you set one, and every device that syncs then needs the same key in <strong>Settings → Sync Server</strong>. If you only use it from the same computer, <strong>--no-auth</strong> skips the key and listens on 127.0.0.1 only. In that case, enter <strong>http://localhost:5001</strong> as the address in Macrolog, on that same computer (some browsers may still refuse it).</li>
             <li>Only <strong>macroslog.co.uk</strong>, <strong>beta.macroslog.co.uk</strong> and localhost may call it from a browser. Set <strong>SYNC_ALLOWED_ORIGINS</strong> (comma-separated) to change that.</li>
             <li>Data is saved as JSON files in <strong>~/.claude/garmin-tools/</strong> on the server, readable only by you. Set <strong>SYNC_DATA_DIR</strong> to use another folder. Before an upload changes the log file, the previous copy is saved in a <strong>backups</strong> folder beside it (the newest 10 plus one per day for 14 days: at most 24 copies, each about the size of the log file). If that copy cannot be written, or the saved log file is damaged, the upload is refused and the file is left as it was. Uploads up to 32 MB are accepted (<strong>SYNC_MAX_UPLOAD_MB</strong> changes that).</li>
-            <li>A wrong key gets a 401 with a JSON body; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
+            <li>A wrong key gets a 401 with a JSON body. Two-way sync&#8217;s own refusals are JSON too, and the app shows their text; every other error reply is plain text, because older copies of the app treat any JSON reply to an upload as a successful sync.</li>
           </ul>
 
           <div class="code-wrap" style="margin-top: var(--sc-6);">
@@ -397,7 +397,18 @@ SYNC_API_KEY=paste-the-key-here .venv/bin/python server.py</code></pre>
           <ul class="step-list">
             <li><span>Turn on <strong>Developer Mode</strong> at the bottom of <strong>Settings</strong>. This shows the Sync Server card.</span></li>
             <li><span>In <strong>Settings → Sync Server</strong>, enter your server's HTTPS address (see Remote Access below), e.g. <strong>https://your-tunnel.trycloudflare.com</strong>, and the API key, then tap <strong>Save</strong>.</span></li>
-            <li><span>Tap <strong>⇅ Sync</strong> on the Today page, or <strong>Sync to Server</strong> in <strong>Settings › Data</strong>, whenever you want to send your log to the server. Nothing is sent until you do. Targets and fibre values are fetched each time the app opens.</span></li>
+            <li><span>Saving syncs straight away. After that Macrolog syncs a few seconds after each change, when you open it, and every couple of minutes while it's open. <strong>⇅ Sync</strong> on the Today page, or <strong>Sync now</strong> in the Sync Server card, syncs now.</span></li>
+            <li><span>Repeat on each device, using the same address and key.</span></li>
+          </ul>
+
+          <h3 class="t-label" style="margin-top: var(--sc-8); margin-bottom: var(--sc-4);">How sync works</h3>
+          <ul class="doc-list">
+            <li>Food entries, notes, weight, water, exercise, fasts, recipes, custom foods, targets and settings all sync. Theme, display choices, scanned products, AI settings and summaries, and the sync settings stay on each device.</li>
+            <li>Changes merge item by item, so edits on two devices don't overwrite each other. If both devices changed the same entry, the last device to sync keeps its version, and an edit beats a delete. Water added on two devices on the same day is added together.</li>
+            <li>Deleting only ever happens when someone presses a delete button. If a device loses data some other way (for example, the browser clears its storage), the next sync brings it back from the server.</li>
+            <li>Macrolog pauses the sync and asks first if deletions made on another device are unusually large, if something other than the app has written deletions to the server, or if you point the app at a server that already holds a different log. The <strong>Sync</strong> button on Today then says <strong>Sync paused</strong>. Tap it, or tap <strong>Sync now</strong> in Settings, to see what would be deleted and choose what to do.</li>
+            <li><strong>Clear All Data</strong> on a synced device only clears that device, and it also forgets the sync address and key. Enter them again and the next sync downloads your log.</li>
+            <li>Upgrading from the old one-way sync? Update the server when you can: until then the app sends its whole log when you tap Sync, as before, and Settings says the server needs updating. The first sync merges the server's copy with your device, so an entry you deleted since your last upload may come back once.</li>
           </ul>
         </div>
       </div>

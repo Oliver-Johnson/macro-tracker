@@ -903,7 +903,7 @@
     <div class="section-header">
       <span class="section-title a11y-quiet" role="heading" aria-level="1" tabindex="-1" id="today-date-label">Today</span>
       <div style="display:flex;gap:6px;">
-        <button id="today-sync-btn" class="btn btn-secondary btn-sm" onclick="syncFromMain()" title="Sync to server">⇅ Sync</button>
+        <button id="today-sync-btn" class="btn btn-secondary btn-sm" onclick="syncNow()" title="Sync with your server">⇅ Sync</button>
         <button class="btn btn-secondary btn-sm" onclick="showDatePicker()">📅 History</button>
       </div>
     </div>
@@ -1348,6 +1348,8 @@
         <input type="password" id="set-sync-key" aria-label="Sync server API key" placeholder="API key (required unless the server is local-only)" autocomplete="off" style="margin-top:6px;">
       </div>
       <button class="btn btn-primary" onclick="saveSyncSettings()">Save</button>
+      <button id="settings-sync-to-server-btn" class="btn btn-secondary" style="margin-top:8px;" onclick="syncNow()">Sync now</button>
+      <div id="sync-status" style="font-size:0.75rem;color:var(--muted);margin-top:8px;"></div>
     </div>
     <div class="card" id="settings-ai-card" style="margin-top:8px;display:none;">
       <div class="card-title" role="heading" aria-level="2">AI Features</div>
@@ -1547,7 +1549,7 @@
         <span id="data-chevron" aria-hidden="true" style="font-size:0.75rem;">▶</span>
       </div>
       <div id="data-body" style="display:none;">
-        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-22.3</div>
+        <div id="app-version" style="font-size:0.75rem; color:var(--muted); margin-bottom:4px; margin-top:10px;">Version 2026-12-22.4</div>
         <p style="margin:4px 0 10px;font-size:0.75rem;color:var(--muted)">New features launch on <a href="https://beta.macroslog.co.uk" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:none">beta.macroslog.co.uk</a> first</p>
         <button class="btn btn-secondary" onclick="checkForUpdate()">Check for Updates</button>
         <div id="install-row" style="margin-top:8px;"></div>
@@ -1562,7 +1564,6 @@
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="importData()">Import JSON</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportFoodLogCSV()">Download food log (CSV)</button>
         <button class="btn btn-secondary" style="margin-top:8px;" onclick="exportWeightLogCSV()">Download weight log (CSV)</button>
-        <button id="settings-sync-to-server-btn" class="btn btn-secondary" style="margin-top:8px;" onclick="syncFoodLog()">Sync to Server</button>
         <button class="btn btn-secondary" style="margin-top:8px; border-color:var(--danger); color:var(--danger);" onclick="clearData()">Clear All Data</button>
       </div><!-- end #data-body -->
     </div>
@@ -1985,6 +1986,19 @@
       </div>
     </div>
     <button class="btn btn-primary" data-enter onclick="confirmLogFood()">Add to Log</button>
+  </div>
+</div>
+
+<!-- ─── Paused sync review ─── -->
+<div class="modal-backdrop" id="sync-review-modal">
+  <div class="modal">
+    <button class="modal-close" aria-label="Close" onclick="closeModal('sync-review-modal')">✕</button>
+    <div class="modal-title" role="heading" aria-level="2">Sync paused</div>
+    <div id="sync-review-text" style="font-size:0.875rem; line-height:1.5; margin-bottom:14px;"></div>
+    <button class="btn btn-primary" id="sync-review-keep" onclick="syncReviewChoose('keep')">Keep this device's data and upload it</button>
+    <div id="sync-review-keep-note" style="font-size:0.75rem; color:var(--muted); margin:6px 2px 14px;">Nothing is deleted anywhere. Anything missing here comes back from the server.</div>
+    <button class="btn btn-secondary" id="sync-review-delete" style="margin-bottom:8px;" onclick="syncReviewChoose('delete')">Delete them</button>
+    <button class="btn btn-secondary" onclick="syncReviewChoose('later')">Decide later</button>
   </div>
 </div>
 
@@ -2703,7 +2717,8 @@ function recordTodayTargets() {
   const daily = getDailyTargets();
   if (!daily[today]) {
     const s = getSettings();
-    daily[today] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30 };
+    // auto: filled in from settings, not set by the user, so sync lets targets set on another device win
+    daily[today] = { kcal: s.kcal, protein: s.protein, carbs: s.carbs, fat: s.fat, fibre: s.fibre || 30, auto: true };
     LS.set('mt_daily_targets', daily, true); // runs on every launch; failing here costs nothing
   }
 }
@@ -3203,11 +3218,16 @@ function deleteEntry(dateKey, row) {
   const day = getDayLog(dateKey);
   const idx = findShownFood(day, dateKey, row);
   if (idx < 0) shownRecordGone();
-  else deleteWithUndo(day.entries, idx, {
-    read: () => getDayLog(dateKey).entries,
-    write: entries => { const d = getDayLog(dateKey); d.entries = entries; return saveDayLog(dateKey, d); },
-    redraw: renderToday
-  });
+  else {
+    // Two-way sync: a delete made here is sent on; an Undo puts the record back before the next sync
+    const gone = day.entries[idx];
+    if (gone) syncNoteDeleted('entries', gone.id);
+    deleteWithUndo(day.entries, idx, {
+      read: () => getDayLog(dateKey).entries,
+      write: entries => { const d = getDayLog(dateKey); d.entries = entries; return saveDayLog(dateKey, d); },
+      redraw: renderToday
+    });
+  }
   renderToday();
 }
 
@@ -4446,6 +4466,8 @@ function deleteRecipe() {
   const recipes = getRecipes();
   const idx = findShownRecord(recipes, editingRecipeShown);
   if (idx < 0) { shownListOutOfDate(true); renderRecipes(); return; }
+  // Two-way sync: a recipe deleted here stays deleted on the other devices
+  syncNoteDeleted('recipes', recipes[idx].id != null ? recipes[idx].id : 'n:' + recipes[idx].name);
   recipes.splice(idx, 1);
   if (!LS.set('mt_recipes', recipes)) return;
   editingRecipe = null;
@@ -4855,12 +4877,43 @@ let targetsShown = null; // the target fields as last filled from storage or sav
 function targetFieldValues() { return TARGET_FIELDS.map(id => document.getElementById(id).value).join('|'); }
 function warnUnsavedTargets() {
   if (targetsShown === null || targetFieldValues() === targetsShown) return;
-  const typed = TARGET_FIELDS.map(id => document.getElementById(id).value);
+  // Only the targets typed in: the others may have come from another device by sync since
+  const shown = targetsShown.split('|');
+  const typed = TARGET_FIELDS.map((id, i) => { const v = document.getElementById(id).value; return v !== shown[i] ? v : null; });
   toast('Targets not saved', { label: 'Save', run: () => {
     // Back on Settings, the fields were filled again from storage: Save stores what was typed
-    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { document.getElementById(id).value = typed[i]; });
+    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { if (typed[i] !== null) document.getElementById(id).value = typed[i]; });
     saveSettings();
   } });
+}
+
+// After a sync brought changes, Settings is filled again from storage, but what was typed there
+// and not saved stays: a typed target (leaving Settings still offers to save it), and the sync and
+// AI settings, which sync never changes. Only fields that differ from what was filled in count as
+// typed, so a target another device changed, or a setting saved in another tab, still shows.
+const SETTINGS_DEVICE_FIELDS = ['set-sync-url', 'set-sync-key', 'set-ai-enabled', 'set-ai-provider', 'set-ai-key', 'set-ai-model'];
+let deviceFieldsShown = null; // those fields as renderSettings last filled them
+function deviceFieldValues() {
+  return SETTINGS_DEVICE_FIELDS.map(id => {
+    const el = document.getElementById(id);
+    return !el ? null : el.type === 'checkbox' ? el.checked : el.value;
+  });
+}
+function renderSettingsAfterSync() {
+  const shownTargets = targetsShown === null ? null : targetsShown.split('|');
+  const typedTargets = TARGET_FIELDS.map((id, i) => {
+    const v = document.getElementById(id).value;
+    return shownTargets && v !== shownTargets[i] ? v : null;
+  });
+  const shownDevice = deviceFieldsShown;
+  const typedDevice = deviceFieldValues().map((v, i) => shownDevice && v !== shownDevice[i] ? v : null);
+  renderSettings();
+  TARGET_FIELDS.forEach((id, i) => { if (typedTargets[i] !== null) document.getElementById(id).value = typedTargets[i]; });
+  SETTINGS_DEVICE_FIELDS.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (!el || typedDevice[i] === null) return;
+    if (el.type === 'checkbox') el.checked = typedDevice[i]; else el.value = typedDevice[i];
+  });
 }
 
 function renderSettings() {
@@ -4874,6 +4927,7 @@ function renderSettings() {
   document.getElementById('set-water').value = s.waterTarget || DEFAULT_SETTINGS.waterTarget;
   document.getElementById('set-sync-url').value = localStorage.getItem('syncServerUrl') || '';
   document.getElementById('set-sync-key').value = localStorage.getItem('syncApiKey') || '';
+  setSyncStatus(syncStatusMsg || syncStatusText());
   const aiCfg = LS.get('mt_ai_settings', {});
   const aiEnabledEl = document.getElementById('set-ai-enabled');
   const aiProviderEl = document.getElementById('set-ai-provider');
@@ -4887,6 +4941,7 @@ function renderSettings() {
   applyDisplayPrefs();
 
   targetsShown = targetFieldValues();
+  deviceFieldsShown = deviceFieldValues();
   renderCustomFoodsList();
 }
 
@@ -4933,7 +4988,10 @@ function deleteCustomFood(row) {
   const foods = getCustomFoods();
   const idx = findShownRecord(foods, customFoodsShown[row]);
   if (idx < 0) shownRecordGone();
-  else deleteWithUndo(foods, idx, { read: getCustomFoods, write: l => LS.set('mt_custom_foods', l), redraw: renderCustomFoodsList });
+  else {
+    syncNoteDeleted('customFoods', syncFoodKey(foods[idx]));
+    deleteWithUndo(foods, idx, { read: getCustomFoods, write: l => LS.set('mt_custom_foods', l), redraw: renderCustomFoodsList });
+  }
   renderCustomFoodsList();
 }
 
@@ -5135,15 +5193,27 @@ function importFromFile(file) {
       catch (err) { toast('Import failed: this is not a JSON file. Nothing was imported.'); return; }
       const result = sanitizeBackup(data);
       if (result.error) { toast(result.error); return; }
-      let msg = 'Import this backup? It contains:\n' + result.parts.map(p => '• ' + p.label).join('\n') +
-        '\n\nThis will overwrite the same data on this device.';
+      const synced = !!getSyncUrl();
+      let msg = 'Import this backup? It contains:\n' + result.parts.map(p => '• ' + p.label).join('\n') + (synced
+        ? "\n\nIts records replace this device's copies and are added to your sync server. Nothing on the server or your other devices is deleted, and records that aren't in the backup come back on the next sync."
+        : '\n\nThis will overwrite the same data on this device.');
       if (result.unreadable.length) msg += '\n\nLeft out because it could not be read: ' + result.unreadable.join(', ') + '.';
       if (result.skipped) msg += '\n\n' + plural(result.skipped, 'damaged item', 'damaged items') + ' will be left out.';
       if (!confirm(msg)) return;
       // Imported data replaces the tour's demo records, so they must not be removed from it later.
       if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
+      // On a synced device the next sync merges the backup with the server's copy and
+      // deletes nothing anywhere, instead of reading what the backup lacks as deletions
+      const baseBefore = localStorage.getItem(SYNC_BASE_KEY);
+      if (synced && !localStorage.getItem(TOUR_DEMO_KEY)) LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {}, { importKeep: true }));
       // If the demo could not be taken out, its list would later be applied to the imported data.
       if (localStorage.getItem(TOUR_DEMO_KEY) || !writeBackupParts(result.parts)) {
+        // Nothing was imported, so the next sync must not treat this device as holding an import
+        // (it would bring back what is deleted here or elsewhere meanwhile)
+        try {
+          if (baseBefore === null) localStorage.removeItem(SYNC_BASE_KEY);
+          else localStorage.setItem(SYNC_BASE_KEY, baseBefore);
+        } catch (e) {}
         toast('Import failed: not enough storage space. Your data has not been changed.');
         return;
       }
@@ -5176,7 +5246,8 @@ window.addEventListener('drop', e => {
 });
 
 function getSyncUrl() {
-  return localStorage.getItem('syncServerUrl') || '';
+  // "https://host/" and "https://host" are the same server
+  return (localStorage.getItem('syncServerUrl') || '').trim().replace(/\/+$/, '');
 }
 
 function getSyncKey() {
@@ -5191,7 +5262,7 @@ function getSyncHeaders() {
 }
 
 function saveSyncSettings() {
-  const url = document.getElementById('set-sync-url').value.trim();
+  const url = document.getElementById('set-sync-url').value.trim().replace(/\/+$/, '');
   const key = document.getElementById('set-sync-key').value.trim();
   if (url) { if (!LS.setText('syncServerUrl', url)) return; } else { localStorage.removeItem('syncServerUrl'); }
   if (key) { if (!LS.setText('syncApiKey', key)) return; } else { localStorage.removeItem('syncApiKey'); }
@@ -5213,6 +5284,9 @@ function saveSyncSettings() {
     else if (!key && !local) warn = ' Tip: set an API key on your server, or anyone who finds the address can read and change your log.';
   }
   toast(url ? 'Sync settings saved!' + warn : 'Sync URL cleared — sync disabled');
+  setSyncStatus(syncStatusText());
+  // The sync's result replaces this message at once, so the tip goes with the result too
+  if (url) syncNow(warn ? { tip: warn.trim() } : {});
 }
 
 // ═══════════════════════════════════════════════════
@@ -5586,6 +5660,7 @@ function formatAIWeeklySummary(r) {
   return html;
 }
 
+// One-way upload, used only with sync servers from before two-way sync
 function syncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
@@ -5600,7 +5675,7 @@ function syncFoodLog() {
   }).then(async r => {
       // Only a success status means the server kept the upload
       if (r.ok) { toastLater('Synced to server'); return; }
-      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return; }
       let msg = '';
       // The server's reason: a JSON "error" field, or else a plain-text reply (an HTML error
       // page is not shown). It is shown as text only, on one line, cut to 200 characters.
@@ -5641,12 +5716,13 @@ for (const s of SEED_FOODS) FIBRE_LOOKUP[s.name.toLowerCase()] = s.fibre;
 const SYNC_ENTRY_LIMITS = [['fibre', 500], ['sugar', 1000], ['sodium', 100]];
 const SYNC_TARGET_LIMITS = [['kcal', 20000], ['protein', 1000], ['carbs', 2000], ['fat', 1000]];
 
+// Fibre, sugar and sodium from servers from before two-way sync
 function fetchSyncFoodLog() {
   const syncUrl = getSyncUrl();
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/food-log', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(serverData => {
@@ -5692,7 +5768,7 @@ function fetchSyncTargets() {
   if (!syncUrl) return;
   fetch(syncUrl + '/sync/targets', { headers: getSyncHeaders() })
     .then(r => {
-      if (r.status === 401) { toastLater('Sync failed — wrong API key'); return null; }
+      if (r.status === 401) { toastLater(syncKeyMessage()); return null; }
       return r.json();
     })
     .then(t => {
@@ -5710,12 +5786,853 @@ function fetchSyncTargets() {
         if (n > 0 && n !== rec[field]) { rec[field] = n; changed = true; }
       }
       if (!changed || !getSyncUrl()) return; // sync turned off (or data cleared) meanwhile
+      delete rec.auto; // set by the server now, not filled in from Settings (see two-way sync)
       daily[today] = rec;
       if (!LS.set('mt_daily_targets', daily, true)) return;
       renderToday();
     })
     .catch(() => {}); // silent fail — use local targets
 }
+
+// ═══════════════════════════════════════════════════
+//  TWO-WAY SYNC
+// ═══════════════════════════════════════════════════
+// Each device remembers a fingerprint of every record as of its last sync. A sync
+// fetches the server's copy and merges record by record: a side whose record still
+// matches the fingerprint hasn't touched it, so the other side's version wins. When
+// both sides changed the same record this device's edit wins, an edit beats a delete,
+// and water added on both devices on the same day is summed.
+// A record missing from one side is never deleted for that reason alone: the delete
+// buttons note what they delete, and only for those does the sync write a deletion marker
+// (its key, its fingerprint and when) to the server; every device removes the record on
+// seeing the marker. Anything else that is gone from this device (damaged or lost
+// storage, a failed write, an import) comes back from the server. Markers are kept for
+// SYNC_TOMB_DAYS.
+// The server's data carries an id and a counter that goes up with every upload. If the
+// id changes (file lost, new server) or the counter goes back (a restored or stale
+// copy), the device merges both ways once and deletes nothing.
+// The merged data goes back with the revision it started from, so if another device
+// synced in between the server refuses it and the merge runs again.
+const SYNC_BASE_KEY = 'mt_sync_base';
+const SYNC_FAIL_KEY = 'mt_sync_failing';
+const syncPageId = Math.random().toString(36).slice(2);
+const SYNC_TOMB_DAYS = 180;
+// Records that disappear from this device without being deleted in the app add up over
+// this many days before a sync stops to ask
+const SYNC_DRIP_DAYS = 14;
+const SYNC_DAY_MS = 24 * 60 * 60 * 1000;
+const SYNC_KIND_NAMES = {
+  entries: ['food entry', 'food entries'], days: ['day note', 'day notes'], recipes: ['recipe', 'recipes'],
+  customFoods: ['saved food', 'saved foods'], dailyTargets: ["day's targets", "days' targets"],
+  weightLog: ['weight', 'weights'], waterLog: ['day of water', 'days of water'], exerciseLog: ['exercise', 'exercises'],
+  ifLog: ['fast', 'fasts'], settings: ['setting', 'settings'], ifSettings: ['fasting setting', 'fasting settings']
+};
+const SYNC_DATA_KEYS = {
+  logs: 'mt_logs', recipes: 'mt_recipes', customFoods: 'mt_custom_foods',
+  settings: 'mt_settings', dailyTargets: 'mt_daily_targets', weightLog: 'mt_weight_log',
+  waterLog: 'mt_water_log', exerciseLog: 'mt_exercise_log', ifSettings: 'mt_if_settings', ifLog: 'mt_if_log'
+};
+const SYNC_LIST_DATA = ['logs', 'recipes', 'customFoods', 'weightLog', 'exerciseLog', 'ifLog'];
+const SYNC_COLLECTIONS = ['entries', 'days', 'recipes', 'customFoods', 'dailyTargets', 'weightLog', 'waterLog', 'exerciseLog', 'ifLog', 'settings', 'ifSettings'];
+// On a device's first sync with a server that others already sync to, its targets are
+// usually just the defaults, so the server's targets win; its logged food still counts
+const SYNC_SERVER_FIRST = ['settings', 'ifSettings', 'dailyTargets'];
+
+class SyncError extends Error {}
+
+// Read the synced data straight from storage. Unreadable data stops the sync rather
+// than counting as empty, which would delete those records everywhere else.
+function readSyncData(source, from) {
+  const d = {};
+  for (const name of Object.keys(SYNC_DATA_KEYS)) {
+    let v = source(name);
+    if (v === undefined || v === null) v = SYNC_LIST_DATA.includes(name) ? [] : {};
+    const ok = SYNC_LIST_DATA.includes(name) ? Array.isArray(v) : (typeof v === 'object' && !Array.isArray(v));
+    if (!ok) throw new SyncError(`Sync stopped — ${name} on ${from} isn't in the expected format`);
+    d[name] = v;
+  }
+  return d;
+}
+
+// A record of the wrong shape from the server (a hand edit or a script) would break the
+// app once written here, so the sync stops and says which data is damaged
+function syncCheckServerData(d) {
+  const bad = name => { throw new SyncError(`Sync stopped — ${name} on the server has a damaged record`); };
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  for (const name of SYNC_LIST_DATA) if (!d[name].every(isObj)) bad(name);
+  for (const day of d.logs) {
+    if (typeof day.date !== 'string' || !day.date) bad('logs');
+    if (day.entries !== undefined && !(Array.isArray(day.entries) && day.entries.every(isObj))) bad('logs');
+  }
+  if (!d.weightLog.every(x => typeof x.date === 'string')) bad('weightLog');
+  if (!Object.values(d.dailyTargets).every(isObj)) bad('dailyTargets');
+  if (!Object.values(d.waterLog).every(v => typeof v === 'number')) bad('waterLog');
+  return d;
+}
+
+function getSyncableData() {
+  return readSyncData(name => {
+    const raw = localStorage.getItem(SYNC_DATA_KEYS[name]);
+    if (raw === null) return undefined;
+    try { return JSON.parse(raw); } catch { throw new SyncError(`Sync stopped — ${name} on this device can't be read`); }
+  }, 'this device');
+}
+
+// An entry without an id gets one made from its day and what it holds, so the same
+// entry gets the same id on every device and in an old one-way copy on the server
+function syncNoIdKey(date, e, seen) {
+  const k = 'n' + syncHash(String(date) + '|' + syncStable({ name: e.name, meal: e.meal, weight: e.weight, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat }));
+  const n = (seen.get(k) || 0) + 1;
+  seen.set(k, n);
+  return n > 1 ? k + '-' + n : k;
+}
+
+// Entries are matched by id, so give any entry without one (or with a copy of
+// another entry's id) its own before syncing
+function ensureEntryIds() {
+  const raw = localStorage.getItem('mt_logs');
+  if (!raw) return;
+  let logs;
+  try { logs = JSON.parse(raw); } catch { return; } // getSyncableData reports unreadable logs
+  if (!Array.isArray(logs)) return;
+  const seen = new Set(), noIds = new Map();
+  let changed = false;
+  for (const day of logs) {
+    for (const e of (day && day.entries) || []) {
+      if (!e || typeof e !== 'object') continue;
+      if (e.id == null || e.id === '') { e.id = syncNoIdKey(day.date, e, noIds); changed = true; }
+      if (seen.has(String(e.id))) { e.id = uid(); changed = true; }
+      seen.add(String(e.id));
+    }
+  }
+  if (changed) localStorage.setItem('mt_logs', JSON.stringify(logs));
+}
+
+// JSON with sorted keys, so equal records always get the same fingerprint
+function syncStable(v) {
+  if (Array.isArray(v)) return '[' + v.map(syncStable).join(',') + ']';
+  if (v && typeof v === 'object') {
+    return '{' + Object.keys(v).sort().filter(k => v[k] !== undefined)
+      .map(k => JSON.stringify(k) + ':' + syncStable(v[k])).join(',') + '}';
+  }
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+// cyrb53: a fast 53-bit string hash
+function syncHash(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+// Water totals keep their value, so changes on two devices can be added together
+function syncFp(coll, v) {
+  return coll === 'waterLog' && typeof v === 'number' ? v : syncHash(syncStable(v));
+}
+
+// Older versions added the seed foods on every device, each copy with its own id, so
+// copies nobody has edited are matched by their content instead of being duplicated
+let syncSeedNames = null;
+function syncFoodKey(x) {
+  if (!syncSeedNames) syncSeedNames = new Set(SEED_FOODS.map(s => s.name));
+  if (x && x.barcode == null && syncSeedNames.has(x.name)) { const { id, ...rest } = x; return 'seed:' + syncHash(syncStable(rest)); }
+  return x && x.id != null ? x.id : 'n:' + (x && (x.barcode || x.name));
+}
+
+// Split the data into records keyed by something every device agrees on
+function syncToRecords(d) {
+  const r = {};
+  SYNC_COLLECTIONS.forEach(c => r[c] = new Map());
+  const put = (coll, key, value) => {
+    let k = String(key), n = 1;
+    while (r[coll].has(k)) k = `${key}~${++n}`;
+    r[coll].set(k, value);
+  };
+  const noIds = new Map();
+  d.logs.forEach((day, i) => {
+    if (!day || typeof day !== 'object' || !day.date) return;
+    (day.entries || []).forEach((e, j) => {
+      if (e && typeof e === 'object') put('entries', e.id != null && e.id !== '' ? e.id : syncNoIdKey(day.date, e, noIds), { date: day.date, entry: e });
+    });
+    const rest = {};
+    for (const k of Object.keys(day)) if (k !== 'date' && k !== 'entries') rest[k] = day[k];
+    if (Object.keys(rest).length) put('days', day.date, rest);
+  });
+  d.recipes.forEach(x => put('recipes', x && x.id != null ? x.id : 'n:' + (x && x.name), x));
+  d.customFoods.forEach(x => put('customFoods', syncFoodKey(x), x));
+  d.weightLog.forEach(x => put('weightLog', x && x.date, x));
+  d.exerciseLog.forEach(x => put('exerciseLog', x && x.id != null ? x.id : 'n:' + (x && x.date) + ':' + (x && x.name), x));
+  d.ifLog.forEach(x => put('ifLog', x && x.date, x));
+  for (const c of ['dailyTargets', 'waterLog', 'settings', 'ifSettings']) {
+    for (const [k, v] of Object.entries(d[c])) put(c, k, v);
+  }
+  return r;
+}
+
+// Rebuild the stored shapes from records
+function syncFromRecords(r) {
+  const days = new Map();
+  const day = date => {
+    if (!days.has(date)) days.set(date, { date, entries: [] });
+    return days.get(date);
+  };
+  for (const [date, rest] of r.days) Object.assign(day(date.replace(/~\d+$/, '')), rest);
+  for (const { date, entry } of r.entries.values()) day(date).entries.push(entry);
+  const logs = [...days.values()].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const obj = c => Object.fromEntries(r[c]);
+  return {
+    logs,
+    recipes: [...r.recipes.values()],
+    customFoods: [...r.customFoods.values()],
+    settings: obj('settings'),
+    dailyTargets: obj('dailyTargets'),
+    weightLog: [...r.weightLog.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))),
+    waterLog: obj('waterLog'),
+    exerciseLog: [...r.exerciseLog.values()],
+    ifSettings: obj('ifSettings'),
+    ifLog: [...r.ifLog.values()]
+  };
+}
+
+function syncFingerprints(r) {
+  const fp = {};
+  for (const c of SYNC_COLLECTIONS) {
+    fp[c] = {};
+    for (const [k, v] of r[c]) fp[c][k] = syncFp(c, v);
+  }
+  return fp;
+}
+
+const syncHas = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+// Fingerprints that differ from a base (null: not there), and the base with them applied
+function syncFpDiff(fp, baseFp) {
+  const d = {};
+  for (const c of SYNC_COLLECTIONS) {
+    const a = fp[c] || {}, b = baseFp[c] || {}, out = {};
+    for (const k of Object.keys(a)) if (a[k] !== b[k]) out[k] = a[k];
+    for (const k of Object.keys(b)) if (!syncHas(a, k)) out[k] = null;
+    d[c] = out;
+  }
+  return d;
+}
+function syncFpPatch(baseFp, diff) {
+  const fp = {};
+  for (const c of SYNC_COLLECTIONS) {
+    fp[c] = Object.assign({}, (baseFp && baseFp[c]) || {});
+    for (const [k, v] of Object.entries((diff && diff[c]) || {})) { if (v === null) delete fp[c][k]; else fp[c][k] = v; }
+  }
+  return fp;
+}
+
+function syncChangedSinceBase(r, baseFp) {
+  for (const c of SYNC_COLLECTIONS) {
+    const b = baseFp[c] || {};
+    if (Object.keys(b).length !== r[c].size) return true;
+    for (const [k, v] of r[c]) if (!syncHas(b, k) || b[k] !== syncFp(c, v)) return true;
+  }
+  return false;
+}
+
+// Old one-way servers kept fibre, sugar and sodium that agents filled in; carry them over
+function syncEnrich(entryRec, serverRec) {
+  if (!serverRec) return entryRec;
+  let e = entryRec.entry;
+  for (const f of ['fibre', 'sugar', 'sodium']) {
+    if ((e[f] === 0 || e[f] == null) && serverRec.entry[f] > 0) {
+      if (e === entryRec.entry) e = Object.assign({}, e);
+      e[f] = serverRec.entry[f];
+    }
+  }
+  return e === entryRec.entry ? entryRec : { date: entryRec.date, entry: e };
+}
+
+// Deletion markers by collection: { entries: { <key>: { at, fp, ui?, ok? } }, ... }.
+// ui: deleted with a delete button in the app; ok: the user confirmed the deletion.
+function syncTombs(t) {
+  const out = {};
+  for (const c of SYNC_COLLECTIONS) {
+    out[c] = {};
+    const src = t && typeof t === 'object' && t[c] && typeof t[c] === 'object' ? t[c] : {};
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object' && typeof v.at === 'number' && v.fp !== undefined) out[c][k] = Object.assign({}, v);
+    }
+  }
+  return out;
+}
+
+// Keys of records deleted with a delete button since the last sync: { entries: { <key>: at } }
+function syncUiNotes(u) {
+  const out = {};
+  for (const c of SYNC_COLLECTIONS) out[c] = Object.assign({}, u && typeof u === 'object' && u[c] && typeof u[c] === 'object' ? u[c] : {});
+  return out;
+}
+
+// Called by the app's delete buttons, so a deletion the user made here is never
+// mistaken for data that went missing
+function syncNoteDeleted(coll, key) {
+  if (key == null || !getSyncUrl()) return;
+  const b = LS.get(SYNC_BASE_KEY, null);
+  if (!b || typeof b !== 'object' || !b.fp) return;
+  b.ui = syncUiNotes(b.ui);
+  b.ui[coll][String(key)] = Date.now();
+  LS.set(SYNC_BASE_KEY, b);
+}
+
+const syncCount = (o, c) => { o[c] = (o[c] || 0) + 1; };
+
+// mode: 'base' (three-way, with base fingerprints), 'first' (this device has never synced
+// with this server), 'rejoin' (this device synced before, but the server's data was
+// replaced or restored, or this is the first sync after an update: merge both ways, this
+// device's version winning), or 'legacy' (the server holds an old one-way push from a phone).
+// opts.keep deletes nothing anywhere; opts.ui holds this device's delete-button notes.
+function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
+  const out = {}, now = Date.now();
+  const tombs = syncTombs(serverTombs);
+  const ui = opts.ui || {};
+  const stats = { pulled: 0, pushed: 0, conflicts: 0, keptLocal: 0, removedLocal: 0, removedServer: 0,
+    outgoing: {}, incoming: {}, incomingUi: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
+  for (const c of SYNC_COLLECTIONS) {
+    const Lc = L[c], Sc = S[c], B = mode === 'base' && baseFp ? (baseFp[c] || {}) : null, T = tombs[c];
+    const m = new Map();
+    for (const k of new Set([...Lc.keys(), ...Sc.keys()])) {
+      const l = Lc.get(k), s = Sc.get(k);
+      const fl = l === undefined ? undefined : syncFp(c, l);
+      const fs = s === undefined ? undefined : syncFp(c, s);
+      const fb = syncHas(B, k) ? B[k] : undefined;
+      let v, deletedHere = false;
+      // Equal on both sides counts as one change, so a retried upload is never applied twice
+      // (the same amount of water added on two devices between syncs counts once)
+      if (fl === fs) v = l;
+      else if (l === undefined) {
+        // Only a delete button here deletes (or a saved food saved again under a new key);
+        // a record that went missing any other way comes back from the server
+        if (fb !== undefined && !opts.keep && (syncHas(ui[c], k) || (c === 'customFoods' && syncFoodReplaced(s, k, Lc, B)))) {
+          if (fs === fb) { v = undefined; deletedHere = true; } // deleted on this device
+          else { v = s; stats.conflicts++; }                    // edited elsewhere: an edit beats a delete
+        } else v = s;                                           // new from another device
+      }
+      else if (s === undefined) v = l;  // missing on the server is never a deletion: it goes back up
+      else if (mode === 'base' && fl === fb) v = s;
+      else if (mode === 'base' && fs === fb) v = l;
+      else {
+        stats.conflicts++;
+        const water = c === 'waterLog' && typeof l === 'number' && typeof s === 'number';
+        // Targets a device filled in from its settings at launch (auto) give way to targets
+        // someone set for that day; if both sides were filled in, the server's stand
+        const autoL = c === 'dailyTargets' && !!(l && l.auto), autoS = c === 'dailyTargets' && !!(s && s.auto);
+        if (water && mode === 'base') v = Math.max(0, l + s - (typeof fb === 'number' ? fb : 0));
+        else if (water) v = Math.max(l, s);
+        else if (autoL || autoS) v = autoL ? s : l;
+        else if (mode === 'first' && SYNC_SERVER_FIRST.includes(c)) v = s;
+        else {
+          v = c === 'entries' && mode === 'legacy' ? syncEnrich(l, s) : l;
+          if (mode === 'base') stats.keptLocal++; // changed on both sides since the last sync
+        }
+      }
+      if (deletedHere) {
+        // Only explicit deletions get here, so every marker is a delete-button marker
+        T[k] = { at: now, fp: fb, ui: 1 };
+        stats.tombsChanged = true;
+        stats.newTombs.push([c, k]);
+      } else if (v !== undefined && T[k] && !opts.keep) {
+        // Another device deleted it: remove it here too, unless it was edited after that
+        const fv = syncFp(c, v);
+        if (fv === T[k].fp || (s === undefined && fl !== undefined && fl === fb)) {
+          if (l !== undefined && !T[k].ok) syncCount(T[k].ui ? stats.incomingUi : stats.incoming, c);
+          v = undefined;
+        }
+      }
+      const fv = v === undefined ? undefined : syncFp(c, v);
+      if (fv !== fl) { if (v === undefined) { stats.removedLocal++; syncCount(stats.lostLocal, c); } else stats.pulled++; }
+      if (fv !== fs) { if (v === undefined) { stats.removedServer++; syncCount(stats.lostServer, c); } else stats.pushed++; }
+      if (v !== undefined) m.set(k, v);
+    }
+    out[c] = m;
+  }
+  if (syncPruneTombs(tombs, out)) stats.tombsChanged = true;
+  return { records: out, stats, tombs };
+}
+
+// Markers for records that exist (an edit beat the delete, or nothing was to be deleted)
+// and markers older than SYNC_TOMB_DAYS are dropped
+function syncPruneTombs(tombs, records) {
+  const oldest = Date.now() - SYNC_TOMB_DAYS * SYNC_DAY_MS;
+  let changed = false;
+  for (const c of SYNC_COLLECTIONS) {
+    for (const k of Object.keys(tombs[c])) {
+      if (records[c].has(k) || tombs[c][k].at < oldest) { delete tombs[c][k]; changed = true; }
+    }
+  }
+  return changed;
+}
+
+// A saved food that is gone from this device under one key while a food of the same name
+// was added or changed here under another was saved again (seed foods are matched by
+// their content, so editing one changes its key): the old copy goes, not comes back
+function syncFoodReplaced(s, k, Lc, B) {
+  const name = s && typeof s.name === 'string' ? s.name.trim().toLowerCase() : '';
+  if (!name) return false;
+  for (const [k2, v2] of Lc) {
+    if (k2 !== k && v2 && typeof v2.name === 'string' && v2.name.trim().toLowerCase() === name &&
+      (!syncHas(B, k2) || B[k2] !== syncFp('customFoods', v2))) return true;
+  }
+  return false;
+}
+
+function syncRecordCount(r) {
+  return SYNC_COLLECTIONS.reduce((n, c) => n + r[c].size, 0);
+}
+
+// A second line of defence: deletion markers that would remove records here without
+// anyone pressing a delete button (written by a script or an older version) wait for the
+// user when there are many, when they are most of a kind, or when they are every food
+// entry. Deletions made with delete buttons on another device wait only when there are
+// more than SYNC_GUARD_UI of one kind in one sync, or when they are every food entry here
+// (more than 10). Nothing this device lost is ever sent as a deletion (outgoing stays
+// empty since markers are only made by delete buttons), so the outgoing rule is a backstop.
+const SYNC_GUARD_UI = 50;
+function syncGuardTrips(stats, serverSizes, localSizes, drip) {
+  const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
+  const recent = (Array.isArray(drip) ? drip : []).filter(d => d && d.at > since);
+  const trips = (c, r, total, sum) => r > 0 &&
+    (sum > (c === 'entries' ? 5 : 10) || (r >= 2 && r * 2 >= total) || (c === 'entries' && r >= total));
+  for (const c of SYNC_COLLECTIONS) {
+    const out = stats.outgoing[c] || 0, inc = stats.incoming[c] || 0;
+    const sum = out + recent.reduce((n, d) => n + ((d.n && d.n[c]) || 0), 0);
+    if (trips(c, out, serverSizes[c] || 0, sum) || trips(c, inc, localSizes[c] || 0, inc)) return true;
+    const incUi = (stats.incomingUi && stats.incomingUi[c]) || 0, here = localSizes[c] || 0;
+    if (incUi > SYNC_GUARD_UI || (c === 'entries' && here > 10 && inc + incUi >= here)) return true;
+  }
+  return false;
+}
+
+function syncKindList(counts) {
+  const parts = SYNC_COLLECTIONS.filter(c => counts[c]).map(c => `${counts[c]} ${SYNC_KIND_NAMES[c][counts[c] === 1 ? 0 : 1]}`);
+  return parts.length ? parts.join(', ') : 'nothing';
+}
+
+function syncReviewText(stats) {
+  return `This sync would delete ${syncKindList(stats.lostLocal)} from this device and ` +
+    `${syncKindList(stats.lostServer)} from the server and your other devices.`;
+}
+
+let syncReviewResolve = null;
+// The paused sync's choice: 'keep' (delete nothing, upload this device's data), 'delete' or 'later'
+// With merge: true it asks whether to merge with a server that holds another log ('keep' merges)
+function syncAskUser(text, { merge = false } = {}) {
+  return new Promise(resolve => {
+    syncReviewResolve = resolve;
+    document.getElementById('sync-review-text').textContent = text;
+    document.getElementById('sync-review-keep').textContent = merge ? 'Merge the two logs' : "Keep this device's data and upload it";
+    document.getElementById('sync-review-keep-note').textContent = merge
+      ? "Both logs end up on this device and on the server. Nothing is deleted."
+      : 'Nothing is deleted anywhere. Anything missing here comes back from the server.';
+    document.getElementById('sync-review-delete').style.display = merge ? 'none' : '';
+    openModal('sync-review-modal');
+  });
+}
+
+function syncReviewChoose(choice) {
+  const resolve = syncReviewResolve;
+  syncReviewResolve = null;
+  if (document.getElementById('sync-review-modal').classList.contains('open')) closeModal('sync-review-modal');
+  if (resolve) resolve(choice);
+}
+
+function writeSyncData(state) {
+  for (const [name, key] of Object.entries(SYNC_DATA_KEYS)) {
+    const v = state[name];
+    const json = JSON.stringify(v);
+    const current = localStorage.getItem(key);
+    if (current === json) continue;
+    // Never create an empty key: the app's defaults (for example the targets) apply when it's missing
+    if (current === null && (Array.isArray(v) ? !v.length : !Object.keys(v).length)) continue;
+    // Damaged saved data whose original could not be kept is never written over (see storeWritable)
+    if (!storeWritable(key)) continue;
+    localStorage.setItem(key, json);
+  }
+}
+
+// Applying changes under an open sheet could shift the entry it is editing, and
+// re-rendering would wipe what someone is typing, so those wait a few seconds.
+// A focused field only counts while someone is typing in it (the desktop Log Food
+// search box is focused all the time), and never in a hidden tab.
+let syncTypedAt = 0;
+document.addEventListener('input', () => { syncTypedAt = Date.now(); }, true);
+function syncShouldWait() {
+  if (document.querySelector('.modal-backdrop.open')) return true;
+  if (document.visibilityState === 'hidden') return false;
+  const a = document.activeElement;
+  return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) &&
+    Date.now() - syncTypedAt < 5000;
+}
+
+let syncInFlight = false, syncAgain = false, syncAgainLoud = null, syncTimer = null, syncLastAt = 0, syncLegacyUrl = null, syncStatusMsg = '';
+let syncPauseToldUser = false;
+let syncBadgeState = ''; // 'paused', 'failed' or '' (see setSyncBadge)
+
+function setSyncStatus(text) {
+  syncStatusMsg = text;
+  const el = document.getElementById('sync-status');
+  if (el) el.textContent = text;
+}
+
+// While sync is paused or failing the Today button says so, so it isn't only a passing
+// toast or a line in Settings. state: 'paused', 'failed' or '' (working)
+function setSyncBadge(state, detail) {
+  syncBadgeState = state;
+  const btn = document.getElementById('today-sync-btn');
+  if (!btn) return;
+  btn.textContent = state === 'paused' ? '⇅ Sync paused' : state === 'failed' ? '⇅ Sync failed' : '⇅ Sync';
+  btn.title = state === 'paused' ? 'Sync is paused: tap to review' : state === 'failed' ? detail : 'Sync with your server';
+}
+
+// The sync server needs a key unless it runs with --no-auth on the same computer
+function syncKeyMessage() {
+  return getSyncKey() ? 'Sync failed — wrong API key' : 'Sync failed — the server needs an API key: enter it in Settings under Sync Server';
+}
+
+// The text of a failed request: the server's own error where it gives one
+async function syncHttpError(res) {
+  if (res.status === 401) return Object.assign(new SyncError(syncKeyMessage()), { key: true });
+  if (res.status === 403) return new SyncError('Sync failed — a server without a key only answers at http://localhost or http://127.0.0.1');
+  if (res.status === 413) return new SyncError('Sync failed — your log is larger than the server accepts');
+  let detail = '';
+  try {
+    const text = await res.text();
+    let j = null;
+    try { j = JSON.parse(text); } catch {}
+    // JSON from the two-way route; plain text (first line, kept short) from the rest of the server
+    if (j && typeof j.error === 'string') detail = j.error;
+    else if (!j && !/^\s*</.test(text)) detail = text.trim().split('\n')[0];
+    detail = detail ? ': ' + (detail.length > 200 ? detail.slice(0, 199) + '…' : detail) : '';
+  } catch {}
+  return new SyncError('Sync failed — server error ' + res.status + detail);
+}
+
+// Failures are remembered across app opens. Automatic syncs that keep failing (for 10
+// minutes, or since an earlier app open) say so once per app open, and Settings shows since when.
+function syncNoteFailure(msg, quiet) {
+  const f = LS.get(SYNC_FAIL_KEY, null) || { since: Date.now() };
+  const since = new Date(f.since).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  const text = msg.startsWith('Sync failed — ') ? msg.replace('Sync failed — ', `Sync failing since ${since} — `) : `${msg} (since ${since})`;
+  const long = Date.now() - f.since > 10 * 60 * 1000 || (f.page && f.page !== syncPageId);
+  if (quiet && long && f.told !== syncPageId && document.visibilityState === 'visible') { toastLater(text); f.told = syncPageId; }
+  f.page = syncPageId;
+  f.text = text;
+  LS.set(SYNC_FAIL_KEY, f);
+  setSyncStatus(text);
+  setSyncBadge('failed', text);
+}
+
+function syncStatusText() {
+  const base = LS.get(SYNC_BASE_KEY, null);
+  if (!getSyncUrl()) return 'Not set up';
+  const failing = LS.get(SYNC_FAIL_KEY, null);
+  if (failing && failing.text) return failing.text;
+  if (!base || !base.at || base.url !== getSyncUrl()) return 'Not synced yet';
+  return 'Last synced ' + new Date(base.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
+function scheduleSync(ms) {
+  if (!getSyncUrl()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncTimer = null; syncNow({ quiet: true }); }, ms);
+}
+
+async function syncNow(opts = {}) {
+  const quiet = !!opts.quiet;
+  const url = getSyncUrl();
+  // A tip from saving the settings stays on screen with the result of the sync they start
+  const withTip = m => opts.tip ? String(m).replace(/[.!?]?$/, e => e || '.') + ' ' + opts.tip : m;
+  if (!url) { if (!quiet) toast('Set sync URL in Settings first'); return; }
+  if (localStorage.getItem(TOUR_DEMO_KEY)) { if (!quiet) toast(withTip('Finish the tour first, then sync')); return; }
+  if (quiet && syncLegacyUrl === url) return;
+  // Uploading never waits; applying what other devices sent waits for typing (in syncRun)
+  // A sync someone asked for (saving the settings, Sync now) still reports its result when it has to wait
+  if (syncInFlight) { syncAgain = true; if (!quiet) syncAgainLoud = opts; return; }
+  // This sync covers one still waiting to start (an earlier request's, which would report after this one)
+  if (!quiet && syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+  syncInFlight = true;
+  setSyncStatus('Syncing…');
+  try {
+    const run = () => syncRun(url, quiet);
+    // One sync at a time across tabs. Firefox reports a lock callback's failed promise as an uncaught
+    // error even though this request is awaited, so the callback always succeeds and a failure is
+    // thrown again here
+    const result = navigator.locks && navigator.locks.request
+      ? await navigator.locks.request('macrolog-sync', () => run().then(value => ({ value }), error => ({ error })))
+        .then(r => { if ('error' in r) throw r.error; return r.value; })
+      : await run();
+    if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile
+    syncLastAt = Date.now();
+    localStorage.removeItem(SYNC_FAIL_KEY);
+    setSyncStatus(result && result.message ? result.message : syncStatusText());
+    if (!quiet && result && result.toast) toast(withTip(result.toast));
+    if (result && result.notice) (quiet ? toastLater : toast)(result.notice);
+    if (result && result.paused) {
+      setSyncBadge('paused');
+      // Automatic syncs stay paused until someone reviews it, so say so once, not on every retry
+      if (!quiet) syncPauseToldUser = true;
+      else if (!syncPauseToldUser && document.visibilityState === 'visible') {
+        syncPauseToldUser = true;
+        toastLater('Sync paused — tap ⇅ Sync to review');
+      }
+    } else {
+      setSyncBadge('');
+      if (result && result.toast) syncPauseToldUser = false; // this sync went through
+    }
+  } catch (err) {
+    // fetch rejects with a TypeError when the server can't be reached (or the browser blocks it)
+    const offline = err instanceof TypeError && /fetch|network|load failed/i.test(err.message);
+    if (!(err instanceof SyncError) && !offline) console.error('Sync failed', err);
+    const msg = err instanceof SyncError ? err.message : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
+    if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile: nothing to report
+    syncNoteFailure(msg, quiet);
+    if (!quiet) toast(err instanceof SyncError && err.key ? msg : withTip(msg)); // a key message already says what the tip would
+  } finally {
+    syncInFlight = false;
+    if (syncAgain) {
+      syncAgain = false;
+      const loud = syncAgainLoud;
+      syncAgainLoud = null;
+      if (!loud) scheduleSync(1000);
+      else if (getSyncUrl()) { clearTimeout(syncTimer); syncTimer = setTimeout(() => { syncTimer = null; syncNow(loud); }, 1000); }
+    }
+  }
+}
+
+const SYNC_NOTICE_REPLACED = "Your sync server's data was replaced, so this device merged its records back in. Nothing was deleted.";
+const SYNC_NOTICE_OLDER = "Your sync server's data went back to an older copy, so this device merged its newer records back in. Nothing was deleted.";
+
+async function syncRun(url, quiet, opts = {}) {
+  // Sync turned off or pointed elsewhere (Clear All Data, new settings) while this run waited:
+  // it must write nothing more here, or the cleared log and sync record would come back
+  const left = () => getSyncUrl() !== url;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const saved = LS.get(SYNC_BASE_KEY, null);
+    const known = saved && typeof saved === 'object' && saved.fp && typeof saved.fp === 'object' ? saved : null;
+    // The server's data is recognised by its id, so the same data at a new address keeps its history
+    let base = known && (known.sid || known.url === url) ? known : null;
+    // A device away for longer than deletion markers are kept merges both ways
+    const away = !!base && !(Date.now() - (base.at || 0) < SYNC_TOMB_DAYS * SYNC_DAY_MS);
+    // (base.v 2 without an id: this version synced with a server too old to give one)
+    const fast = !!base && (!!base.sid || base.v === 2) && base.url === url && !away && !opts.full;
+    const res = await fetch(url + '/sync/state' + (fast ? '?rev=' + encodeURIComponent(base.rev) : ''),
+      { headers: getSyncHeaders(), cache: 'no-store' });
+    if (left()) return null;
+    if (res.status === 404) return syncWithOldServer(url, quiet);
+    if (!res.ok) throw await syncHttpError(res);
+    const got = await res.json();
+    if (left()) return null;
+    syncLegacyUrl = null;
+
+    if (localStorage.getItem(TOUR_DEMO_KEY)) return null; // never sync tour demo data
+    ensureEntryIds();
+    const local = getSyncableData();
+    const localJson = JSON.stringify(local);
+    let L = syncToRecords(local);
+    const ui = syncUiNotes(saved && saved.ui);
+    // After importing a backup, its records are added and nothing is deleted
+    const keep = !!(opts.keep || (saved && saved.importKeep));
+
+    let merged, stats, tombs, mode, sid, seq, server = null, reset = false, notice = '';
+    const serverSizes = {}, localSizes = {};
+    if (got.unchanged && fast) {
+      // The server holds exactly what this device last synced, so only this device's changes go up
+      if (!syncChangedSinceBase(L, base.fp)) {
+        LS.set(SYNC_BASE_KEY, Object.assign({}, base, { at: Date.now() }));
+        return { toast: 'Already up to date' };
+      }
+      // Restoring records this device is missing needs the server's copy
+      // Records gone from this device without a delete button come back from the server's copy
+      const lost = SYNC_COLLECTIONS.some(c => Object.keys(base.fp[c] || {}).some(k => !L[c].has(k) && !syncHas(ui[c], k)));
+      if (keep || lost) { opts = Object.assign({}, opts, { full: true }); attempt--; continue; }
+      mode = 'base'; sid = base.sid; seq = base.seq;
+      merged = L;
+      tombs = syncTombs(base.tomb);
+      stats = { pulled: 0, pushed: 1, conflicts: 0, removedLocal: 0, removedServer: 0,
+        outgoing: {}, incoming: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
+      const now = Date.now();
+      for (const c of SYNC_COLLECTIONS) {
+        const b = base.fp[c] || {};
+        serverSizes[c] = Object.keys(b).length;
+        localSizes[c] = L[c].size;
+        for (const k of Object.keys(b)) {
+          if (L[c].has(k)) continue;
+          tombs[c][k] = { at: now, fp: b[k], ui: 1 }; // deleted with a delete button (checked above)
+          stats.tombsChanged = true;
+          stats.newTombs.push([c, k]);
+          stats.removedServer++;
+          syncCount(stats.lostServer, c);
+        }
+      }
+      syncPruneTombs(tombs, merged);
+    } else {
+      server = got.data && typeof got.data === 'object' && !Array.isArray(got.data) ? got.data : {};
+      const st = server._sync && typeof server._sync === 'object' ? server._sync : null;
+      sid = st && typeof st.id === 'string' && st.id ? st.id : null;
+      seq = st && Number.isInteger(st.seq) ? st.seq : 0;
+      const S = syncToRecords(syncCheckServerData(readSyncData(name => server[name], 'the server')));
+      const pending = saved && saved.pending;
+      if (pending && pending.url === url && st && st.upload && st.upload === pending.upload) {
+        // The last upload reached the server but its reply was lost. Catch this device up as
+        // that sync would have (keeping changes made since), then carry on from the server's
+        // copy, so nothing in that upload (water above all) is counted twice
+        const startFp = syncFpPatch(pending.full ? {} : known && known.fp, pending.fp);
+        L = syncToRecords(syncFromRecords(syncMerge(L, S, startFp, 'base', null, { ui }).records)); // button deletions stay deleted
+        base = Object.assign({}, known || {}, { url, fp: syncFingerprints(S), sid, seq, tomb: server._deleted, at: Date.now() });
+      }
+      if (!st) mode = 'legacy';
+      else if (!base) mode = 'first';
+      else if (base.sid && sid !== base.sid) mode = 'rejoin';
+      else if (base.sid && seq < (base.seq || 0)) { mode = 'rejoin'; reset = true; }
+      else if (away) mode = 'rejoin';              // back after months away
+      else if (!base.sid && (base.v !== 2 || sid)) mode = 'rejoin'; // first sync after this update
+      else mode = 'base';
+      if (base && base.sid && !away && base.url === url && (sid !== base.sid || reset)) notice = reset ? SYNC_NOTICE_OLDER : SYNC_NOTICE_REPLACED;
+      if (mode === 'first' && keep) mode = 'rejoin'; // an imported backup's settings win over the server's
+      // Pointed at a new address whose server already holds another log: ask before merging the two
+      if (known && known.url !== url && (!known.sid || sid !== known.sid) && !opts.mergeOk && !keep &&
+          S.entries.size && L.entries.size) {
+        const msg = `This server already holds ${S.entries.size} food ${S.entries.size === 1 ? 'entry' : 'entries'} from another log. ` +
+          `Merging adds them to this device, and this device's ${L.entries.size} to the server.`;
+        const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
+        if (quiet) return paused;
+        const merge = await syncAskUser(msg, { merge: true }) === 'keep';
+        if (left()) return null;
+        if (!merge) return paused;
+        opts = Object.assign({}, opts, { mergeOk: true });
+        if (mode === 'first') mode = 'rejoin'; // this device's targets stay
+      }
+      ({ records: merged, stats, tombs } = syncMerge(L, S, mode === 'base' ? base.fp : null, mode, server._deleted, { keep, ui }));
+      for (const c of SYNC_COLLECTIONS) { serverSizes[c] = S[c].size; localSizes[c] = L[c].size; }
+    }
+
+    let confirmed = false;
+    if (!keep && syncGuardTrips(stats, serverSizes, localSizes, saved && saved.drip)) {
+      const msg = syncReviewText(stats);
+      const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
+      if (quiet) return paused;
+      const choice = await syncAskUser(msg);
+      if (left()) return null;
+      if (choice === 'keep') { opts = Object.assign({}, opts, { keep: true, full: true }); attempt--; continue; }
+      if (choice !== 'delete') return paused;
+      confirmed = true;
+      // Confirmed here, so the other devices don't ask again
+      for (const c of SYNC_COLLECTIONS) for (const k of Object.keys(tombs[c])) { tombs[c][k].ok = 1; stats.tombsChanged = true; }
+    }
+
+    // Applying changes under an open sheet or while someone types waits, before anything is uploaded
+    if (stats.pulled > 0 && quiet && syncShouldWait()) { scheduleSync(5000); return { message: 'Waiting to apply changes' }; }
+
+    let state = syncFromRecords(merged);
+    const fp = syncFingerprints(merged);
+    let rev = got.rev;
+    // A new device with nothing to send doesn't create data on an empty server
+    const nothing = !!server && !server._sync && syncRecordCount(merged) === 0;
+    if (!nothing && (stats.pushed > 0 || stats.removedServer > 0 || stats.tombsChanged || mode !== 'base' || got.unchanged || !sid)) {
+      // If the reply is lost, the next sync can tell from this id that the upload landed
+      const upload = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const pendingFp = saved && saved.fp ? syncFpDiff(syncFingerprints(L), saved.fp) : syncFingerprints(L);
+      LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {},
+        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp } }));
+      // The server keeps any other top-level keys it holds (for example from agents)
+      const body = Object.assign({}, state, {
+        _sync: Object.assign({ version: 2, updatedAt: new Date().toISOString(), upload }, reset ? { reset: true } : {}),
+        _deleted: tombs
+      });
+      const put = await fetch(url + '/sync/state', {
+        method: 'PUT', headers: getSyncHeaders(), body: JSON.stringify({ baseRev: got.rev, data: body })
+      });
+      if (left()) return null;
+      if (put.status === 409) continue; // another device synced in between: merge again
+      if (!put.ok) throw await syncHttpError(put);
+      const done = await put.json();
+      if (left()) return null;
+      rev = done.rev;
+      if (typeof done.id === 'string') { sid = done.id; seq = done.seq; }
+      // The server put back records this upload left out without a deletion marker
+      // (older servers don't say): fetch them next time
+      if (done.restored) { rev = ''; syncAgain = true; }
+    }
+
+    if (localStorage.getItem(TOUR_DEMO_KEY)) return null;
+    // If something changed here (in any tab) while talking to the server, keep those
+    // changes on top of what was uploaded; the next sync sends them
+    let changedMeanwhile = false;
+    if (JSON.stringify(getSyncableData()) !== localJson) {
+      const now = syncToRecords(getSyncableData());
+      // Deletions made with a delete button meanwhile stay deleted (their notes are kept for the next sync)
+      const uiNow = syncUiNotes((LS.get(SYNC_BASE_KEY, null) || {}).ui);
+      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base', null, { ui: uiNow }).records);
+      changedMeanwhile = true;
+    }
+    try {
+      writeSyncData(state);
+    } catch (e) {
+      throw new SyncError('Sync failed — storage full on this device');
+    }
+    // Delete-button notes made during this sync stay for the next one
+    const after = LS.get(SYNC_BASE_KEY, null);
+    const uiLeft = syncUiNotes(after && after.ui);
+    for (const c of SYNC_COLLECTIONS) for (const k of Object.keys(ui[c])) delete uiLeft[c][k];
+    const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
+    const drip = confirmed ? [] : (Array.isArray(saved && saved.drip) ? saved.drip : []).filter(d => d && d.at > since);
+    if (!confirmed && Object.keys(stats.outgoing).length) drip.push({ at: Date.now(), n: stats.outgoing });
+    LS.set(SYNC_BASE_KEY, { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, at: Date.now() });
+    if (changedMeanwhile) syncAgain = true;
+    if (stats.pulled > 0 || stats.removedLocal > 0) {
+      renderToday();
+      renderRecipes();
+      renderSettingsAfterSync();
+      if (currentView === 'trends') renderTrends();
+      if (currentView === 'fasting') renderFastingView();
+      if (document.getElementById('view-history').classList.contains('open')) renderHistChart();
+    }
+    const parts = [];
+    if (stats.pulled) parts.push(`${stats.pulled} update${stats.pulled === 1 ? '' : 's'} received`);
+    if (stats.pushed && !got.unchanged) parts.push(`${stats.pushed} sent`);
+    // Say when another device's edit to the same record was replaced by this device's
+    if (stats.keptLocal) parts.push(`${stats.keptLocal} edited on two devices, this device's version kept`);
+    return { toast: parts.length ? 'Synced: ' + parts.join(', ') : 'Synced', notice };
+  }
+  throw new SyncError('Sync busy — other devices kept syncing; try again');
+}
+
+// Servers from before two-way sync only take a full upload and give back fibre data
+function syncWithOldServer(url, quiet) {
+  syncLegacyUrl = url;
+  if (quiet) { fetchSyncFoodLog(); return { message: 'Server needs updating for two-way sync' }; }
+  syncFoodLog();
+  return { message: 'Sent to server. Update the sync server for two-way sync.' };
+}
+
+// Sync shortly after any change to synced data, on opening the app, and every few
+// minutes while it's open, so a desktop left open picks up what a phone logs
+(function startAutoSync() {
+  const lsSet = LS.set;
+  const watched = new Set(Object.values(SYNC_DATA_KEYS));
+  // Passes on the quiet flag, the stored callback and the result: callers report success only when
+  // the value was stored
+  LS.set = (k, v, quiet, stored) => { const ok = lsSet(k, v, quiet, stored); if (ok && watched.has(k)) scheduleSync(3000); return ok; };
+  document.addEventListener('visibilitychange', () => {
+    if (!getSyncUrl()) return;
+    if (document.visibilityState === 'hidden' && syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncNow({ quiet: true }); }
+    if (document.visibilityState === 'visible' && Date.now() - syncLastAt > 30000) syncNow({ quiet: true });
+  });
+  window.addEventListener('online', () => { if (getSyncUrl()) syncNow({ quiet: true }); });
+  setInterval(() => {
+    if (getSyncUrl() && document.visibilityState === 'visible') syncNow({ quiet: true });
+  }, 2 * 60 * 1000);
+})();
 
 // Everything this app stores in the browser starts with mt_, apart from the two sync settings.
 const APP_KEYS_WITHOUT_PREFIX = ['syncServerUrl', 'syncApiKey'];
@@ -5729,7 +6646,8 @@ async function clearData() {
   if (!confirm('Delete everything Macrolog has saved on this device?\n\n' +
     'This deletes your food log, recipes, saved foods, weight, water, exercise and fasting history, ' +
     'targets, settings, AI summaries, your saved AI API key, and your sync server address and key. ' +
-    'Your colour theme is kept.\n\n' +
+    'Your colour theme is kept.' +
+    (getSyncUrl() ? ' Your sync server and other devices keep their copy: nothing is deleted there.' : '') + '\n\n' +
     'To keep a copy, tap Cancel and use Export JSON first.')) return;
   if (!confirm('This cannot be undone. Delete everything now?')) return;
   if (localStorage.getItem(TOUR_DEMO_KEY)) clearTourDemoData();
@@ -5763,6 +6681,7 @@ function openModal(id) {
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   document.body.style.overflow = '';
+  if (id === 'sync-review-modal' && syncReviewResolve) syncReviewChoose('later');
   overlayClosed(id);
   // If weight modal was dismissed without logging, resume scanning if it was active
   if (id === 'weight-modal' && pendingFood && pendingFood._keepScanning) {
@@ -6281,17 +7200,22 @@ function deleteWeightEntry(row) {
   const log = getWeightLog();
   const idx = findShownRecord(log, (weightHistoryShown || [])[row]);
   if (idx < 0) shownRecordGone();
-  else deleteWithUndo(log, idx, {
-    read: getWeightLog,
-    write: l => LS.set('mt_weight_log', l),
-    redraw: () => { if (document.getElementById('weight-history-modal').classList.contains('open')) openWeightHistory(); renderToday(); },
-    add: (l, rec) => {
-      // One weigh-in a day: one logged for that day since the delete is kept
-      if (l.some(e => e.date === rec.date)) { toast('A weigh-in for that day was added since — not restored'); return false; }
-      l.push(rec);
-      l.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-    }
-  });
+  else {
+    // Two-way sync keeps one weigh-in per day: tell it the day's weigh-in was deleted
+    const dateStr = log[idx].date;
+    if (log.filter(e => e.date === dateStr).length === 1) syncNoteDeleted('weightLog', dateStr);
+    deleteWithUndo(log, idx, {
+      read: getWeightLog,
+      write: l => LS.set('mt_weight_log', l),
+      redraw: () => { if (document.getElementById('weight-history-modal').classList.contains('open')) openWeightHistory(); renderToday(); },
+      add: (l, rec) => {
+        // One weigh-in a day: one logged for that day since the delete is kept
+        if (l.some(e => e.date === rec.date)) { toast('A weigh-in for that day was added since — not restored'); return false; }
+        l.push(rec);
+        l.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      }
+    });
+  }
   // Refresh history modal list
   openWeightHistory();
   // Re-render today so chart updates
@@ -6583,7 +7507,7 @@ startupStep('show Today', renderToday);
 // Log Food opens on Search on desktop, and on Scan everywhere else
 startupStep('open Search on desktop', () => { if (isDesktopPointer()) switchLogTab('search', document.querySelector('#view-log .tab[onclick*="\'search\'"]')); });
 startupStep('fetch sync targets', fetchSyncTargets);
-startupStep('fetch sync food log', fetchSyncFoodLog);
+startupStep('sync', () => syncNow({ quiet: true }));
 // Notice a new day when the app is resumed or simply left open past midnight.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDayRollover(); });
 window.addEventListener('pageshow', checkDayRollover);
@@ -6993,12 +7917,6 @@ function toggleData() {
   chevron.textContent = open ? '▶' : '▼';
   chevron.parentElement.setAttribute('aria-expanded', String(!open));
   if (!open) { renderStorageStatus(); renderInstallRow(); }
-}
-
-// ─── Sync from main page ───
-function syncFromMain() {
-  if (!getSyncUrl()) { toast('Set sync URL in Settings first'); return; }
-  syncFoodLog();
 }
 
 // ═══════════════════════════════════════════════════
@@ -8399,7 +9317,10 @@ function deleteExercise(row) {
   const log = getExerciseLog();
   const idx = findShownRecord(log, (exerciseShown || [])[row]);
   if (idx < 0) shownRecordGone();
-  else deleteWithUndo(log, idx, { read: getExerciseLog, write: l => LS.set('mt_exercise_log', l), redraw: renderToday });
+  else {
+    syncNoteDeleted('exerciseLog', log[idx].id);
+    deleteWithUndo(log, idx, { read: getExerciseLog, write: l => LS.set('mt_exercise_log', l), redraw: renderToday });
+  }
   renderToday();
 }
 
@@ -8580,7 +9501,7 @@ function ifToggleFast() {
   } else {
     // Reset
     const idx = log.indexOf(existing);
-    if (idx >= 0) log.splice(idx, 1);
+    if (idx >= 0) { syncNoteDeleted('ifLog', existing.date); log.splice(idx, 1); }
     if (LS.set('mt_if_log', log)) toast('Fast reset');
   }
   renderFastingView();
@@ -8979,7 +9900,7 @@ function restoreTourBackup() {
     if (!confirm('Put back the backup an older version made before its tour?\n\n' +
       'It replaces your ' + found.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that earlier copy' +
       (newest ? ', whose newest record is for ' + formatDate(newest) : '') + '. ' +
-      'Anything logged since then will be replaced.\n\n' +
+      restoreSyncNote('Anything logged since then will be replaced.') + '\n\n' +
       'What you have now is kept: tap Restore pre-tour backup again to bring it back.')) return;
     const copy = { savedAt: new Date().toISOString(), data: {} };
     found.forEach(k => { copy.data[k] = localStorage.getItem(k); });
@@ -9015,6 +9936,23 @@ function restoreTourBackup() {
 // What an older backup replaced, kept until it is put back (or Clear All Data).
 const RESTORE_UNDO_KEY = 'mt_restore_undo';
 const RESTORE_NAMES = { mt_logs: 'food log', mt_weight_log: 'weigh-ins', mt_water_log: 'water' };
+// Two-way sync only deletes what a delete button deleted, so records a restore leaves out come
+// back from the server on the next sync. A record the copy holds in another version counts as
+// this device's edit, so the copy's version wins, here and then on the other devices. Without
+// two-way sync (none yet, or an old one-way server) the copy simply replaces what is there.
+function restoreSyncNote(fallback) {
+  const url = getSyncUrl();
+  const b = url ? LS.get(SYNC_BASE_KEY, null) : null;
+  const twoWay = !!b && typeof b === 'object' && b.v === 2 && b.url === url && syncLegacyUrl !== url;
+  if (!twoWay) return fallback;
+  // Changes made here that have not reached the server cannot come back from it
+  let unsynced = !!localStorage.getItem(SYNC_FAIL_KEY);
+  try { unsynced = unsynced || syncChangedSinceBase(syncToRecords(getSyncableData()), b.fp || {}); } catch (e) { unsynced = true; }
+  return 'This device syncs with your server: anything on the server that this copy lacks comes back on the next sync, ' +
+    "but where the copy holds a record in another version (an edited entry, a day's water, a weigh-in or a note), the copy's " +
+    'version is kept, here now and on your other devices after the next sync.' +
+    (unsynced ? ' Changes made on this device that have not reached the server yet are replaced too.' : '');
+}
 // True if the stored text holds a food entry, day note, weigh-in or water amount the copy lacks.
 function hasRecordsNotIn(key, nowText, copyText) {
   if (nowText === null || nowText === copyText) return false;
@@ -9058,7 +9996,7 @@ function putBackBeforeRestore(resultEl) {
   if (!confirm('Bring back what you had before the last restore' +
     (isNaN(when) ? '' : ' (' + when.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ')') + '?\n\n' +
     'It replaces your ' + keys.map(k => RESTORE_NAMES[k]).join(', ') + ' on this device with that copy. ' +
-    'Anything logged since the restore will be replaced.')) return;
+    restoreSyncNote('Anything logged since the restore will be replaced.'))) return;
   const writes = keys.filter(k => typeof copy.data[k] === 'string').map(k => ({ store: k, text: copy.data[k] }));
   if (!writeBackupParts(writes)) {
     resultEl.style.color = 'var(--danger)';

@@ -1134,14 +1134,14 @@
 
         <div class="inner">
           <div class="whats-new__meta">
-            <div class="version-badge">v2026-12-22.3 &middot; 22 Dec 2026</div>
+            <div class="version-badge">v2026-12-22.4 &middot; 22 Dec 2026</div>
 
             <h2 id="whats-new-heading" class="t-display-sm">
               The latest update.
             </h2>
 
             <p class="t-body">
-              Log Food, Settings and Fasting now use the width of a computer screen, a barcode can be read from a photo, and Trends looks back as far as a year. The last card covers December&rsquo;s release, which made your data safer. Every change is listed in the changelog.
+              Your phone, tablet and computer can now share one log through your own sync server. Macrolog is also better on a computer, can read a barcode from a photo, and Trends looks back as far as a year. Every change is listed in the changelog.
             </p>
 
             <a class="whats-new__changelog-link" href="changelog.html">
@@ -1150,6 +1150,31 @@
           </div>
 
           <div>
+            <article class="wipe-card" aria-label="New: Sync your devices">
+              <div class="wipe-card__icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 0 1-15 6.7L3 16"/>
+                  <path d="M3 12a9 9 0 0 1 15-6.7L21 8"/>
+                  <path d="M21 3v5h-5M3 21v-5h5"/>
+                </svg>
+              </div>
+
+              <h3>Sync your devices</h3>
+
+              <p class="t-body">
+                Two-way sync: log on your phone and it appears on your computer, and the other way round. It needs the self-hosted sync server, under Developer Mode, updated to this version.
+              </p>
+
+              <div class="wipe-card__detail">
+                <ul>
+                  <li>Every phone, tablet and computer that uses your own sync server shares one log: food and notes, recipes, saved foods, targets and settings, weight, water, exercise and fasting.</li>
+                  <li>It syncs when you save the server details, when the app opens, a few seconds after each change, every couple of minutes while it is open, and when you tap &#8645; Sync on Today or Sync now in the Sync Server card.</li>
+                  <li>Changes merge item by item. If two devices changed the same entry, the one that syncs last keeps its version, an edit beats a delete, and water added on two devices on the same day is added together.</li>
+                  <li>Only a delete button deletes on your other devices. Anything lost some other way, such as cleared browser storage, comes back on the next sync.</li>
+                  <li>If a sync would delete a lot at once, it pauses and asks you first. If it fails, the Sync button on Today says so and Settings says why.</li>
+                </ul>
+              </div>
+            </article>
             <article class="wipe-card" aria-label="New: Better on a computer">
               <div class="wipe-card__icon" aria-hidden="true">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1214,31 +1239,6 @@
                 </ul>
               </div>
             </article>
-            <article class="wipe-card" aria-label="Improved: Your data is safer">
-              <div class="wipe-card__icon" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/>
-                  <path d="M9 12l2 2 4-4"/>
-                </svg>
-              </div>
-
-              <h3>Your data is safer</h3>
-
-              <p class="t-body">
-                Your food log lives on your device, so Macrolog now does more to protect it and to tell you when something is wrong.
-              </p>
-
-              <div class="wipe-card__detail">
-                <ul>
-                  <li>Import JSON checks a backup first and shows what it holds before anything is replaced. A wrong file, or one with nothing readable in it, changes nothing, and if only part of it is damaged you are told what will be left out. Backups now also include your theme, scanned products, an unsaved recipe draft and AI summaries.</li>
-                  <li>If your device runs out of room, the app says so and keeps what you typed instead of showing &ldquo;Added&rdquo;. Nothing is ever deleted to make room.</li>
-                  <li>Macrolog asks your browser to keep your data, and Settings &rsaquo; Data shows whether it agreed and when you last exported a backup. On iPhone and iPad in Safari, a note explains that Safari can delete a website&rsquo;s data if you use Safari for 7 days without opening it, and that adding Macrolog to your Home Screen avoids this.</li>
-                  <li>Food, water, weight and targets go on your own calendar day, and if the app is left open overnight it moves to the new day by itself.</li>
-                  <li>Settings &rsaquo; Restore pre-tour backup now asks before it puts an older backup over entries you have added since, and keeps what it replaces: tap the button again to bring it back.</li>
-                  <li>A layer of protection behind the scenes means that if something harmful ever slipped into a page, the browser would refuse to load code from other sites. Nothing should look or work any differently.</li>
-                </ul>
-              </div>
-            </article>
           </div>
         </div>
       </div>
@@ -1257,7 +1257,7 @@
             Everything you need to stay on track.
           </h2>
           <p class="t-body">
-            Built for daily use. No subscription, no account needed, no tracking. Your food log stays on your device. Food searches are sent to Open Food Facts and USDA FoodData Central, and barcode lookups to Open Food Facts.
+            Built for daily use. No subscription, no account needed, no tracking. Your food log stays on your device, or on your own devices and sync server if you set one up. Food searches are sent to Open Food Facts and USDA FoodData Central, and barcode lookups to Open Food Facts.
           </p>
         </div>
 
@@ -1392,7 +1392,7 @@
               </svg>
             </span>
             <h3>Private by default</h3>
-            <p>Your food log stays on your device. No account required, no tracking. Food searches are sent to Open Food Facts and USDA, and barcode lookups to Open Food Facts. Sync and AI are off unless you turn them on.</p>
+            <p>Your food log stays on your device, or on your own devices and sync server if you set one up. No account required, no tracking. Food searches are sent to Open Food Facts and USDA, and barcode lookups to Open Food Facts. Sync and AI are off unless you turn them on.</p>
           </article>
 
           <a class="feature-card feature-card--dev" href="developer.html">
@@ -1595,7 +1595,7 @@
             Self-host, sync, and extend.
           </h2>
           <p class="t-body">
-            Run your own lightweight Flask sync server to keep a copy of your food log, recipes, saved foods and targets on a computer you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries. Your key is kept only on your device and is sent only to the provider you pick. Both are optional and off by default.
+            Run your own lightweight Flask sync server to keep your phone, tablet and computer on one log (food, recipes, saved foods, targets, weight, water, exercise and fasting), held on a computer you control, and plug in your own AI provider (Claude, Gemini, or OpenAI) for meal descriptions and summaries. Your key is kept only on your device and is sent only to the provider you pick. Both are optional and off by default.
           </p>
           <p class="t-body">
             Full setup instructions and the sync server source live in the repo: <a href="https://github.com/Oliver-Johnson/macro-tracker" style="color:var(--sc-accent2);text-decoration:underline">github.com/Oliver-Johnson/macro-tracker</a>.

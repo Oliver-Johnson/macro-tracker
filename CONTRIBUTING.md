@@ -28,7 +28,10 @@ npm install --no-save playwright@1.63.0 && npx playwright install chromium
 MT_BROWSERS=chromium npx playwright test -c tests/playwright.config.js
 ```
 
-That command also runs the checks on the docs pages (`tests/docs.spec.js`).
+That command also runs the checks on the docs pages (`tests/docs.spec.js`) and the
+two-way sync tests (`tests/sync.spec.js`), which start the sync server: they need
+Python with flask and flask-cors (`MT_PYTHON` picks the Python) and are skipped
+without them.
 
 Add `firefox` or `webkit` to `MT_BROWSERS` (and to `playwright install`) to run
 those engines too. CI runs each engine in a job of its own, and checks that:
@@ -39,7 +42,7 @@ those engines too. CI runs each engine in a job of its own, and checks that:
 - there are no broken symlinks
 - there are no leftover merge conflict markers
 - the sync server's own tests pass (to run them, go to the `sync-server` folder and
-  run `python -m unittest test_auth`)
+  run `python -m unittest test_auth test_server`)
 
 If you change `index.html` or `sw.js`, bump the version (`Version YYYY-MM-DD.N` in
 `index.html`, and the same version in `CACHE_NAME` and `APP_VERSION` in `sw.js`), add

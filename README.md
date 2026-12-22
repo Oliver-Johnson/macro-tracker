@@ -30,7 +30,7 @@ A free, mobile-first progressive web app (PWA) for tracking daily calories and m
 
 Turn on **Developer Mode** at the bottom of **Settings** to show:
 
-- **Sync server:** a small self-hosted Flask server (`sync-server/`) that keeps a copy of your log. See [the developer docs](https://macroslog.co.uk/docs/developer.html).
+- **Sync server:** a small self-hosted Flask server (`sync-server/`) that keeps your log in sync between your phone, tablet and computer. It needs an API key: start it with `SYNC_API_KEY` set and enter the same key in Settings → Sync Server on each device (a server set up before this change will not start until you give it a key, or `--no-auth` for use on that computer only; see [`sync-server/README.md`](sync-server/README.md)). See [the developer docs](https://macroslog.co.uk/docs/developer.html).
 - **AI features:** describe a meal in words to log it, plus daily and weekly summaries, using your own Claude, Gemini or OpenAI key. The key is stored in your browser on your device, and requests go straight to the provider.
 
 ---
