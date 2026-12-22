@@ -7,6 +7,7 @@
 // over other text (LAYOUT_PROBLEMS), and every control must be reachable: scrolled into view, it
 // is on the screen, above the menu and the thing a tap on it hits. Phones and tablets are also
 // turned sideways (and back) in the middle of a task, and computers are zoomed to 150%.
+// The sweep also opens Trends over 6 months and a year (one bar per week).
 // The last part runs the app offline in every engine, with its service worker.
 const fs = require('fs');
 const path = require('path');
@@ -91,6 +92,9 @@ const STATES = {
   'Settings, all sections open': `switchView('settings', ${nav(3)}); toggleAppearance(); toggleData()`,
   'Trends': `switchView('trends', ${nav(4)})`,
   'Trends, table open': `switchView('trends', ${nav(4)}); document.querySelector('#trends-table details').open = true`,
+  // Trends over 6 months and a year, with one bar per week
+  'Trends, 6 months': `switchView('trends', ${nav(4)}); setTrendsRange('6m', document.getElementById('trends-pill-6m'))`,
+  'Trends, 1 year': `switchView('trends', ${nav(4)}); setTrendsRange('1y', document.getElementById('trends-pill-1y'))`,
   'Fasting': `switchView('fasting', ${nav(5)})`,
   'Macro History': `switchView('today', ${nav(0)}); openHistoryScreen()`,
   'Edit targets': `openEditTargets()`,

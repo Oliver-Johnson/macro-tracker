@@ -297,6 +297,41 @@ test.describe('returning user', () => {
     }
   });
 
+  // Today is only part-logged, so it is left out of the averages until it is over
+  test('Trends averages leave out today, and thin weeks are drawn paler', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'chart data, checked on one device');
+    await page.evaluate(() => {
+      const logs = [], today = todayKey();
+      const day = (n, kcal) => {
+        const d = new Date(today); d.setUTCDate(d.getUTCDate() - n);
+        logs.push({ date: d.toISOString().slice(0, 10), entries: [{ id: 'e' + n, name: 'Food', weight: 100, kcal, protein: 150, carbs: 200, fat: 66, meal: 'Lunch' }] });
+      };
+      for (let n = 200; n > 60; n--) if (n % 9 === 0) day(n, 2000); // older weeks: one day logged in each
+      for (let n = 60; n > 0; n--) day(n, 2000);                     // the last 60 days: every day
+      day(0, 300);                                                    // today so far: breakfast only
+      localStorage.setItem('mt_logs', JSON.stringify(logs));
+    });
+    await page.reload();
+    const r = await page.evaluate(() => {
+      trendsRange = '1m'; const daily = getTrendsData();
+      trendsRange = '6m'; const weeks = trendsByWeek(getTrendsData());
+      trendsRange = '1y'; const year = getTrendsData(), yearWeeks = trendsByWeek(year);
+      const last = weeks[weeks.length - 1];
+      trendsRange = '1m';
+      return { avg7Today: Math.round(daily[daily.length - 1].avg7), lastWeek: Math.round(last.kcal), lastWeekDays: last.daysLogged,
+        yearDays: year.length, yearWeeks: yearWeeks.length, firstWeekDays: (new Date(yearWeeks[0].endDate) - new Date(yearWeeks[0].date)) / 864e5 + 1 };
+    });
+    expect(r).toEqual({ avg7Today: 2000, lastWeek: 2000, lastWeekDays: 6, yearDays: 365, yearWeeks: 52, firstWeekDays: 8 });
+
+    await openView(page, 'Trends');
+    await expect(page.locator('#trends-legend-today')).toHaveText('Today joins the 7-day average tomorrow.');
+    await page.click('#trends-pill-6m');
+    await expect(page.locator('#trends-legend-today')).toContainText('Paler bars: fewer days logged');
+    const opacities = await page.locator('#trends-svg .trends-bar').evaluateAll(els => [...new Set(els.map(e => e.getAttribute('opacity')))].sort());
+    expect(opacities[0], 'a week with one day logged').toBe('0.4');
+    expect(opacities[opacities.length - 1], 'a full week').toBe('0.85');
+  });
+
   test('quick add logs an entry that shows on Today and survives a reload', async ({ page }) => {
     await expect(page.locator('#kcal-val')).toHaveText('0');
     await quickAdd(page, SNACK);
@@ -3933,6 +3968,14 @@ test.describe('seeing: charts', () => {
     // The table stays open when the range changes
     await page.getByRole('button', { name: '2W' }).click();
     await expect(page.locator('#trends-table details')).toHaveAttribute('open', '');
+    // 6 months and a year show weeks: the summary and table say so
+    await page.getByRole('button', { name: '6M' }).click();
+    const weekly = await svg.getAttribute('aria-label');
+    expect(weekly).toMatch(/^Calories and weight, \d+ weeks from /);
+    expect(weekly).toMatch(/kcal a day over \d+ weeks? with food logged/);
+    expect(weekly).toContain('kg in the week of');
+    expect(weekly).not.toContain(' days');
+    await expect(page.locator('#trends-table th').first()).toHaveText('Week of');
   });
 
   test('Macro History and the weight chart on Today have text alternatives with the right values', async ({ page }, testInfo) => {
@@ -4866,7 +4909,8 @@ test.describe('follow-ups: recipes, saved foods, barcode, restore, Undo', () => 
     await seedWith(page, {});
     await page.goto('/');
     const body = await page.evaluate(() => TOUR_STEPS.find(s => s.view === 'trends').body);
-    expect(body).toContain('One chart shows your daily calories, split into protein, carbs and fat, with your weight');
+    expect(body).toContain('One chart shows your calories, split into protein, carbs and fat, with a 7-day average and your weight');
+    expect(body).toContain('2 weeks to a year');
     expect(body).not.toMatch(/charts/);
     expect(await page.locator('#view-trends svg#trends-svg').count()).toBe(1);
   });
