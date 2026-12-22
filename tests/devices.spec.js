@@ -83,7 +83,10 @@ const OATS = `{ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7, fibre: 
 const STATES = {
   'Today': `switchView('today', ${nav(0)})`,
   'Today, scrolled to the end': `switchView('today', ${nav(0)}); const v = document.getElementById('view-today'); v.scrollTop = v.scrollHeight`,
-  'Log Food, Scan': `switchView('log', ${nav(1)})`,
+  // A computer opens Log Food on Search (computers rarely have a camera), so Scan is chosen
+  // here, as a phone first shows it, without starting the camera. Otherwise no computer would check
+  // the Scan tab and its Barcode from Image button.
+  'Log Food, Scan': `switchView('log', ${nav(1)}); scanActive = true; switchLogTab('scan', document.querySelectorAll('#view-log .tab')[0]); scanActive = false`,
   'Log Food, Search': `switchView('log', ${nav(1)}); switchLogTab('search', document.querySelectorAll('#view-log .tab')[1])`,
   'Log Food, Search with saved foods open': `switchView('log', ${nav(1)}); switchLogTab('search', document.querySelectorAll('#view-log .tab')[1]); if (document.getElementById('custom-foods-list').style.display === 'none') toggleSavedFoods()`,
   'Log Food, Manual': `switchView('log', ${nav(1)}); switchLogTab('manual', document.querySelectorAll('#view-log .tab')[2])`,
