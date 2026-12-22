@@ -217,9 +217,17 @@ test('docs: no page loads anything from another site', async ({ page }, testInfo
   page.on('pageerror', e => errors.push(e.message));
   for (const f of DOC_PAGES) {
     await page.goto('/docs/' + f, { waitUntil: 'networkidle' });
-    // Straight to the end: the docs pages scroll smoothly, and the click below then waited for the page
-    // to stop moving, up to 1.7 seconds a page (two thirds of the test's time)
-    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+    // Down to the end a screen at a time, two frames each, so everything the page starts on scroll runs
+    // (index.html's reveals). Each step jumps: the docs scroll smoothly, and the click below then waited
+    // for the page to stop moving, up to 1.7 seconds a page (two thirds of the test's time).
+    await page.evaluate(async () => {
+      const frame = () => new Promise(r => requestAnimationFrame(r));
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
+        window.scrollTo({ top: y, behavior: 'instant' });
+        await frame(); await frame();
+      }
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    });
     await page.getByRole('button', { name: 'Guides' }).click();
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.fonts.check('16px "DM Sans"')), `${f}: DM Sans is available`).toBe(true);
