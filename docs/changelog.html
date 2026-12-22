@@ -220,13 +220,36 @@
     <p class="page-subtitle" style="margin-bottom: 8px;">A history of every update to Macrolog.</p>
     <p class="page-subtitle">Versions 2026-12-01.0 to 2026-12-05.1 were made one after another and reached the live app together on 8 December 2026.</p>
 
-    <!-- ── v2026-12-22.5 (More at home on a computer) ── -->
+    <!-- ── v2026-12-22.6 (Sync fixes) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-22.5</span>
+        <span class="release-version">v2026-12-22.6</span>
         <span class="release-date">22 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">Fixed</div>
+          <ul class="changes">
+            <li><strong>Water on two devices</strong> — when two devices each added the same amount of water to a day between syncs (a glass on your phone and a glass on your laptop), it counted once. Both now count</li>
+            <li><strong>Interrupted syncs</strong> — when the server saved a sync but the connection dropped before the device heard back, and another device synced before it tried again, water added on that device could be counted twice and entries deleted since could come back. Two interrupted syncs in a row could also undo changes made on other devices. The next sync now recognises what it already sent and carries on from there</li>
+            <li><strong>Deleting during a sync</strong> — an entry deleted while a sync was downloading came back, and an entry deleted on another device could come back when you logged something while this device was uploading. Both now stay deleted</li>
+            <li><strong>Logged again after deleting</strong> — a weigh-in logged again with the same weight after its deletion had synced, or an entry brought back with Undo after the automatic sync had sent its deletion, could be deleted again by a later sync once another device had synced. It now stays</li>
+            <li><strong>A device with the wrong clock</strong> — a phone or computer whose clock was months out could make deleted entries come back on your other devices, and one whose clock jumped months ahead put its older versions of entries over changes made on your other devices. Deletions and time away are now measured by the sync server&rsquo;s clock, once the server is updated</li>
+            <li><strong>Pasted API keys</strong> — a key pasted with an invisible character never worked, and the app said the server might be offline. The invisible character is now removed, and a key with curly quotes (some notes apps make them) is not saved, with a message saying why</li>
+            <li><strong>A nearly full phone</strong> — when a long log left no room for the sync&rsquo;s own record, the app said &ldquo;Not synced yet&rdquo; while your devices drifted apart. It now says the sync failed because storage is full</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-22.5 (More at home on a computer) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-22.5</span>
+        <span class="release-date">22 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">
