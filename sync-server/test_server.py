@@ -51,6 +51,37 @@ class SyncServerTest(unittest.TestCase):
         self.assertEqual(stamp["version"], 1)
         self.assertEqual(state["rev"], new_rev)
 
+    def test_reads_give_the_servers_clock(self):
+        # The app dates deletion markers by this clock, not its own (which may be wrong)
+        before = int(time.time() * 1000)
+        state = self.get_state()
+        unchanged = self.get_state(state["rev"])
+        after = int(time.time() * 1000)
+        for reply in (state, unchanged):
+            self.assertIsInstance(reply["now"], int)
+            self.assertTrue(before <= reply["now"] <= after)
+
+    def test_upload_ids_sent_by_the_app_are_kept(self):
+        # A device whose reply was lost looks for its upload's id among these
+        rev = self.get_state()["rev"]
+        sent = {"version": 2, "upload": "u2", "uploads": ["u2", "u1"]}
+        self.assertEqual(self.put_state(rev, {"logs": [], "_sync": sent}).status_code, 200)
+        stamp = self.get_state()["data"]["_sync"]
+        self.assertEqual(stamp["upload"], "u2")
+        self.assertEqual(stamp["uploads"], ["u2", "u1"])
+
+    def test_an_older_app_that_sends_no_upload_list_keeps_it_going(self):
+        # An app from before the list sends only its own id; the others' ids stay findable
+        rev = self.get_state()["rev"]
+        sent = {"version": 2, "upload": "u2", "uploads": ["u2", "u1"]}
+        rev = self.put_state(rev, {"logs": [], "_sync": sent}).get_json()["rev"]
+        rev = self.put_state(rev, {"logs": [], "_sync": {"version": 2, "upload": "old"}}).get_json()["rev"]
+        self.assertEqual(self.get_state()["data"]["_sync"]["uploads"], ["old", "u2", "u1"])
+        many = ["n%d" % i for i in range(server.UPLOADS_KEPT)]
+        rev = self.put_state(rev, {"logs": [], "_sync": {"upload": "n0", "uploads": many}}).get_json()["rev"]
+        self.put_state(rev, {"logs": [], "_sync": {"upload": "old2"}})
+        self.assertEqual(self.get_state()["data"]["_sync"]["uploads"], ["old2"] + many[:-1])
+
     def test_stale_put_is_rejected(self):
         rev = self.get_state()["rev"]
         self.assertEqual(self.put_state(rev, {"logs": [], "_sync": {}}).status_code, 200)
