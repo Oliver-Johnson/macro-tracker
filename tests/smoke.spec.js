@@ -1063,6 +1063,7 @@ test.describe('returning user', () => {
 // ─── Visual styles (beta) ────────────────────────────────────────────────────
 
 const STYLES = ['current', 'bold', 'gradient', 'zen', 'soft', 'editorial', 'retro'];
+const BETA_STYLE_NAMES = STYLES.filter(s => s !== 'current');
 // Style -> self-hosted font family file prefix (the other styles use system fonts)
 const STYLE_FONT = { gradient: 'manrope', zen: 'inter', bold: 'archivo' };
 
@@ -1539,6 +1540,152 @@ test.describe('visual styles', () => {
     await page.goto('/');
     await expect(page.locator('.bp.f .bp-num')).toContainText('184.5');
     await expectNoHorizontalOverflow(page);
+  });
+
+  // ─── Each style keeps the app's buttons, and its text reads on the real screens ───
+  // A day with food, exercise, a weigh-in streak, water and an AI summary, and a saved and a draft recipe
+  async function seedFullDay(page) {
+    await page.addInitScript(() => {
+      if (!location.protocol.startsWith('http') || sessionStorage.getItem('mt_test_fullday')) return;
+      sessionStorage.setItem('mt_test_fullday', '1');
+      const key = i => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - i); return d.toLocaleDateString('en-CA'); };
+      const E = (id, name, meal, kcal) => ({ id, name, meal, weight: 150, kcal, protein: kcal / 20, carbs: kcal / 9, fat: kcal / 30, fibre: 3, sugar: 22 });
+      const logs = [];
+      for (let i = 6; i >= 1; i--) logs.push({ date: key(i), entries: [E('d' + i, 'Porridge', 'Breakfast', 400), E('e' + i, 'Pasta', 'Dinner', 700)] });
+      logs.push({ date: key(0), notes: 'A note', entries: [E('t1', 'Porridge', 'Breakfast', 335), E('t2', 'Chicken wrap', 'Lunch', 560), E('t3', 'Salmon', 'Dinner', 290)] });
+      localStorage.setItem('mt_logs', JSON.stringify(logs));
+      localStorage.setItem('mt_exercise_log', JSON.stringify([{ id: 'x1', date: key(0), name: 'Run', duration_min: 45, kcal_burned: 420 }]));
+      localStorage.setItem('mt_water_log', JSON.stringify({ [key(0)]: 1250 }));
+      localStorage.setItem('mt_display_prefs', JSON.stringify({ adminMode: true }));
+      localStorage.setItem('mt_ai_settings', JSON.stringify({ enabled: true, provider: 'claude', key: 'test' }));
+      localStorage.setItem('mt_ai_daily_summary', JSON.stringify({ [key(0)]: { headline: 'Good day', wins: ['Protein on track'], improvements: ['More water'], focus_tomorrow: 'Water' } }));
+      const ing = { name: 'Oats', weight: 100, kcal: 370, protein: 12, carbs: 60, fat: 7 };
+      localStorage.setItem('mt_recipes', JSON.stringify([
+        { id: 'r1', name: 'Chilli', totalWeight: 1500, totalNutrition: { kcal: 1800, protein: 120, carbs: 150, fat: 60 }, ingredients: [ing] },
+        { id: 'r2', name: 'Curry', draft: true, totalWeight: 0, totalNutrition: { kcal: 900, protein: 60, carbs: 60, fat: 30 }, ingredients: [ing], savedAt: new Date().toISOString() }]));
+    });
+  }
+
+  test('Bold and Zen keep the edit, delete, Targets and breakdown buttons that the other styles have', async ({ page }, testInfo) => {
+    test.skip(!onEnginePhone(testInfo), 'one phone per engine');
+    for (const style of ['bold', 'zen']) {
+      await test.step(style, async () => {
+        const p = await page.context().newPage();
+        const errors = [];
+        p.on('pageerror', e => errors.push(e.message));
+        await seedStyle(p, style);
+        await seedFullDay(p);
+        await p.goto('/');
+        await expect(p.locator('html')).toHaveClass(new RegExp('\\bstyle-' + style + '\\b'));
+        // Every food and the exercise can be edited and deleted, as in the other styles
+        for (const name of ['Porridge', 'Chicken wrap', 'Salmon']) {
+          await expect(p.getByRole('button', { name: 'Edit ' + name, exact: true }), `${style}: edit ${name}`).toBeVisible();
+          await expect(p.getByRole('button', { name: 'Delete ' + name, exact: true }), `${style}: delete ${name}`).toBeVisible();
+        }
+        await expect(p.getByRole('button', { name: 'Delete Run', exact: true }), `${style}: delete the exercise`).toBeVisible();
+        // The calorie figure opens the calorie breakdown and each macro opens its own, as the ring and bars do
+        await p.locator('#big-kcal-val').click();
+        await expect(p.locator('#macro-breakdown-modal h3'), `${style}: calorie figure`).toHaveText('Calories Breakdown');
+        await expect(p.locator('#view-history'), `${style}: the card under the figure stays shut`).not.toHaveClass(/\bopen\b/);
+        await p.keyboard.press('Escape');
+        await expect(p.locator('#macro-breakdown-modal')).toBeHidden();
+        await p.getByRole('button', { name: /^Protein [\d.]+ of 150 g, show breakdown$/ }).click();
+        await expect(p.locator('#macro-breakdown-modal h3'), `${style}: protein`).toHaveText('Protein Breakdown');
+        await expect(p.locator('#view-history'), `${style}: the card under the tile stays shut`).not.toHaveClass(/\bopen\b/);
+        await p.keyboard.press('Escape');
+        await expect(p.locator('#macro-breakdown-modal')).toBeHidden();
+        // Targets, the calories left after exercise and the sugar warning (66 g, over the 60 g limit)
+        await expect(p.locator('#net-kcal-display'), `${style}: net calories`).toBeVisible();
+        await expect(p.locator('#sugar-warning'), `${style}: sugar warning`).toContainText('Sugar: 66g');
+        await p.locator('.targets-btn').click();
+        await expect(p.locator('#edit-targets-modal'), `${style}: Targets`).toHaveClass(/\bopen\b/);
+        await p.keyboard.press('Escape');
+        // A tap elsewhere on the card still opens Macro History
+        await p.locator('#big-cal-kicker').click();
+        await expect(p.locator('#view-history'), `${style}: Macro History`).toHaveClass(/\bopen\b/);
+        await p.evaluate(() => closeHistoryScreen());
+        // Recipes keep their Edit buttons and the draft its delete button
+        await openView(p, 'Recipes');
+        await expect(p.getByRole('button', { name: 'Edit Chilli', exact: true })).toBeVisible();
+        await expect(p.getByRole('button', { name: 'Delete draft Curry', exact: true })).toBeVisible();
+        expect(errors, `${style}: uncaught errors`).toEqual([]);
+        await p.close();
+      });
+    }
+  });
+
+  test('text on Today, Recipes, Fasting, a recipe sheet and Macro History reaches WCAG AA in each beta style, in Dark, Light and Auto', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-galaxy-s8', 'colours do not depend on the screen');
+    const BACKGROUNDS = String.raw`(() => {
+      const parse = s => { const m = s && s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+      const over = (t, b) => { const a = t.a + b.a * (1 - t.a); return a ? { r: (t.r * t.a + b.r * b.a * (1 - t.a)) / a, g: (t.g * t.a + b.g * b.a * (1 - t.a)) / a, b: (t.b * t.a + b.b * b.a * (1 - t.a)) / a, a } : t; };
+      const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      const ratio = (x, y) => { const [a, b] = [lum(x), lum(y)].sort((m, n) => m - n); return (b + 0.05) / (a + 0.05); };
+      const opacity = e => { let o = 1; for (; e && e.nodeType === 1; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
+      // Every possible backdrop: the colours stacked under the text, and one per colour stop where a gradient is behind them
+      const backdrops = el => {
+        const layers = [];
+        for (let e = el; e; e = e.parentElement) {
+          const cs = getComputedStyle(e), c = parse(cs.backgroundColor);
+          if (/gradient/.test(cs.backgroundImage)) {
+            let under = { r: 255, g: 255, b: 255, a: 1 };
+            const below = [];
+            for (let q = e.parentElement; q; q = q.parentElement) { const qc = parse(getComputedStyle(q).backgroundColor); if (qc && qc.a) { below.push(qc); if (qc.a >= 1) break; } }
+            for (let i = below.length - 1; i >= 0; i--) under = over(below[i], under);
+            if (c && c.a) under = over(c, under);
+            return (cs.backgroundImage.match(/rgba?\([^)]+\)/g) || []).map(parse).map(s => layers.reduceRight((acc, l) => over(l, acc), over(s, under)));
+          }
+          if (c && c.a) { layers.push(c); if (c.a >= 1) break; }
+        }
+        return [layers.reduceRight((acc, l) => over(l, acc), { r: 255, g: 255, b: 255, a: 1 })];
+      };
+      const bad = [];
+      for (const el of document.querySelectorAll('.view.active *, nav *, .modal-backdrop.open *, #view-history.open *')) {
+        if (el instanceof SVGElement || el.closest('[aria-hidden="true"], button:disabled, .sr-only, .sr-only-focusable')) continue;
+        if (![...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) || !el.getClientRects().length) continue;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || /^[●✓✗·]$/.test(el.textContent.trim())) continue; // the fasting day dots and legend are shared with the live app
+        const fg = parse(cs.color); fg.a *= opacity(el);
+        const size = parseFloat(cs.fontSize), large = size >= 24 || (size >= 18.66 && +cs.fontWeight >= 700);
+        const worst = Math.min(...backdrops(el).map(b => ratio(over(fg, b), b)));
+        if (worst < (large ? 3 : 4.5)) bad.push(el.textContent.trim().slice(0, 30) + ' ' + worst.toFixed(2));
+      }
+      return bad;
+    })()`;
+    for (const style of BETA_STYLE_NAMES) for (const [theme, scheme] of [['dark', 'dark'], ['light', 'light'], ['auto', 'light']]) {
+      await test.step(`${style} ${theme}`, async () => {
+        const p = await page.context().newPage();
+        const errors = [];
+        p.on('pageerror', e => errors.push(e.message));
+        await p.emulateMedia({ colorScheme: scheme });
+        await seedStyle(p, style, theme);
+        await seedFullDay(p);
+        await p.goto('/');
+        await expect(p.locator('#today-ai-card')).toBeVisible();
+        await p.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+        // Each view is measured while it is on screen
+        const bad = [];
+        for (const view of ['Today', 'Recipes', 'Fasting']) {
+          await openView(p, view);
+          bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => view + ': ' + b));
+        }
+        await p.evaluate(() => openEditRecipe(0));
+        await expect(p.locator('#recipe-edit-modal')).toHaveClass(/\bopen\b/);
+        bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => 'Edit Recipe: ' + b));
+        await p.evaluate(() => { closeModal('recipe-edit-modal'); openHistoryScreen(); });
+        await expect(p.locator('#view-history')).toHaveClass(/\bopen\b/);
+        bad.push(...(await p.evaluate(BACKGROUNDS)).map(b => 'Macro History: ' + b));
+        // Every combination is reported, not only the first that fails
+        expect.soft(bad, `${style} ${theme}: text below WCAG AA`).toEqual([]);
+        expect.soft(errors, `${style} ${theme}: uncaught errors`).toEqual([]);
+        // Retro's Light theme is amber on cream: the chosen menu item is too, not the Dark theme's green
+        if (style === 'retro') {
+          const active = await p.evaluate(() => getComputedStyle(document.querySelector('nav button.active')).backgroundColor);
+          expect.soft(active, 'Retro: chosen menu item').toBe(await rgbOf(p, scheme === 'light' ? '#836313' : '#00ff41'));
+        }
+        await p.close();
+      });
+    }
   });
 });
 
@@ -5126,8 +5273,7 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
   async function expectAlive(page, what) {
     await expect.poll(() => page.evaluate(() => overlayStack.length), what).toBe(0);
     const left = await page.evaluate(() => Array.from(document.querySelectorAll('body *'))
-      // (beta: the Bold and Zen styles' copies of the calorie and macro figures are always hidden from screen readers)
-      .filter(e => e.inert || e.hasAttribute('data-behind-dialog') || (e.getAttribute('aria-hidden') === 'true' && !e.closest('svg') && !/chevron/.test(e.id) && !e.closest('.big-cal, #bold-pills, #zen-macroline')))
+      .filter(e => e.inert || e.hasAttribute('data-behind-dialog') || (e.getAttribute('aria-hidden') === 'true' && !e.closest('svg') && !/chevron/.test(e.id) && !e.closest('#zen-macroline .sep')))
       .map(e => e.id || e.tagName));
     expect(left, `${what}: left inert or hidden`).toEqual([]);
     await openView(page, 'Recipes');
@@ -5648,6 +5794,14 @@ test.describe('on a computer', () => {
     await page.emulateMedia({ media: 'print' });
     expect(await page.evaluate(() => [getComputedStyle(document.getElementById('app')).display, getComputedStyle(document.getElementById('view-history')).position]))
       .toEqual(['none', 'static']);
+    // Beta: Bold's and Zen's calorie figure and macros are buttons on screen, and they print like the ring and bars
+    await page.evaluate(() => closeHistoryScreen());
+    for (const style of ['bold', 'zen']) {
+      await page.evaluate(s => setStyle(s), style);
+      const shown = await page.evaluate(() => [...document.querySelectorAll('#big-kcal-val, .bp, .zen-macro')]
+        .filter(e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => e.textContent.trim()));
+      expect(shown.length, `${style}: figure and three macros printed (${shown.join(' | ')})`).toBe(4);
+    }
   });
 
   test('the tour shows and points at what each step describes, in words for the device', async ({ page }, testInfo) => {
