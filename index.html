@@ -7094,6 +7094,8 @@ async function syncRun(url, quiet, opts = {}) {
     // Water that is the same on both sides is added up (two drinks), except while an upload this
     // device never heard back about may have landed unseen: then it counts once, as it did before
     let waterOnce = false;
+    // What storage held when this sync read it (L can be caught up in memory below)
+    let Lstored = L, guardAsk = false;
     const serverSizes = {}, localSizes = {};
     if (got.unchanged && fast) {
       // The server holds exactly what this device last synced, so only this device's changes go up
@@ -7133,12 +7135,13 @@ async function syncRun(url, quiet, opts = {}) {
       // The newest upload whose reply never arrived but which the server holds (it is among the
       // server's last uploads, even if other devices synced after it)
       const landed = !!pending && syncUploadIds(st).includes(pending.upload);
-      // Every upload carries the list of upload ids on (the server does it for older apps), so an
-      // upload missing from a list that is not full never landed: what it held counts as added
-      // here, and water as usual. Without a list (an older app uploaded to an older server) it
-      // may have landed unseen
+      // The note says which upload of this server it would have been (its id and counter then).
+      // If the server's list holds an id for every upload since, an upload missing from it never
+      // landed: what it held counts as added here, and water as usual. Otherwise (the list is
+      // full, or an older app on an older server cut it short) it may have landed unseen
       if (pending && !landed) {
-        if (st && Array.isArray(st.uploads) && st.uploads.length < SYNC_UPLOADS_KEPT) had = null;
+        const since = st && pending.sid && st.id === pending.sid && Number.isInteger(pending.seq) ? seq - pending.seq : -1;
+        if (since >= 0 && since <= syncUploadIds(st).length) had = null;
         else waterOnce = true;
       }
       const cu = landed ? syncMerge(L, S, had, 'base', server._deleted, { ui, keep, now }) : null;
@@ -7147,8 +7150,12 @@ async function syncRun(url, quiet, opts = {}) {
         // Deletions the guard stops for are left to the usual merge, which asks: catch up here
         // in memory without them, against the server's copy, so the usual merge sees no change
         // twice (water above all) and still finds the deletions made elsewhere
-        L = syncMerge(L, S, had, 'base', null, { ui, keep, now }).records;
+        const mem = syncMerge(L, S, had, 'base', null, { ui, keep, now });
+        L = mem.records;
         base = known = Object.assign({}, known || {}, { url, fp: syncFingerprints(S), sid, seq, tomb: server._deleted });
+        // ...and the usual merge asks even if, counted after the catch-up, its deletions look smaller
+        guardAsk = true;
+        caught = mem.stats;
       } else if (cu) {
         // That upload reached the server but its reply was lost. Catch this device up as that
         // sync would have (keeping changes made since, taking deletions made elsewhere since),
@@ -7167,7 +7174,7 @@ async function syncRun(url, quiet, opts = {}) {
           throw new SyncError('Sync failed — storage full on this device');
         }
         saved = known = base = finished;
-        L = syncToRecords(getSyncableData());
+        L = Lstored = syncToRecords(getSyncableData());
         localJson = JSON.stringify(getSyncableData());
         caught = cu.stats;
         // Shown now, in case the rest of this sync pauses, waits or fails
@@ -7206,7 +7213,7 @@ async function syncRun(url, quiet, opts = {}) {
     }
 
     let confirmed = false;
-    if (!keep && syncGuardTrips(stats, serverSizes, localSizes, saved && saved.drip)) {
+    if (!keep && (guardAsk || syncGuardTrips(stats, serverSizes, localSizes, saved && saved.drip))) {
       const msg = syncReviewText(stats);
       const paused = { message: 'Sync paused — ' + msg + ' Tap Sync now to review.', toast: 'Sync paused', paused: true };
       if (quiet) return paused;
@@ -7236,7 +7243,7 @@ async function syncRun(url, quiet, opts = {}) {
       const before = (LS.get(SYNC_BASE_KEY, null) || {}).pending;
       // Without this note a lost reply would count this upload twice, so nothing is sent without it
       if (!LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {},
-        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp } }))) throw new SyncError('Sync failed — storage full on this device');
+        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp, sid, seq } }))) throw new SyncError('Sync failed — storage full on this device');
       ups = [upload].concat(ups).slice(0, SYNC_UPLOADS_KEPT);
       // The server keeps any other top-level keys it holds (for example from agents)
       const body = Object.assign({}, state, {
@@ -7247,9 +7254,10 @@ async function syncRun(url, quiet, opts = {}) {
         method: 'PUT', headers: getSyncHeaders(), body: JSON.stringify({ baseRev: got.rev, data: body })
       });
       if (left()) return null;
-      if (put.status === 409 || (put.status >= 400 && put.status < 500)) {
-        // The server refused it, so it never landed: the note goes back to the upload before
-        // (5xx may come from a proxy after the server saved it, so that note stays)
+      if (put.status !== 409 && put.status >= 400 && put.status < 500) {
+        // The server refused it, so it never landed: the note goes back to the upload before.
+        // (A 409 may answer the browser resending an upload that landed, and a 5xx may come from
+        // a proxy after the server saved it: those notes stay, and the next download tells.)
         const b = LS.get(SYNC_BASE_KEY, null);
         if (b && b.pending && b.pending.upload === upload) {
           if (before) b.pending = before; else delete b.pending;
@@ -7274,9 +7282,11 @@ async function syncRun(url, quiet, opts = {}) {
     if (JSON.stringify(getSyncableData()) !== localJson) {
       const recsNow = syncToRecords(getSyncableData());
       // Deletions made with a delete button meanwhile stay deleted (their notes are kept for the next sync)
-      const uiNow = syncUiNotes((LS.get(SYNC_BASE_KEY, null) || {}).ui);
-      // (and records another device deleted, which this sync removed, stay removed)
-      state = syncFromRecords(syncMerge(recsNow, merged, syncFingerprints(L), 'base', tombs, { ui: uiNow, now }).records);
+      const stored = LS.get(SYNC_BASE_KEY, null) || {};
+      const uiNow = syncUiNotes(stored.ui);
+      // (and records another device deleted, which this sync removed, stay removed, unless a
+      // backup was imported meanwhile: its records are added)
+      state = syncFromRecords(syncMerge(recsNow, merged, syncFingerprints(Lstored), 'base', tombs, { ui: uiNow, now, keep: !!stored.importKeep }).records);
       changedMeanwhile = true;
     }
     try {
@@ -7291,7 +7301,8 @@ async function syncRun(url, quiet, opts = {}) {
     const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
     const drip = confirmed ? [] : (Array.isArray(saved && saved.drip) ? saved.drip : []).filter(d => d && d.at > since);
     if (!confirmed && Object.keys(stats.outgoing).length) drip.push({ at: Date.now(), n: stats.outgoing });
-    const record = { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, ups, at: Date.now(), sat: serverNow || undefined };
+    const record = { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, ups, at: Date.now(), sat: serverNow || undefined,
+      importKeep: after && after.importKeep && !(saved && saved.importKeep) ? true : undefined }; // imported during this sync
     if (!LS.set(SYNC_BASE_KEY, record, true)) {
       // The data is saved but the record of this sync is not: without one the next sync merges
       // both ways and deletes nothing, where the old record would count this sync's water again

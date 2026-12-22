@@ -1197,14 +1197,61 @@ test('a lost reply followed by deletions that pause the sync counts nothing twic
   const d = server.read(); for (const v of victims) for (const x of d.logs) x.entries = x.entries.filter(e => e.id !== v.id);
   d._deleted = Object.assign({}, d._deleted, { entries: Object.assign({}, (d._deleted || {}).entries, marks) }); server.write(d);
   expect(await sync(phone, true)).toMatch(/^Sync paused/);
+  // A glass of water is added while the confirmed sync uploads
+  const ran = await duringNext(phone, 'PUT', () => phone.evaluate(() => addWater(40)));
   await review(phone, 'Delete them');
-  await sync(desk);
+  expect(ran()).toBe(true);
+  await phone.unrouteAll();
+  await sync(phone, true); await sync(desk);
   for (const p of [phone, desk]) {
-    expect(await water(p)).toBe(w0 + 600);
+    expect(await water(p)).toBe(w0 + 640);
     expect((await entries(p)).find(e => e.id === 'e3-0').kcal).toBe(333);
     for (const v of victims) expect(await has(p, v.id)).toBe(false);
   }
   expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('an upload that never arrived counts its water once the server has a long list of uploads', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  // After weeks of use the server holds the ids of its last 200 uploads
+  const d = server.read(); d._sync.uploads = Array.from({ length: 200 }, (_, i) => 'old' + i); server.write(d);
+  await sync(phone, true); await sync(desk, true);
+  await phone.evaluate(() => addWater(250)); await hush(phone);
+  let blocked = false;
+  await phone.route(u => new URL(u).pathname === '/sync/state', route => {
+    if (route.request().method() === 'PUT' && !blocked) { blocked = true; return route.abort('connectionrefused'); }
+    return route.continue();
+  });
+  expect(await sync(phone, true)).toMatch(/server offline\?$/);
+  expect(blocked).toBe(true);
+  await phone.unrouteAll();
+  await desk.evaluate(() => addWater(250)); await hush(desk); await sync(desk);
+  await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await water(p)).toBe(w0 + 500);
+  noErrors(phone, desk);
+});
+
+test('an upload that landed but was answered 409 (a resent request) counts nothing twice', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await phone.evaluate(() => addWater(250)); await hush(phone);
+  let resent = false;
+  await phone.route(u => new URL(u).pathname === '/sync/state', async route => {
+    if (route.request().method() !== 'PUT' || resent) return route.continue();
+    resent = true;
+    await route.fetch(); // it lands, but the answer the app gets is the resend's 409
+    return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The data changed since you fetched it; sync again' }) });
+  });
+  await sync(phone);
+  expect(resent).toBe(true);
+  await phone.unrouteAll();
+  await desk.evaluate(() => addWater(100)); await hush(desk); await sync(desk);
+  await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await water(p)).toBe(w0 + 350);
   noErrors(phone, desk);
 });
 
