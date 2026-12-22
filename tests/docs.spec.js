@@ -314,7 +314,7 @@ test('docs: every button name and default the guides rely on is still in the app
     'Recalculate targets', 'Enable IF Tracker', 'Start fast now', 'End fast', 'Add to Log',
     'Log &amp; save full details', 'Save to your foods', 'Use pan weight', 'Show as table',
     'Type a barcode number', 'Barcode from Image', 'Scan Label', 'Upload Label', 'Parse Text', 'Start Camera', 'Stop Camera',
-    'Add to Recipe', 'Sync now',
+    'Add to Recipe', 'Sync now', 'Back to today',
   ];
   for (const name of NAMES) {
     expect(docs.includes(name), `the guides no longer mention "${name}": drop it from this list`).toBe(true);
