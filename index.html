@@ -5448,12 +5448,43 @@ let targetsShown = null; // the target fields as last filled from storage or sav
 function targetFieldValues() { return TARGET_FIELDS.map(id => document.getElementById(id).value).join('|'); }
 function warnUnsavedTargets() {
   if (targetsShown === null || targetFieldValues() === targetsShown) return;
-  const typed = TARGET_FIELDS.map(id => document.getElementById(id).value);
+  // Only the targets typed in: the others may have come from another device by sync since
+  const shown = targetsShown.split('|');
+  const typed = TARGET_FIELDS.map((id, i) => { const v = document.getElementById(id).value; return v !== shown[i] ? v : null; });
   toast('Targets not saved', { label: 'Save', run: () => {
     // Back on Settings, the fields were filled again from storage: Save stores what was typed
-    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { document.getElementById(id).value = typed[i]; });
+    if (targetFieldValues() === targetsShown) TARGET_FIELDS.forEach((id, i) => { if (typed[i] !== null) document.getElementById(id).value = typed[i]; });
     saveSettings();
   } });
+}
+
+// After a sync brought changes, Settings is filled again from storage, but what was typed there
+// and not saved stays: a typed target (leaving Settings still offers to save it), and the sync and
+// AI settings, which sync never changes. Only fields that differ from what was filled in count as
+// typed, so a target another device changed, or a setting saved in another tab, still shows.
+const SETTINGS_DEVICE_FIELDS = ['set-sync-url', 'set-sync-key', 'set-ai-enabled', 'set-ai-provider', 'set-ai-key', 'set-ai-model'];
+let deviceFieldsShown = null; // those fields as renderSettings last filled them
+function deviceFieldValues() {
+  return SETTINGS_DEVICE_FIELDS.map(id => {
+    const el = document.getElementById(id);
+    return !el ? null : el.type === 'checkbox' ? el.checked : el.value;
+  });
+}
+function renderSettingsAfterSync() {
+  const shownTargets = targetsShown === null ? null : targetsShown.split('|');
+  const typedTargets = TARGET_FIELDS.map((id, i) => {
+    const v = document.getElementById(id).value;
+    return shownTargets && v !== shownTargets[i] ? v : null;
+  });
+  const shownDevice = deviceFieldsShown;
+  const typedDevice = deviceFieldValues().map((v, i) => shownDevice && v !== shownDevice[i] ? v : null);
+  renderSettings();
+  TARGET_FIELDS.forEach((id, i) => { if (typedTargets[i] !== null) document.getElementById(id).value = typedTargets[i]; });
+  SETTINGS_DEVICE_FIELDS.forEach((id, i) => {
+    const el = document.getElementById(id);
+    if (!el || typedDevice[i] === null) return;
+    if (el.type === 'checkbox') el.checked = typedDevice[i]; else el.value = typedDevice[i];
+  });
 }
 
 function renderSettings() {
@@ -5481,6 +5512,7 @@ function renderSettings() {
   applyDisplayPrefs();
 
   targetsShown = targetFieldValues();
+  deviceFieldsShown = deviceFieldValues();
   renderCustomFoodsList();
 }
 
@@ -7218,7 +7250,7 @@ async function syncRun(url, quiet, opts = {}) {
     if (stats.pulled > 0 || stats.removedLocal > 0) {
       renderToday();
       renderRecipes();
-      renderSettings();
+      renderSettingsAfterSync();
       if (currentView === 'trends') renderTrends();
       if (currentView === 'fasting') renderFastingView();
       if (document.getElementById('view-history').classList.contains('open')) renderHistChart();

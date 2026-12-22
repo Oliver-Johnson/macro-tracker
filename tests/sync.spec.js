@@ -1075,3 +1075,30 @@ test('an API key pasted with an invisible character works; one with curly quotes
   expect(await toasts(quoted)).toContainEqual(expect.stringMatching(/^Not saved: the API key has a character/));
   noErrors(zw, quoted);
 });
+
+// Settings typed and not saved survive a sync that brings changes; nothing else is held back
+test('a sync that brings changes keeps what was typed in Settings and shows the rest', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server, { width: 1440, height: 900 });
+  await desk.evaluate(() => switchView('settings'));
+  await desk.locator('#set-kcal').fill('1900');
+  // The Sync Server card shows only in Developer Mode, so type into its key field directly
+  await desk.evaluate(() => {
+    const key = document.getElementById('set-sync-key');
+    key.value = 'typed-not-saved';
+    key.dispatchEvent(new Event('input', { bubbles: true }));
+    document.activeElement.blur();
+  });
+  // Another device changes a different target
+  await phone.evaluate(() => LS.set('mt_settings', { ...getSettings(), protein: 187 }));
+  await sync(phone);
+  await sync(desk, true);
+  expect(await desk.evaluate(() => getSettings().protein)).toBe(187);
+  await expect(desk.locator('#set-protein')).toHaveValue('187');
+  await expect(desk.locator('#set-kcal')).toHaveValue('1900');
+  await expect(desk.locator('#set-sync-key')).toHaveValue('typed-not-saved');
+  // Save stores the typed target and keeps the other device's
+  await desk.evaluate(() => saveSettings());
+  expect(await desk.evaluate(() => { const s = getSettings(); return [s.kcal, s.protein]; })).toEqual([1900, 187]);
+  noErrors(phone, desk);
+});
