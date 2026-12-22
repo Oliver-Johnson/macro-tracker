@@ -1,6 +1,7 @@
 // Smoke tests for Macrolog. They drive the real UI on every device in
 // playwright.config.js and only need a static server (no camera, no network).
 const fs = require('fs');
+const path = require('path');
 const { test: base, expect } = require('playwright/test');
 const { LAYOUT_PROBLEMS } = require('./helpers/layout');
 
@@ -47,9 +48,10 @@ async function watchCsp(context, violations) {
 const test = base.extend({
   // Abort every request that is not to the local test server (CDNs, Open Food
   // Facts, USDA, AI providers) so runs behave the same locally and in CI.
+  // WebKit also routes blob: URLs (no hostname), so only http(s) is checked.
   context: async ({ context }, use) => {
     await context.route(
-      url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
+      url => url.protocol.startsWith('http') && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost',
       route => route.abort(),
     );
     await use(context);
@@ -180,6 +182,13 @@ async function openDataSection(page) {
   await page.locator('#data-header').click();
   await expect(page.locator('#data-body')).toBeVisible();
 }
+
+// Loads the barcode reader (ZXing) from vendor/, as the app does when it is first needed
+async function serveZxing(page) {
+  expect(await page.evaluate(() => ensureZXing())).toBe(true);
+  await expect.poll(() => page.evaluate(() => typeof ZXing)).toBe('object');
+}
+const BARCODE_PHOTO = path.join(__dirname, 'fixtures', 'barcode-photo.jpg');
 
 // ─── Brand-new user ──────────────────────────────────────────────────────────
 
@@ -420,6 +429,202 @@ test.describe('returning user', () => {
       await expect(sheet).not.toHaveClass(/\bopen\b/);
     });
   }
+
+  // Desktops rarely have a camera, so a barcode can be read from a photo instead. The reader
+  // (ZXing) comes from vendor/, loaded when first needed.
+  test('a barcode photo or typed barcode logs a product without a camera', async ({ page }) => {
+    // Open Food Facts is blocked too, so the lookup falls back to the barcode cache.
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await page.reload();
+    await openView(page, 'Log Food');
+    // Pick the Scan tab first, whichever tab Log Food opened on
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
+    // Wait for the camera's start to fail: the empty viewfinder then hides and the button moves up
+    await expect(page.locator('#scan-status')).not.toHaveText('Starting camera…');
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Barcode from Image/ }).click(),
+    ]);
+    await chooser.setFiles(BARCODE_PHOTO);
+    // Report the scan status if the sheet doesn't open, so a failure says why
+    const sheet = page.locator('#weight-modal');
+    await expect.poll(async () => (await sheet.getAttribute('class')).includes('open')
+      ? 'open' : page.locator('#scan-status').textContent(), { timeout: 20_000 }).toBe('open');
+    await expect(page.locator('#weight-modal-title')).toHaveText('Smoke test beans');
+    await sheet.getByRole('button', { name: 'Add to Log', exact: true }).click();
+    const logs = await page.evaluate(() => localStorage.getItem('mt_logs'));
+    expect(logs).toContain(code);
+
+    // The number printed under a barcode can be typed into Search instead.
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    await page.fill('#search-input', code);
+    await page.press('#search-input', 'Enter');
+    await expect(page.locator('#search-results .result-item').first()).toContainText('Smoke test beans');
+  });
+
+  // A pack can carry a QR code or a shipping code beside its barcode; the product barcode must win
+  test('a photo with several codes uses the product barcode', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'reading logic, checked on one device');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'pack.jpg', { type: 'image/jpeg' }); // not fetch(data:), which the page's policy refuses
+      const out = {};
+      // Stand-in for the phone's own detector (Linux Chromium has none): reports what it was asked for, in this order
+      let asked = [], codes = [];
+      window.BarcodeDetector = class {
+        static getSupportedFormats() { return Promise.resolve(['ean_13', 'code_128', 'qr_code']); }
+        constructor(o) { asked = o.formats; }
+        detect() { return Promise.resolve(codes.filter(c => asked.includes(c.format))); }
+      };
+      const QR = { rawValue: 'https://brand.example/win?id=1', format: 'qr_code' };
+      const SHIP = { rawValue: 'SHIP-0042', format: 'code_128' };
+      const EAN = { rawValue: '5000112637922', format: 'ean_13' };
+      codes = [QR, EAN]; out.qrThenEan = await decodeBarcodeFromImage(file);
+      out.askedForQr = asked.includes('qr_code');
+      codes = [SHIP, EAN]; out.otherThenEan = await decodeBarcodeFromImage(file);
+      codes = [SHIP]; out.otherOnly = await decodeBarcodeFromImage(file);
+      delete window.BarcodeDetector;
+      // ZXing: the first pass finds another code; later passes must still find the product barcode
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState;
+      let calls = 0;
+      proto.decodeWithState = function (b) { return calls++ === 0 ? { getText: () => 'SHIP-0042' } : real.call(this, b); };
+      out.zxingOtherFirst = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = () => ({ getText: () => 'SHIP-0042' });
+      out.zxingOtherOnly = await decodeBarcodeFromImage(file);
+      proto.decodeWithState = real;
+      out.zxingPlain = await decodeBarcodeFromImage(file);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      qrThenEan: '5000112637922', askedForQr: false, otherThenEan: '5000112637922', otherOnly: 'SHIP-0042',
+      zxingOtherFirst: '5000112637922', zxingOtherOnly: 'SHIP-0042', zxingPlain: '5000112637922',
+    });
+  });
+
+  test('a barcode number typed with spaces is looked up, and a mistyped one is pointed out', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'search logic, checked on one device');
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await page.reload();
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    const results = page.locator('#search-results');
+    const warning = "That barcode number doesn't look right, check the digits";
+    for (const typed of ['5 000112 637922', '5000112-637922']) {
+      await page.fill('#search-input', typed);
+      await page.press('#search-input', 'Enter');
+      await expect(results.locator('.result-item').first()).toContainText('Smoke test beans');
+      await expect(results).not.toContainText(warning);
+    }
+    await page.fill('#search-input', '5000112637923'); // last digit wrong
+    await page.press('#search-input', 'Enter');
+    await expect(results.locator(':scope > *').first()).toHaveText(warning);
+    // the normal results still follow (online search is blocked here, so master #25's busy note)
+    await expect(results).toContainText('The food database is busy or offline');
+  });
+
+  // Reading a photo runs on the page itself, so a photo with no readable code must not hold the phone for long
+  test('reading a barcode photo is capped in time and work, and tidies up after itself', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'touch-device limits, checked on one phone');
+    await serveZxing(page);
+    const r = await page.evaluate(async b64 => {
+      const file = new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], 'pack.jpg', { type: 'image/jpeg' }); // not fetch(data:), which the page's policy refuses
+      const proto = ZXing.MultiFormatReader.prototype, real = proto.decodeWithState, realNow = Date.now;
+      const canvases = [], realCreate = document.createElement.bind(document);
+      document.createElement = (tag, ...a) => { const el = realCreate(tag, ...a); if (/^canvas$/i.test(tag)) canvases.push(el); return el; };
+      const run = async (msPerPass, answer) => {
+        let calls = 0, fake = 0;
+        const base = realNow();
+        Date.now = () => base + fake;
+        proto.decodeWithState = function () { calls++; fake += msPerPass; const t = answer(calls); if (t) return { getText: () => t }; throw new Error('none'); };
+        try { return { result: await decodeBarcodeFromImage(file), calls }; }
+        finally { Date.now = realNow; proto.decodeWithState = real; }
+      };
+      const out = {};
+      out.allPasses = await run(0, () => null);           // no time passes: every pass a phone is given
+      out.slowPasses = await run(1500, () => null);       // each pass takes 1.5 s: stops after about 4 s
+      // A read waiting for its confirming pass may run past 4 s
+      out.waiting = await run(900, n => (n === 4 || n === 6) ? '5000112637922' : null);
+      document.createElement = realCreate;
+      out.canvasesReleased = canvases.length > 0 && canvases.every(c => c.width === 0 && c.height === 0);
+      return out;
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(r).toEqual({
+      allPasses: { result: null, calls: 7 }, // all 7 distinct passes for this picture when there is time
+      slowPasses: { result: null, calls: 3 },
+      waiting: { result: '5000112637922', calls: 6 },
+      canvasesReleased: true,
+    });
+
+    // A large diagonal barcode in a 12 MP phone photo is only read by the last (45°, 2400 px) pass: a phone
+    // must still get to it when it has time (clock frozen here so a slow test machine can't hit the limit)
+    const diagonal = await page.evaluate(async b64 => {
+      const img = new Image();
+      // a blob: address, as the app uses: the page's policy refuses data: images
+      img.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], { type: 'image/jpeg' })); await img.decode();
+      const c = document.createElement('canvas'); c.width = 4000; c.height = 3000;
+      const x = c.getContext('2d');
+      x.fillStyle = '#fff'; x.fillRect(0, 0, 4000, 3000);
+      x.translate(2000, 1500); x.rotate(Math.PI / 4); x.drawImage(img, -700, -525, 1400, 1050);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      const realNow = Date.now, base = realNow();
+      Date.now = () => base;
+      try { return await decodeBarcodeFromImage(new File([blob], 'IMG_0001.jpg', { type: 'image/jpeg' })); }
+      finally { Date.now = realNow; }
+    }, fs.readFileSync(BARCODE_PHOTO).toString('base64'));
+    expect(diagonal, 'diagonal barcode in a 12 MP photo on a phone').toBe('5000112637922');
+
+    // Once the food's sheet opens, the "Found …, looking it up…" line is cleared
+    const code = '5000112637922';
+    await page.evaluate(code => localStorage.setItem('mt_barcode_cache', JSON.stringify({
+      [code]: { name: 'Smoke test beans', kcal: 80, protein: 5, carbs: 12, fat: 0.5, defaultWeight: 200, barcode: code },
+    })), code);
+    await openView(page, 'Log Food');
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
+    // Wait for the camera's start to fail: the empty viewfinder then hides and the button moves up
+    await expect(page.locator('#scan-status')).not.toHaveText('Starting camera…');
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByRole('button', { name: /Barcode from Image/ }).click(),
+    ]);
+    await chooser.setFiles(BARCODE_PHOTO);
+    await expect(page.locator('#weight-modal')).toHaveClass(/\bopen\b/, { timeout: 20_000 });
+    await expect(page.locator('#scan-status')).toHaveText('');
+  });
+
+  // Copying from Excel, Word or some web pages puts the text and a picture of it on the clipboard
+  test('pasting text is never taken for a barcode picture', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'android-pixel-7', 'paste handling, checked on one device');
+    await openView(page, 'Log Food');
+    const paste = (id, withText, withImage) => page.evaluate(async ([id, withText, withImage]) => {
+      const dt = new DataTransfer();
+      if (withText) dt.setData('text/plain', 'chicken breast');
+      if (withImage) {
+        const blob = await new Promise(r => { const c = document.createElement('canvas'); c.width = 200; c.height = 40; c.toBlob(r, 'image/png'); });
+        dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+      }
+      const el = document.getElementById(id);
+      el.focus();
+      document.getElementById('toast').textContent = '';
+      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+      el.dispatchEvent(ev);
+      return ev.defaultPrevented;
+    }, [id, withText, withImage]);
+    expect(await paste('ocr-paste-input', true, true), 'text + picture into the label text box').toBe(false);
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Search/ }).click();
+    expect(await paste('search-input', true, true), 'text + picture into Search').toBe(false);
+    expect(await paste('search-input', true, false), 'text only').toBe(false);
+    await expect(page.locator('#toast')).toHaveText('');
+    // A picture on its own is still read as a barcode
+    expect(await paste('search-input', false, true), 'picture only').toBe(true);
+    await expect(page.locator('#toast')).toContainText(/barcode/i);
+  });
 
   test('export then import on a wiped device restores the log', async ({ page }, testInfo) => {
     await quickAdd(page, SNACK);
@@ -4493,6 +4698,8 @@ test.describe('on a computer', () => {
     await openView(page, 'Log Food');
     await page.locator('#log-scan').getByRole('button', { name: 'Start Camera' }).click();
     await expect(page.locator('#scan-status')).toContainText('No camera found');
+    await expect(page.locator('#scan-status')).toContainText('Barcode from Image');
+    await expect(page.locator('#scan-container')).toBeHidden(); // no empty viewfinder
     await expect(page.locator('#toast')).toHaveText('No camera found');
     await page.fill('#barcode-input', '12');
     await page.locator('#barcode-input').press('Enter');
@@ -4648,13 +4855,24 @@ test.describe('on a computer', () => {
     expect(await drop('notes.json', 'application/json', '{"hello":1}')).toEqual([true, true]);
     await expect(page.locator('#toast')).toContainText('Nothing was imported');
     expect(await allStorage(page)).toEqual(before);
-    // A real backup: the same question as Import JSON; saying no changes nothing
+    // On Log Food a dropped picture is read as a barcode: the backup import leaves it alone
+    await openView(page, 'Log Food');
+    expect(await drop('photo.png', 'image/png', 'x')).toEqual([true, true]);
+    // Log Food opens on Scan, where the barcode reader's word on a broken picture is its status line
+    await expect(page.locator('#scan-status')).toContainText("Couldn't open that image");
+    // ...but a backup dropped there still gets the import question
     const backup = JSON.stringify({ app: 'macrolog', settings: { kcal: 1800, protein: 120, carbs: 180, fat: 60 } });
     const asked = [];
     page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
-    await drop('macrolog-backup.json', 'application/json', backup);
+    expect(await drop('macrolog-backup.json', 'application/json', backup)).toEqual([true, true]);
     await expect.poll(() => asked.length).toBe(1);
     expect(asked[0]).toContain('Import this backup?');
+    await openView(page, 'Today');
+    // A real backup: the same question as Import JSON; saying no changes nothing
+    page.once('dialog', d => { asked.push(d.message()); d.dismiss(); });
+    await drop('macrolog-backup.json', 'application/json', backup);
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1]).toContain('Import this backup?');
     expect(await allStorage(page)).toEqual(before);
     page.once('dialog', d => d.accept());
     await drop('macrolog-backup.json', 'application/json', backup);
