@@ -15,11 +15,14 @@ test('docs: all What\'s New cards are revealed when there are at least 20 of the
   const n = await cards.count();
   expect(n).toBeGreaterThanOrEqual(20);
 
-  // Scroll down the page half a screen at a time, as a reader would
+  // Scroll down the page half a screen at a time, as a reader would, until the cards start to appear
+  // (or the page ends). Going on to the end of the page only added time: on a small phone the page is
+  // about 160 half screens long, and scrolling all of it took over 20 of the test's 30 seconds.
   const { height, end } = await page.evaluate(() => ({ height: innerHeight, end: document.documentElement.scrollHeight }));
   for (let y = 0; y < end; y += height / 2) {
     await page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), y);
     await page.waitForTimeout(100);
+    if (await page.locator('.wipe-card.is-revealed').count()) break;
   }
 
   // Each card ends up on screen and on top (a clipped card does not receive hit tests)
@@ -214,7 +217,21 @@ test('docs: no page loads anything from another site', async ({ page }, testInfo
   page.on('pageerror', e => errors.push(e.message));
   for (const f of DOC_PAGES) {
     await page.goto('/docs/' + f, { waitUntil: 'networkidle' });
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Down to the end half a screen at a time, two frames a step, so everything the page starts as it is
+    // scrolled runs. Each step jumps: the docs scroll smoothly, and the click below then waited for the
+    // page to stop moving, up to 1.7 seconds a page (two thirds of the test's time).
+    await page.evaluate(async () => {
+      const frame = () => new Promise(r => requestAnimationFrame(r));
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
+        window.scrollTo({ top: y, behavior: 'instant' });
+        await frame(); await frame();
+      }
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    });
+    // index.html reveals its cards and steps one after another on timers as they come on screen: wait
+    // for the last, so an error in any of them is caught here
+    if (f === 'index.html') await page.waitForFunction(() => !document.querySelector(
+      '.feature-card:not(.is-visible), .ai-card:not(.is-visible), .step:not(.is-visible), .wipe-card:not(.is-revealed)'));
     await page.getByRole('button', { name: 'Guides' }).click();
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.fonts.check('16px "DM Sans"')), `${f}: DM Sans is available`).toBe(true);

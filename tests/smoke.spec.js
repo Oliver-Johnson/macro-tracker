@@ -3685,6 +3685,9 @@ test.describe('nothing sits on top of anything else', () => {
   test('an Undo toast never covers a sheet\'s main button, and Undo still works', async ({ page }) => {
     await page.locator('#food-log-list').getByRole('button', { name: 'Delete Banana' }).click();
     await expect(page.locator('#toast .toast-action')).toBeVisible();
+    // The Undo shows for 5 seconds. On a busy machine the checks below took longer than that (5.4s in
+    // Firefox) and the Undo was gone before the click at the end, so its timer is stopped: it stays until used
+    await page.evaluate(() => clearTimeout(toastTimer));
     const before = await page.locator('#toast .toast-action').boundingBox();
     for (const [open, sheet] of [
       [() => showWeightModal({ name: 'Oats', kcal: 370, protein: 12, carbs: 60, fat: 7 }), '#weight-modal'],
@@ -4018,7 +4021,11 @@ test.describe('closing a sheet, page or overlay leaves the app working', () => {
     await page.evaluate(() => openHistoryScreen()); await page.locator('.history-back').click(); await expectAlive(page, 'Macro History');
     await page.evaluate(() => openTDEEWizard()); await page.locator('.ob-close-btn').click(); await expectAlive(page, 'wizard');
     await page.evaluate(() => { switchView('recipes'); openCreateRecipe(); addRecipeIngredient('manual'); });
-    await page.evaluate(() => history.back()); await page.waitForTimeout(100); await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
+    // Back closes only the top sheet. Escape waits until it has: in WebKit an Escape handled before Back
+    // arrives leaves the recipe sheet open, which a fixed 100ms wait could not rule out on a busy computer
+    await page.evaluate(() => history.back());
+    await expect.poll(() => page.evaluate(() => overlayStack), 'nested: Back').toEqual(['recipe-edit-modal']);
+    await page.keyboard.press('Escape'); await expectAlive(page, 'nested');
     // A sheet open while the nav is used to change view
     await sheet(page); await navButton(page, 'Settings').click(); await page.keyboard.press('Escape'); await expectAlive(page, 'view change');
     // Log opens the weight sheet straight away
