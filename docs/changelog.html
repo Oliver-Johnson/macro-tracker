@@ -220,13 +220,47 @@
     <p class="page-subtitle" style="margin-bottom: 8px;">A history of every update to Macrolog.</p>
     <p class="page-subtitle">Versions 2026-12-01.0 to 2026-12-05.1 were made one after another and reached the live app together on 8 December 2026.</p>
 
-    <!-- ── v2026-12-22.3 (Log Food, Settings and Fasting on a computer) ── -->
+    <!-- ── v2026-12-22.4 (Two-way sync) ── -->
     <div class="release">
       <div class="release-dot latest"></div>
       <div class="release-header">
-        <span class="release-version">v2026-12-22.3</span>
+        <span class="release-version">v2026-12-22.4</span>
         <span class="release-date">22 December 2026</span>
         <span class="release-badge">Latest</span>
+      </div>
+      <div class="release-body">
+        <div class="change-group">
+          <div class="change-group-label">New</div>
+          <ul class="changes">
+            <li><strong>Two-way sync</strong> — every phone, tablet and computer that uses your own sync server now shares one log: food entries and notes, recipes, saved foods, targets and settings, weight, water, exercise and fasting. Changes merge item by item, so edits on two devices don&rsquo;t overwrite each other. If both devices changed the same entry, the device that syncs last keeps its version (a sync you start says so); an edit beats a delete; and water added on two devices on the same day is added together. Theme, display choices, scanned products, a new recipe you have not saved yet, AI settings and summaries, and the sync settings stay on each device</li>
+            <li><strong>Syncs by itself</strong> — when you save the server details, when the app opens, a few seconds after each change and every couple of minutes while it is open. &#8645; Sync on Today, or Sync now in the Sync Server card (it was Sync to Server in Settings › Data), syncs now</li>
+            <li><strong>Deletes only from a delete button</strong> — something is removed from your other devices only when you delete it with a delete button. Records that go missing on a device any other way (cleared or damaged storage, a failed save) or on the server are put back from the other copy</li>
+            <li><strong>Sync paused</strong> — if deletions arrive that no delete button made (for example written by a script), or a very large number at once, the sync pauses and lists what would be deleted, with <em>Keep this device&rsquo;s data and upload it</em>, <em>Delete them</em> or <em>Decide later</em>. If you point the app at a server that holds a different log, it asks first, with <em>Merge the two logs</em> or <em>Decide later</em>. The Sync button on Today says Sync paused until you choose</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Improved</div>
+          <ul class="changes">
+            <li><strong>When sync fails</strong> — the Sync button on Today says Sync failed, Settings says since when and why (in the server&rsquo;s own words where it gives them), and if it keeps failing you are reminded each time you open the app. A device with no key saved says the server needs one and where to enter it</li>
+            <li><strong>Backups on a synced device</strong> — Import JSON&rsquo;s question says that the backup&rsquo;s records are added to your server and nothing is deleted there or on your other devices. Restore pre-tour backup says what sync will do with the older copy. Clear All Data says your server and other devices keep their copy</li>
+            <li><strong>Same server, new address</strong> — giving the server a new address, or adding a slash at the end, keeps syncing as before</li>
+          </ul>
+        </div>
+        <div class="change-group">
+          <div class="change-group-label">Changed</div>
+          <ul class="changes">
+            <li><strong>Sync server</strong> — the self-hosted server speaks two-way sync and keeps its own backups of your data. Update the server when you can: until then the app sends its whole log when you tap Sync, as before, and Settings says the server needs updating. The server&rsquo;s README explains backups and how to restore one</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── v2026-12-22.3 (Log Food, Settings and Fasting on a computer) ── -->
+    <div class="release">
+      <div class="release-dot"></div>
+      <div class="release-header">
+        <span class="release-version">v2026-12-22.3</span>
+        <span class="release-date">22 December 2026</span>
       </div>
       <div class="release-body">
         <div class="change-group">

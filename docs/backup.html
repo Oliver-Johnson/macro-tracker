@@ -5,7 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Backing up your data — Macrolog</title>
-  <meta name="description" content="How to back up Macrolog, put a backup back, and move your log to a new phone or computer. Your data is only on your device.">
+  <meta name="description" content="How to back up Macrolog, put a backup back, and move your log to a new phone or computer. Your data is kept on your device, and on your own sync server if you set one up.">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%236c63ff'/><text y='22' x='7' font-size='18'>◉</text></svg>">
   <link rel="stylesheet" href="site.css">
   <script src="site.js" defer></script>
@@ -323,7 +323,7 @@
         <p class="t-label">Guide</p>
         <h1 class="t-display">Backing up and moving your data</h1>
         <p class="t-lead">
-          Macrolog keeps everything on your device, not on a server. That keeps it private, but it also means a backup is up to you. This page shows how to make one, put it back, and move to a new phone or computer.
+          Macrolog keeps everything on your device, not on a Macrolog server. That keeps it private, but it also means a backup is up to you, even if you sync your devices through your own server. This page shows how to make one, put it back, and move to a new phone or computer.
         </p>
       </div>
     </section>
@@ -336,20 +336,20 @@
           <span class="chapter-marker__rule"></span>
         </div>
         <div class="chapter-body">
-          <h2 id="ch01" class="t-display-sm">Only in this browser, on this device.</h2>
+          <h2 id="ch01" class="t-display-sm">In this browser, on this device.</h2>
           <p class="t-body">
             Your food log, recipes, saved foods, weight, water, exercise, fasting, targets and settings are saved in the browser you use Macrolog in. There is no Macrolog account, and no Macrolog server keeps a copy.
           </p>
           <ul class="doc-list">
-            <li>Each browser keeps its own copy. Chrome and Firefox on the same computer do not share it, and neither do macroslog.co.uk and the beta site.</li>
+            <li>Each browser keeps its own copy. Chrome and Firefox on the same computer do not share it (unless both sync with your own server), and neither do macroslog.co.uk and the beta site.</li>
             <li>On iPhone and iPad, the Home Screen app keeps its own storage, separate from Safari. See <a href="#ch05">iPhone and iPad</a> below.</li>
             <li>Clearing your browser’s data for this site deletes it. So does closing a private or incognito window. Removing the installed app can delete it too.</li>
-            <li>If you run your own sync server (see <a href="developer.html#ch01">Developer and AI</a>), each time you tap <strong>⇅ Sync</strong> or <strong>Sync to Server</strong> it keeps a copy of your food log, recipes, saved foods and targets. It does not copy your weight, water, exercise or fasting, and there is no button in the app to restore from it, so it does not replace a backup.</li>
+            <li>If you run your own sync server (see <a href="developer.html#ch01">Developer and AI</a>), Macrolog keeps every device that uses it on one log: your food log and notes, recipes, saved foods, targets and settings, weight, water, exercise and fasting go to the server and are shared between your devices. A device that loses its data gets it back on the next sync (enter the address and key again if they were lost too). It is still not a backup: a delete button deletes on every device. Your theme, display choices, scanned products, a new recipe you have not saved yet, AI settings and summaries, and your sync address and key stay on each device.</li>
           </ul>
           <div class="callout" role="note">
             <span class="callout__tag">Important</span>
             <p class="t-body">
-              <strong>If you clear your browser’s data, your log is gone unless you have a backup.</strong> Use <strong>Export JSON</strong> now and then, and keep the file somewhere other than this device, such as your email or a cloud drive.
+              <strong>If you clear your browser’s data, your log is gone from this device unless you have a backup or a sync server that holds it.</strong> Use <strong>Export JSON</strong> now and then, and keep the file somewhere other than this device, such as your email or a cloud drive.
             </p>
           </div>
         </div>
@@ -419,7 +419,8 @@
           <h3>What gets replaced</h3>
           <ul class="doc-list">
             <li>Each part in the file replaces the same part on this device. A file made with Export JSON has every part, so it replaces your whole log, recipes, saved foods, targets and the rest.</li>
-            <li>Importing does not merge. Anything on this device that is not in the backup is lost, so export from this device first if you might want it.</li>
+            <li>Without a sync server, importing does not merge. Anything on this device that is not in the backup is lost, so export from this device first if you might want it.</li>
+            <li>If this device syncs with your own server, the question says so. The backup’s records replace this device’s copies and are added to your server. Nothing on the server or your other devices is deleted, and records that are not in the backup come back on the next sync. Where the backup holds another version of something, such as an entry edited since, the backup’s version is kept, here and on your other devices. Let this device sync before you import: a change another device made since this device last synced can still win, and a day’s water adds both changes together.</li>
             <li>Your AI key, your sync settings and the Developer Mode switch on this device stay as they are.</li>
             <li>Damaged entries in a file are left out, and the question tells you how many.</li>
             <li>If there is not enough room, nothing changes: you see <strong>Import failed: not enough storage space. Your data has not been changed.</strong></li>
@@ -449,8 +450,11 @@
             <li><span>If the welcome screen or the targets wizard appears, you can skip or close it. Your targets come with the backup.</span></li>
             <li><span>Open <strong>Settings › Data</strong>, tap <strong>Import JSON</strong> and choose the file. Check the list and tap <strong>OK</strong>.</span></li>
             <li><span>The app reloads. Open <strong>📅 History</strong> on the Today screen and check a few days.</span></li>
-            <li><span>If you use AI or a sync server, turn on <strong>Developer Mode</strong> at the bottom of Settings and enter your key or server details again.</span></li>
+            <li><span>If you use AI or a sync server, turn on <strong>Developer Mode</strong> at the bottom of Settings and enter your key or server details again. Saving the sync server details syncs straight away.</span></li>
           </ol>
+          <p class="t-body">
+            If you sync with your own server, you can move without a backup file: on the new device, turn on Developer Mode, enter the same address and key under <strong>Sync Server</strong> and tap <strong>Save</strong>, and your log downloads from the server.
+          </p>
           <p class="t-body">
             When you are happy with the new device, you can delete the old copy with <a href="#ch08">Clear All Data</a>.
           </p>
@@ -470,7 +474,7 @@
           <ul class="doc-list">
             <li>In a Safari tab, Safari can delete a website’s saved data if you use Safari for 7 days without using that website. If you have logged something there, Macrolog shows a note about this on the Today screen, at most once every 90 days. Settings › Data says it too.</li>
             <li>Adding Macrolog to your Home Screen avoids this. See <a href="install.html">Installing</a>.</li>
-            <li>The Home Screen app keeps its own storage, separate from Safari. It starts empty, and what you log in one does not appear in the other. So log in one place.</li>
+            <li>The Home Screen app keeps its own storage, separate from Safari. It starts empty, and what you log in one does not appear in the other (unless both sync with your own server). So log in one place.</li>
           </ul>
           <h3>Moving from Safari to the Home Screen app</h3>
           <ol class="step-list">
@@ -509,7 +513,7 @@
           </p>
           <ol class="step-list">
             <li><span>Tap <strong>Export backup</strong> on the message, and keep the file safe.</span></li>
-            <li><span>Make room by deleting things you no longer need, such as old log entries, saved foods or recipes.</span></li>
+            <li><span>Make room by deleting things you no longer need, such as old log entries, saved foods or recipes. If you sync, a delete deletes on every device.</span></li>
             <li><span>Try your change again.</span></li>
           </ol>
 
@@ -567,7 +571,7 @@
           <h3>It keeps</h3>
           <ul class="doc-list">
             <li>Your colour theme, and the fact that you have seen the welcome tour.</li>
-            <li>Backup files you have exported, and anything on a sync server. It only clears this browser on this device.</li>
+            <li>Backup files you have exported, and everything on your sync server and your other devices. It only clears this browser on this device. It forgets the sync address and key, so nothing syncs until you enter them again; then the next sync downloads your log.</li>
           </ul>
         </div>
       </div>
@@ -586,7 +590,7 @@
             The welcome tour fills the Today screen with example entries, such as Porridge with Berries, and takes them away when it ends. If any are ever left behind, the <strong>🔄 Restore pre-tour backup</strong> button at the bottom of Settings removes them, and nothing else.
           </p>
           <p class="t-body">
-            Older versions of Macrolog made a backup before the tour instead. If the button finds one, it puts back that copy of your food log, weigh-ins and water. If you have logged anything since, it asks first and keeps what you have now, so a second tap brings it back. If there is nothing to do, it says <strong>No backup found.</strong>
+            Older versions of Macrolog made a backup before the tour instead. If the button finds one, it puts back that copy of your food log, weigh-ins and water. If you have logged anything since, it asks first and keeps what you have now, so a second tap brings it back. On a device that syncs with your own server, the question also says what sync will do: anything on the server that the older copy lacks comes back on the next sync, and where the copy holds another version of an entry, a day’s water, a weigh-in or a note, the copy’s version is kept, here and on your other devices. (A change another device made since this device last synced can still win, and a day’s water adds both changes together.) If this device has changes that have not reached the server yet, it says those are replaced too. If there is nothing to do, it says <strong>No backup found.</strong>
           </p>
         </div>
       </div>
@@ -602,7 +606,7 @@
           </li>
           <li class="related-guides__item">
             <a class="related-guides__link" href="developer.html">Developer and AI</a>
-            <p class="related-guides__desc">Run your own sync server, or use AI with your own API key.</p>
+            <p class="related-guides__desc">Sync your devices through your own server, or use AI with your own API key.</p>
           </li>
         </ul>
       </div>

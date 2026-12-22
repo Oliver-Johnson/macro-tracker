@@ -80,7 +80,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r sync-server/requirements.txt
 
-      # As sync-server/README.md says: python -m unittest test_auth, from the sync-server folder
+      # test_auth.py: key, allowed sites, Host names, file modes; test_server.py: two-way sync
       - name: Sync server tests
         working-directory: sync-server
-        run: python -m unittest test_auth -v
+        run: python -m unittest test_auth test_server -v

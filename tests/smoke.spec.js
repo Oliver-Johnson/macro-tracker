@@ -1329,7 +1329,11 @@ test.describe('backups and damaged data', () => {
     const after = await allStorage(page);
     expect([after.mt_last_export || null, after.mt_persist_asked || null]).toEqual(prefs);
     for (const k of ['mt_last_export', 'mt_persist_asked']) { delete after[k]; delete before[k]; }
-    expect(after).toEqual(before);
+    // The made-up sync address here cannot be reached, and whether the app has noted that yet
+    // (mt_sync_failing) depends on timing
+    delete after.mt_sync_failing; delete before.mt_sync_failing;
+    // On a synced device the import also tells the next two-way sync to merge, not delete
+    expect(after).toEqual({ ...before, mt_sync_base: JSON.stringify({ importKeep: true }) });
     await expect(page.locator('#data-problem-notice')).toBeHidden();
   });
 
@@ -1407,6 +1411,8 @@ test.describe('backups and damaged data', () => {
     await page.route('https://sync.test/**', route => {
       const req = route.request();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      // A server without two-way sync (no /sync/state) gets the old one-way fibre fetch
+      if (req.url().endsWith('/sync/state')) return route.fulfill({ status: 404, headers: cors, body: '' });
       const body = req.url().endsWith('/sync/targets')
         ? { date: '2026-12-01', kcal: '2900', protein: 200, carbs: 'lots', fat: -5 }
         : { logs: [{ date: '2026-12-01', entries: [{ id: 'a', name: 'Food a', weight: 100, fibre: '5', sugar: 3 },
@@ -1654,6 +1660,10 @@ test.describe('hostile stored values', () => {
   });
 
   test('sync settings always save, and only warn about public addresses', async ({ page }) => {
+    // Saving starts a sync, and nothing listens at these addresses. The sync is stopped here, as
+    // every request to another site is, rather than refused by a closed port: Safari's engine reports a
+    // refused cross-site request as an error on the page, even though the app handles it
+    await page.route(/^http:\/\/(localhost|127\.0\.0\.1):5001\//, route => route.abort());
     await seedWith(page, { mt_display_prefs: ADMIN });
     await page.goto('/');
     const save = (url, key) => page.evaluate(([url, key]) => {
@@ -1672,6 +1682,10 @@ test.describe('hostile stored values', () => {
     const [nokey, s2] = await save('https://abc.trycloudflare.com', '');
     expect(s2).toBe('https://abc.trycloudflare.com');
     expect(nokey).toContain('API key');
+    // Saving starts a sync, whose result replaces that message at once: the tip goes with it,
+    // also when that sync had to wait for one still running from an earlier save
+    await page.waitForFunction(() => !syncInFlight && !syncTimer);
+    await expect(page.locator('#toast')).toContainText(/^Sync failed.* Tip: set an API key/);
     expect((await save('https://abc.trycloudflare.com', 'secret'))[0]).toBe('Sync settings saved!');
   });
 });
@@ -5083,18 +5097,24 @@ test.describe('Content-Security-Policy', () => {
   // app opened over http (like these tests) can still reach a server on the local network
   test('sync reaches a server on https, on this computer and on the local network', async ({ page }) => {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-    for (const server of ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001']) {
-      const seen = [];
+    const servers = ['https://macros.example.org', 'http://localhost:5001', 'http://127.0.0.1:5001', 'http://192.168.1.20:5001'];
+    // Every server answers until the test ends. The app goes on syncing in the background (the sync it
+    // starts as it opens, a retry a second later), so taking a server's route away while one of its
+    // requests was on the way failed the test now and then ("Route is already handled"), and a request
+    // that then reached the closed port was an error on the page in Safari's engine.
+    const seen = Object.fromEntries(servers.map(s => [s, []]));
+    for (const server of servers) {
       await page.route(server + '/**', route => {
-        seen.push(route.request().method());
+        seen[server].push(route.request().method());
         return route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, contentType: 'application/json', headers: cors, body: '{"logs":[]}' });
       });
+    }
+    for (const server of servers) {
       await seedWith(page, {});
       await page.addInitScript(s => localStorage.setItem('syncServerUrl', s), server);
       await page.goto('/');
       await page.evaluate(() => fetchSyncFoodLog());
-      await expect.poll(() => seen.length, server).toBeGreaterThan(0);
-      await page.unroute(server + '/**');
+      await expect.poll(() => seen[server].length, server).toBeGreaterThan(0);
     }
   });
 
