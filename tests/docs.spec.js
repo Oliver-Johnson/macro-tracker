@@ -217,17 +217,21 @@ test('docs: no page loads anything from another site', async ({ page }, testInfo
   page.on('pageerror', e => errors.push(e.message));
   for (const f of DOC_PAGES) {
     await page.goto('/docs/' + f, { waitUntil: 'networkidle' });
-    // Down to the end a screen at a time, two frames each, so everything the page starts on scroll runs
-    // (index.html's reveals). Each step jumps: the docs scroll smoothly, and the click below then waited
-    // for the page to stop moving, up to 1.7 seconds a page (two thirds of the test's time).
+    // Down to the end half a screen at a time, two frames a step, so everything the page starts as it is
+    // scrolled runs. Each step jumps: the docs scroll smoothly, and the click below then waited for the
+    // page to stop moving, up to 1.7 seconds a page (two thirds of the test's time).
     await page.evaluate(async () => {
       const frame = () => new Promise(r => requestAnimationFrame(r));
-      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
         window.scrollTo({ top: y, behavior: 'instant' });
         await frame(); await frame();
       }
       window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
     });
+    // index.html reveals its cards and steps one after another on timers as they come on screen: wait
+    // for the last, so an error in any of them is caught here
+    if (f === 'index.html') await page.waitForFunction(() => !document.querySelector(
+      '.feature-card:not(.is-visible), .ai-card:not(.is-visible), .step:not(.is-visible), .wipe-card:not(.is-revealed)'));
     await page.getByRole('button', { name: 'Guides' }).click();
     await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => document.fonts.check('16px "DM Sans"')), `${f}: DM Sans is available`).toBe(true);
