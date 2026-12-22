@@ -99,7 +99,7 @@ function seedUser() {
 }
 
 // A device: its own browser context, pointed at the sync server. It syncs as the app opens.
-async function device(browser, baseURL, server, { seeded = false, init = null, width = 390, height = 844 } = {}) {
+async function device(browser, baseURL, server, { seeded = false, init = null, width = 390, height = 844, clock = 0, key } = {}) {
   const ctx = await browser.newContext({ baseURL, viewport: { width, height }, serviceWorkers: 'block' });
   if (server.contexts) server.contexts.push(ctx);
   await ctx.route(u => u.protocol.startsWith('http') && u.hostname !== '127.0.0.1' && u.hostname !== 'localhost', r => r.abort());
@@ -107,6 +107,16 @@ async function device(browser, baseURL, server, { seeded = false, init = null, w
   page.errors = []; page.dialogs = [];
   page.on('pageerror', e => page.errors.push(e.message));
   page.on('dialog', d => { page.dialogs.push(d.message()); d.accept(); });
+  // A device whose clock is wrong: clock milliseconds ahead (or behind, if negative)
+  if (clock) await page.addInitScript(off => {
+    const RealDate = Date;
+    function FakeDate(...a) { if (!new.target) return new RealDate(RealDate.now() + off).toString(); return a.length ? new RealDate(...a) : new RealDate(RealDate.now() + off); }
+    FakeDate.prototype = RealDate.prototype;
+    FakeDate.now = () => RealDate.now() + off;
+    FakeDate.parse = RealDate.parse;
+    FakeDate.UTC = RealDate.UTC;
+    window.Date = FakeDate;
+  }, clock);
   await page.addInitScript(({ url, key, init }) => {
     if (sessionStorage.getItem('dev-init')) return;
     sessionStorage.setItem('dev-init', '1');
@@ -115,7 +125,7 @@ async function device(browser, baseURL, server, { seeded = false, init = null, w
     localStorage.setItem('syncServerUrl', url);
     if (key) localStorage.setItem('syncApiKey', key);
     if (init) new Function(init)();
-  }, { url: server.url, key: server.key, init });
+  }, { url: server.url, key: key === undefined ? server.key : key, init });
   if (seeded) await page.addInitScript(seedUser);
   await page.addInitScript(() => {
     window.__toasts = [];
@@ -914,4 +924,154 @@ test('an edit replaced by another device\'s edit is mentioned (SYNC-16)', async 
   await sync(desk);
   expect(await toasts(desk)).toContainEqual(expect.stringContaining("1 edited on two devices, this device's version kept"));
   noErrors(phone, desk);
+});
+
+// ─── Stress-test findings (Dec 2026) ─────────────────────────────────────────
+
+// Lets the next upload reach the server and then drops the connection before the reply
+async function loseNextReply(page) {
+  let dropped = false;
+  await page.route(u => new URL(u).pathname === '/sync/state', async route => {
+    if (route.request().method() === 'PUT' && !dropped) { dropped = true; await route.fetch(); return route.abort(); }
+    return route.continue();
+  });
+  return () => dropped;
+}
+const hush = (...pages) => Promise.all(pages.map(p => p.evaluate(() => { clearTimeout(syncTimer); syncTimer = null; })));
+const water = (page, date) => page.evaluate(d => getWaterFor(d || todayKey()), date);
+const addWaterOn = (page, date, ml) => page.evaluate(({ date, ml }) => { const k = viewingDate; viewingDate = date; addWater(ml); viewingDate = k; }, { date, ml });
+const YEAR = 365 * 24 * 60 * 60 * 1000;
+
+test('the same amount of water added on two devices between syncs counts twice', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  // A day both already had, and a day neither had: a glass on each device
+  for (const p of [phone, desk]) { await p.evaluate(() => addWater(250)); await addWaterOn(p, day(60), 250); }
+  await hush(phone, desk);
+  await sync(phone); await sync(desk); await sync(phone);
+  for (const p of [phone, desk]) {
+    expect(await water(p)).toBe(w0 + 500);
+    expect(await water(p, day(60))).toBe(500);
+  }
+  noErrors(phone, desk);
+});
+
+test('a lost reply is caught up even when another device synced first (SYNC-6)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await desk.evaluate(() => addWater(500)); await hush(desk); await sync(desk);
+  await addEntry(phone, 'lost-1', day(0));
+  await phone.evaluate(() => addWater(250)); await hush(phone);
+  const dropped = await loseNextReply(phone);
+  expect(await sync(phone, true)).toMatch(/server offline\?$/);
+  expect(dropped()).toBe(true);
+  // The phone deletes the entry its lost upload added; the desktop syncs before the phone does
+  await phone.evaluate(id => { const d = getLogs().find(x => x.entries.some(e => e.id === id)); viewingDate = d.date; renderToday(); deleteEntry(d.date, d.entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, 'lost-1');
+  await desk.evaluate(() => addWater(100)); await hush(phone, desk); await sync(desk);
+  await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await water(p)).toBe(w0 + 850);
+    expect(await has(p, 'lost-1')).toBe(false);
+  }
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('two lost replies in a row undo nothing another device changed', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server, { seeded: true });
+  const desk = await device(browser, baseURL, server);
+  const w0 = await water(phone);
+  await phone.evaluate(() => addWater(100)); await hush(phone);
+  const first = await loseNextReply(phone);
+  await sync(phone, true);
+  expect(first()).toBe(true);
+  // The desktop edits an entry and adds water; the phone's next sync catches up, and its reply is lost too
+  await editEntry(desk, 'e3-0', { kcal: 333 });
+  await desk.evaluate(() => addWater(500)); await hush(desk); await sync(desk);
+  await phone.evaluate(() => addWater(250)); await hush(phone);
+  await phone.unrouteAll();
+  const second = await loseNextReply(phone);
+  await sync(phone, true);
+  expect(second()).toBe(true);
+  await sync(desk); await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) {
+    expect(await water(p)).toBe(w0 + 850);
+    expect((await entries(p)).find(e => e.id === 'e3-0').kcal).toBe(333);
+  }
+  expect(await fps(phone)).toBe(await fps(desk));
+  noErrors(phone, desk);
+});
+
+test('a weigh-in logged again after its deletion synced stays (identical record, other device synced between)', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  const today = await phone.evaluate(() => todayKey());
+  const weighed = p => p.evaluate(() => getWeightLog().some(w => w.date === todayKey()));
+  await phone.evaluate(() => { viewingDate = todayKey(); logWeightToday('80.4'); });
+  await hush(phone); await sync(phone); await sync(desk);
+  expect(await weighed(desk)).toBe(true);
+  await phone.evaluate(() => { openWeightHistory(); deleteWeightEntry(getWeightLog().slice(-14).reverse().findIndex(w => w.date === todayKey())); closeModal('weight-history-modal'); });
+  await hush(phone); await sync(phone); await sync(desk);
+  expect(await weighed(desk)).toBe(false);
+  // The same weight again; the desktop syncs something else before the phone syncs
+  await phone.evaluate(() => { viewingDate = todayKey(); logWeightToday('80.4'); });
+  await addEntry(desk, 'desk-other', today); await hush(phone, desk); await sync(desk);
+  await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await weighed(p)).toBe(true);
+  noErrors(phone, desk);
+});
+
+test('Undo after the automatic sync sent the delete keeps the entry, even when another device synced first', async ({ browser, baseURL, sync: server }) => {
+  const phone = await device(browser, baseURL, server);
+  const desk = await device(browser, baseURL, server);
+  const today = await phone.evaluate(() => todayKey());
+  await addEntry(phone, 'und2', today); await hush(phone); await sync(phone); await sync(desk);
+  await phone.evaluate(() => { renderToday(); deleteEntry(todayKey(), 0); });
+  await phone.waitForTimeout(3500); // the automatic sync sends the deletion
+  await settle(phone);
+  expect(server.entries().some(e => e.id === 'und2')).toBe(false);
+  await addEntry(desk, 'desk-y', today); await hush(desk); await sync(desk);
+  await phone.evaluate(() => document.querySelector('#toast .toast-action').click());
+  expect(await has(phone, 'und2')).toBe(true);
+  await hush(phone); await sync(phone); await sync(desk);
+  for (const p of [phone, desk]) expect(await has(p, 'und2')).toBe(true);
+  noErrors(phone, desk);
+});
+
+test('a device whose clock is wrong cannot bring deleted entries back', async ({ browser, baseURL, sync: server }) => {
+  const behind = await device(browser, baseURL, server, { clock: -YEAR });
+  const ahead = await device(browser, baseURL, server, { clock: YEAR });
+  const desk = await device(browser, baseURL, server);
+  const tablet = await device(browser, baseURL, server);
+  const all = [behind, ahead, desk, tablet];
+  const date = day(1);
+  await addEntry(desk, 'clk-1', date); await addEntry(desk, 'clk-2', date); await hush(desk); await sync(desk);
+  for (const p of all) await sync(p);
+  const del = (p, id) => p.evaluate(({ id, date }) => { viewingDate = date; renderToday(); deleteEntry(date, getDayLog(date).entries.findIndex(e => e.id === id)); viewingDate = todayKey(); renderToday(); }, { id, date });
+  // A device a year behind deletes one; a correct device deletes the other, then the device a
+  // year ahead syncs (it used to drop both markers as "older than 180 days")
+  await del(behind, 'clk-1'); await hush(behind); await sync(behind);
+  await del(desk, 'clk-2'); await hush(desk); await sync(desk);
+  await sync(ahead);
+  // The tablet had not seen either deletion
+  await sync(tablet);
+  for (const p of all) await sync(p);
+  for (const p of all) {
+    expect(await has(p, 'clk-1')).toBe(false);
+    expect(await has(p, 'clk-2')).toBe(false);
+  }
+  noErrors(...all);
+});
+
+test('an API key pasted with an invisible character works; one with curly quotes says what is wrong', async ({ browser, baseURL, sync: server }) => {
+  const zw = await device(browser, baseURL, server, { key: server.key + '\u200b' });
+  expect(await zw.evaluate(() => syncStatusMsg)).toMatch(/^Last synced/);
+  const quoted = await device(browser, baseURL, server, { key: '\u2018' + server.key + '\u2019' });
+  expect(await sync(quoted)).toMatch(/the API key has a character a key cannot hold \(such as a curly quote\)/);
+  // Saving such a key in Settings is refused with the same reason
+  await quoted.evaluate(() => { document.getElementById('set-sync-url').value = getSyncUrl(); document.getElementById('set-sync-key').value = '\u201ckey\u201d'; saveSyncSettings(); });
+  expect(await toasts(quoted)).toContainEqual(expect.stringMatching(/^Not saved: the API key has a character/));
+  noErrors(zw, quoted);
 });

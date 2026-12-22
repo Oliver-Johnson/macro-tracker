@@ -12,6 +12,7 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from flask import Flask, Response, request, jsonify
 from flask_cors import CORS
@@ -326,6 +327,9 @@ def write_store(existing, data):
         prune_backups()
 
 
+UPLOADS_KEPT = 50  # as many upload ids as the app keeps (SYNC_UPLOADS_KEPT in index.html)
+
+
 def stamp_sync(current, new):
     """Give the data an identity and a counter the app can check. The id is created
     with the first two-way upload and kept after that (a new one is made when the app
@@ -342,6 +346,15 @@ def stamp_sync(current, new):
         cur_seq = 0
     sent["id"] = cur_id if isinstance(cur_id, str) and cur_id and not reset else secrets.token_hex(8)
     sent["seq"] = cur_seq + 1
+    # The app lists the ids of recent uploads in "uploads", so a device that never got the
+    # reply to its upload can tell it was saved even after other devices have synced. An app
+    # from before that list sends only its own "upload": carry the list on for it.
+    cur_uploads = cur.get("uploads")
+    if "uploads" not in sent and isinstance(cur_uploads, list):
+        own = sent.get("upload")
+        ids = ([own] if isinstance(own, str) and own else []) + [
+            u for u in cur_uploads if isinstance(u, str) and u and u != own]
+        sent["uploads"] = ids[:UPLOADS_KEPT]
     new["_sync"] = sent
 
 
@@ -397,6 +410,12 @@ def keep_unmarked_records(current, new):
     return restored
 
 
+def now_ms():
+    """This computer's clock in milliseconds. The app dates its deletion markers with it, so a
+    phone or computer whose own clock is wrong can't make markers look old or drop them early."""
+    return int(time.time() * 1000)
+
+
 def revision(data):
     """A short hash of the stored data. It changes whenever the data does,
     including edits made to the file directly (for example by enrichment agents)."""
@@ -433,8 +452,8 @@ def sync_state():
         rev = revision(current)
         if request.method == "GET":
             if request.args.get("rev") == rev:
-                return jsonify({"rev": rev, "unchanged": True})
-            return jsonify({"rev": rev, "data": current})
+                return jsonify({"rev": rev, "unchanged": True, "now": now_ms()})
+            return jsonify({"rev": rev, "data": current, "now": now_ms()})
 
         body = request.get_json(silent=True)
         if not isinstance(body, dict) or not isinstance(body.get("data"), dict):

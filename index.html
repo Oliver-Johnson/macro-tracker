@@ -5792,8 +5792,16 @@ function getSyncUrl() {
   return (localStorage.getItem('syncServerUrl') || '').trim().replace(/\/+$/, '');
 }
 
+// Zero-width spaces and byte-order marks come along when a key is copied from some apps;
+// no key contains them
+const SYNC_KEY_INVISIBLE = /[\u200B-\u200D\u2060\uFEFF]/g;
+function cleanSyncKey(k) { return String(k || '').replace(SYNC_KEY_INVISIBLE, '').trim(); }
+// A browser can only send a key made of characters up to U+00FF (curly quotes, for example,
+// are beyond that) and without line breaks, so such a key could never reach the server
+const syncKeyUnsendable = k => /[\u0000\n\r]|[^\u0000-\u00FF]/.test(k);
+const SYNC_KEY_UNSENDABLE = 'the API key has a character a key cannot hold (such as a curly quote)';
 function getSyncKey() {
-  return localStorage.getItem('syncApiKey') || '';
+  return cleanSyncKey(localStorage.getItem('syncApiKey'));
 }
 
 function getSyncHeaders() {
@@ -5805,7 +5813,8 @@ function getSyncHeaders() {
 
 function saveSyncSettings() {
   const url = document.getElementById('set-sync-url').value.trim().replace(/\/+$/, '');
-  const key = document.getElementById('set-sync-key').value.trim();
+  const key = cleanSyncKey(document.getElementById('set-sync-key').value);
+  if (syncKeyUnsendable(key)) { toast('Not saved: ' + SYNC_KEY_UNSENDABLE + '. Copy it again from your server.'); return; }
   if (url) { if (!LS.setText('syncServerUrl', url)) return; } else { localStorage.removeItem('syncServerUrl'); }
   if (key) { if (!LS.setText('syncApiKey', key)) return; } else { localStorage.removeItem('syncApiKey'); }
   let warn = '';
@@ -6635,9 +6644,10 @@ const syncCount = (o, c) => { o[c] = (o[c] || 0) + 1; };
 // device's version winning), or 'legacy' (the server holds an old one-way push from a phone).
 // opts.keep deletes nothing anywhere; opts.ui holds this device's delete-button notes.
 function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
-  const out = {}, now = Date.now();
+  const out = {}, now = typeof opts.now === 'number' ? opts.now : Date.now();
   const tombs = syncTombs(serverTombs);
   const ui = opts.ui || {};
+  // opts.had: fingerprints of what this device held when it sent an upload it never heard back about
   const stats = { pulled: 0, pushed: 0, conflicts: 0, keptLocal: 0, removedLocal: 0, removedServer: 0,
     outgoing: {}, incoming: {}, incomingUi: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
   for (const c of SYNC_COLLECTIONS) {
@@ -6649,9 +6659,15 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
       const fs = s === undefined ? undefined : syncFp(c, s);
       const fb = syncHas(B, k) ? B[k] : undefined;
       let v, deletedHere = false;
-      // Equal on both sides counts as one change, so a retried upload is never applied twice
-      // (the same amount of water added on two devices between syncs counts once)
-      if (fl === fs) v = l;
+      // Equal on both sides counts as one change (both devices ended up with the same record).
+      // Water is the exception: the same amount added on two devices since the last sync is two
+      // drinks, so it is added up. (A retried upload whose reply was lost is caught up first,
+      // in syncRun, so it is not counted twice.)
+      if (fl === fs) {
+        const fb0 = typeof fb === 'number' ? fb : 0;
+        if (c === 'waterLog' && mode === 'base' && !opts.keep && typeof l === 'number' && fl !== fb0) v = Math.max(0, l + s - fb0);
+        else v = l;
+      }
       else if (l === undefined) {
         // Only a delete button here deletes (or a saved food saved again under a new key);
         // a record that went missing any other way comes back from the server
@@ -6683,8 +6699,13 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
         T[k] = { at: now, fp: fb, ui: 1 };
         stats.tombsChanged = true;
         stats.newTombs.push([c, k]);
-      } else if (v !== undefined && T[k] && !opts.keep) {
-        // Another device deleted it: remove it here too, unless it was edited after that
+      } else if (v !== undefined && T[k] && !opts.keep &&
+          !(mode === 'base' && l !== undefined && fb === undefined && !syncHas(opts.had && opts.had[c], k))) {
+        // Another device deleted it: remove it here too, unless it was edited after that.
+        // A record added here since this device last synced (and since any upload it never heard
+        // back about) is newer than any deletion it has not seen, even when it is identical (a
+        // weigh-in logged again, a delete undone after the sync sent it), so it stays (the
+        // condition above) and the old marker is dropped.
         const fv = syncFp(c, v);
         if (fv === T[k].fp || (s === undefined && fl !== undefined && fl === fb)) {
           if (l !== undefined && !T[k].ok) syncCount(T[k].ui ? stats.incomingUi : stats.incoming, c);
@@ -6698,14 +6719,16 @@ function syncMerge(L, S, baseFp, mode, serverTombs, opts = {}) {
     }
     out[c] = m;
   }
-  if (syncPruneTombs(tombs, out)) stats.tombsChanged = true;
+  if (syncPruneTombs(tombs, out, now)) stats.tombsChanged = true;
   return { records: out, stats, tombs };
 }
 
 // Markers for records that exist (an edit beat the delete, or nothing was to be deleted)
-// and markers older than SYNC_TOMB_DAYS are dropped
-function syncPruneTombs(tombs, records) {
-  const oldest = Date.now() - SYNC_TOMB_DAYS * SYNC_DAY_MS;
+// and markers older than SYNC_TOMB_DAYS are dropped. now: the server's clock where it gives
+// one (see syncRun), so a device whose clock is wrong neither makes markers that look old
+// nor drops everyone's markers early.
+function syncPruneTombs(tombs, records, now = Date.now()) {
+  const oldest = now - SYNC_TOMB_DAYS * SYNC_DAY_MS;
   let changed = false;
   for (const c of SYNC_COLLECTIONS) {
     for (const k of Object.keys(tombs[c])) {
@@ -6937,7 +6960,10 @@ async function syncNow(opts = {}) {
     // fetch rejects with a TypeError when the server can't be reached (or the browser blocks it)
     const offline = err instanceof TypeError && /fetch|network|load failed/i.test(err.message);
     if (!(err instanceof SyncError) && !offline) console.error('Sync failed', err);
-    const msg = err instanceof SyncError ? err.message : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
+    const msg = err instanceof SyncError ? err.message
+      // A key no browser can send also fails as a TypeError, before anything reaches the server
+      : err instanceof TypeError && syncKeyUnsendable(getSyncKey()) ? 'Sync failed — ' + SYNC_KEY_UNSENDABLE + ': copy it again from your server into Settings under Sync Server'
+      : offline ? 'Sync failed — server offline?' : 'Sync failed — unexpected error';
     if (getSyncUrl() !== url) { setSyncStatus(syncStatusText()); return; } // turned off meanwhile: nothing to report
     syncNoteFailure(msg, quiet);
     if (!quiet) toast(err instanceof SyncError && err.key ? msg : withTip(msg)); // a key message already says what the tip would
@@ -6954,6 +6980,20 @@ async function syncNow(opts = {}) {
   }
 }
 
+// The upload whose reply never arrived (see syncRun), if it was to this server
+function syncPending(b, url) {
+  const p = b && b.pending;
+  return p && typeof p === 'object' && typeof p.upload === 'string' && p.url === url && p.fp && typeof p.fp === 'object' ? p : null;
+}
+// The ids of the last uploads the server holds, newest first. Each upload carries them on, so a
+// device whose reply was lost can tell its upload landed even after other devices synced.
+const SYNC_UPLOADS_KEPT = 50;
+function syncUploadIds(st) {
+  if (!st || typeof st !== 'object') return [];
+  const ids = [st.upload].concat(Array.isArray(st.uploads) ? st.uploads : []);
+  return [...new Set(ids.filter(x => typeof x === 'string' && x && x.length <= 40))].slice(0, SYNC_UPLOADS_KEPT);
+}
+
 const SYNC_NOTICE_REPLACED = "Your sync server's data was replaced, so this device merged its records back in. Nothing was deleted.";
 const SYNC_NOTICE_OLDER = "Your sync server's data went back to an older copy, so this device merged its newer records back in. Nothing was deleted.";
 
@@ -6962,8 +7002,8 @@ async function syncRun(url, quiet, opts = {}) {
   // it must write nothing more here, or the cleared log and sync record would come back
   const left = () => getSyncUrl() !== url;
   for (let attempt = 0; attempt < 4; attempt++) {
-    const saved = LS.get(SYNC_BASE_KEY, null);
-    const known = saved && typeof saved === 'object' && saved.fp && typeof saved.fp === 'object' ? saved : null;
+    let saved = LS.get(SYNC_BASE_KEY, null);
+    let known = saved && typeof saved === 'object' && saved.fp && typeof saved.fp === 'object' ? saved : null;
     // The server's data is recognised by its id, so the same data at a new address keeps its history
     let base = known && (known.sid || known.url === url) ? known : null;
     // A device away for longer than deletion markers are kept merges both ways
@@ -6978,17 +7018,24 @@ async function syncRun(url, quiet, opts = {}) {
     const got = await res.json();
     if (left()) return null;
     syncLegacyUrl = null;
+    // Deletion markers are dated and dropped by the server's clock where it gives one, so a
+    // device whose clock is wrong can't make markers others drop at once, or drop everyone's
+    const now = typeof got.now === 'number' && Number.isFinite(got.now) && got.now > 0 ? got.now : Date.now();
 
     if (localStorage.getItem(TOUR_DEMO_KEY)) return null; // never sync tour demo data
     ensureEntryIds();
     const local = getSyncableData();
-    const localJson = JSON.stringify(local);
+    let localJson = JSON.stringify(local);
     let L = syncToRecords(local);
     const ui = syncUiNotes(saved && saved.ui);
     // After importing a backup, its records are added and nothing is deleted
     const keep = !!(opts.keep || (saved && saved.importKeep));
 
-    let merged, stats, tombs, mode, sid, seq, server = null, reset = false, notice = '';
+    let merged, stats, tombs, mode, sid, seq, server = null, reset = false, notice = '', caught = null;
+    // What this device held when it sent an upload it never heard back about: a record in it that
+    // another device deleted since is not one added here since
+    const pending = syncPending(saved, url);
+    const had = pending ? syncFpPatch(pending.full ? {} : known && known.fp, pending.fp) : null;
     const serverSizes = {}, localSizes = {};
     if (got.unchanged && fast) {
       // The server holds exactly what this device last synced, so only this device's changes go up
@@ -7005,7 +7052,6 @@ async function syncRun(url, quiet, opts = {}) {
       tombs = syncTombs(base.tomb);
       stats = { pulled: 0, pushed: 1, conflicts: 0, removedLocal: 0, removedServer: 0,
         outgoing: {}, incoming: {}, lostLocal: {}, lostServer: {}, tombsChanged: false, newTombs: [] };
-      const now = Date.now();
       for (const c of SYNC_COLLECTIONS) {
         const b = base.fp[c] || {};
         serverSizes[c] = Object.keys(b).length;
@@ -7019,21 +7065,40 @@ async function syncRun(url, quiet, opts = {}) {
           syncCount(stats.lostServer, c);
         }
       }
-      syncPruneTombs(tombs, merged);
+      syncPruneTombs(tombs, merged, now);
     } else {
       server = got.data && typeof got.data === 'object' && !Array.isArray(got.data) ? got.data : {};
       const st = server._sync && typeof server._sync === 'object' ? server._sync : null;
       sid = st && typeof st.id === 'string' && st.id ? st.id : null;
       seq = st && Number.isInteger(st.seq) ? st.seq : 0;
       const S = syncToRecords(syncCheckServerData(readSyncData(name => server[name], 'the server')));
-      const pending = saved && saved.pending;
-      if (pending && pending.url === url && st && st.upload && st.upload === pending.upload) {
-        // The last upload reached the server but its reply was lost. Catch this device up as
-        // that sync would have (keeping changes made since), then carry on from the server's
-        // copy, so nothing in that upload (water above all) is counted twice
-        const startFp = syncFpPatch(pending.full ? {} : known && known.fp, pending.fp);
-        L = syncToRecords(syncFromRecords(syncMerge(L, S, startFp, 'base', null, { ui }).records)); // button deletions stay deleted
-        base = Object.assign({}, known || {}, { url, fp: syncFingerprints(S), sid, seq, tomb: server._deleted, at: Date.now() });
+      // The newest upload whose reply never arrived but which the server holds (it is among the
+      // server's last uploads, even if other devices synced after it)
+      const cu = pending && syncUploadIds(st).includes(pending.upload)
+        ? syncMerge(L, S, had, 'base', server._deleted, { ui, keep, now }) : null;
+      const sizes = r => Object.fromEntries(SYNC_COLLECTIONS.map(c => [c, r[c].size]));
+      // (Deletions the guard below would stop for are left to the usual merge, which asks)
+      if (cu && !(!keep && syncGuardTrips(cu.stats, sizes(S), sizes(L), saved && saved.drip))) {
+        // That upload reached the server but its reply was lost. Catch this device up as that
+        // sync would have (keeping changes made since, taking deletions made elsewhere since),
+        // so nothing in it (water above all) is counted twice and nothing deleted comes back.
+        // Applying what that sync received waits while someone types, as below
+        if (cu.stats.pulled + cu.stats.removedLocal > 0 && quiet && syncShouldWait()) { scheduleSync(5000); return { message: 'Waiting to apply changes' }; }
+        // Finish that sync now, data and record together, so what is stored here always matches
+        // the record of the last sync (a second lost reply then can't undo other devices' changes)
+        const caughtUp = syncFromRecords(cu.records);
+        try { writeSyncData(caughtUp); } catch (e) { throw new SyncError('Sync failed — storage full on this device'); }
+        const finished = { v: 2, url, rev: got.rev, sid, seq, fp: syncFingerprints(S), tomb: server._deleted, ui: saved.ui,
+          drip: saved.drip, ups: syncUploadIds(st), at: Date.now() };
+        if (!LS.set(SYNC_BASE_KEY, finished)) {
+          // Without a record that matches, the next sync merges both ways and deletes nothing
+          localStorage.removeItem(SYNC_BASE_KEY);
+          throw new SyncError('Sync failed — storage full on this device');
+        }
+        saved = known = base = finished;
+        L = syncToRecords(getSyncableData());
+        localJson = JSON.stringify(getSyncableData());
+        caught = cu.stats;
       }
       if (!st) mode = 'legacy';
       else if (!base) mode = 'first';
@@ -7057,7 +7122,13 @@ async function syncRun(url, quiet, opts = {}) {
         opts = Object.assign({}, opts, { mergeOk: true });
         if (mode === 'first') mode = 'rejoin'; // this device's targets stay
       }
-      ({ records: merged, stats, tombs } = syncMerge(L, S, mode === 'base' ? base.fp : null, mode, server._deleted, { keep, ui }));
+      ({ records: merged, stats, tombs } = syncMerge(L, S, mode === 'base' ? base.fp : null, mode, server._deleted, { keep, ui, now, had }));
+      if (caught) {
+        // What catching up changed here was received in this sync too (the screen is redrawn,
+        // and the message says so); the delete guard looked at it before it was applied
+        stats.pulled += caught.pulled;
+        stats.removedLocal += caught.removedLocal;
+      }
       for (const c of SYNC_COLLECTIONS) { serverSizes[c] = S[c].size; localSizes[c] = L[c].size; }
     }
 
@@ -7081,17 +7152,21 @@ async function syncRun(url, quiet, opts = {}) {
     let state = syncFromRecords(merged);
     const fp = syncFingerprints(merged);
     let rev = got.rev;
+    // The server's last upload ids, which the next upload carries on (see syncUploadIds)
+    let ups = server ? syncUploadIds(server._sync) : syncUploadIds({ uploads: base && base.ups });
     // A new device with nothing to send doesn't create data on an empty server
     const nothing = !!server && !server._sync && syncRecordCount(merged) === 0;
     if (!nothing && (stats.pushed > 0 || stats.removedServer > 0 || stats.tombsChanged || mode !== 'base' || got.unchanged || !sid)) {
       // If the reply is lost, the next sync can tell from this id that the upload landed
       const upload = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       const pendingFp = saved && saved.fp ? syncFpDiff(syncFingerprints(L), saved.fp) : syncFingerprints(L);
-      LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {},
-        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp } }));
+      // Without this note a lost reply would count this upload twice, so nothing is sent without it
+      if (!LS.set(SYNC_BASE_KEY, Object.assign({}, LS.get(SYNC_BASE_KEY, null) || {},
+        { pending: { upload, url, full: !(saved && saved.fp), fp: pendingFp } }))) throw new SyncError('Sync failed — storage full on this device');
+      ups = [upload].concat(ups).slice(0, SYNC_UPLOADS_KEPT);
       // The server keeps any other top-level keys it holds (for example from agents)
       const body = Object.assign({}, state, {
-        _sync: Object.assign({ version: 2, updatedAt: new Date().toISOString(), upload }, reset ? { reset: true } : {}),
+        _sync: Object.assign({ version: 2, updatedAt: new Date().toISOString(), upload, uploads: ups }, reset ? { reset: true } : {}),
         _deleted: tombs
       });
       const put = await fetch(url + '/sync/state', {
@@ -7114,10 +7189,10 @@ async function syncRun(url, quiet, opts = {}) {
     // changes on top of what was uploaded; the next sync sends them
     let changedMeanwhile = false;
     if (JSON.stringify(getSyncableData()) !== localJson) {
-      const now = syncToRecords(getSyncableData());
+      const recsNow = syncToRecords(getSyncableData());
       // Deletions made with a delete button meanwhile stay deleted (their notes are kept for the next sync)
       const uiNow = syncUiNotes((LS.get(SYNC_BASE_KEY, null) || {}).ui);
-      state = syncFromRecords(syncMerge(now, merged, syncFingerprints(L), 'base', null, { ui: uiNow }).records);
+      state = syncFromRecords(syncMerge(recsNow, merged, syncFingerprints(L), 'base', null, { ui: uiNow }).records);
       changedMeanwhile = true;
     }
     try {
@@ -7132,7 +7207,13 @@ async function syncRun(url, quiet, opts = {}) {
     const since = Date.now() - SYNC_DRIP_DAYS * SYNC_DAY_MS;
     const drip = confirmed ? [] : (Array.isArray(saved && saved.drip) ? saved.drip : []).filter(d => d && d.at > since);
     if (!confirmed && Object.keys(stats.outgoing).length) drip.push({ at: Date.now(), n: stats.outgoing });
-    LS.set(SYNC_BASE_KEY, { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, at: Date.now() });
+    const record = { v: 2, url, rev, sid, seq, fp, tomb: tombs, ui: uiLeft, drip, ups, at: Date.now() };
+    if (!LS.set(SYNC_BASE_KEY, record, true)) {
+      // The data is saved but the record of this sync is not: without one the next sync merges
+      // both ways and deletes nothing, where the old record would count this sync's water again
+      localStorage.removeItem(SYNC_BASE_KEY);
+      if (!LS.set(SYNC_BASE_KEY, record)) localStorage.removeItem(SYNC_BASE_KEY);
+    }
     if (changedMeanwhile) syncAgain = true;
     if (stats.pulled > 0 || stats.removedLocal > 0) {
       renderToday();
