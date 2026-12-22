@@ -306,6 +306,102 @@ test.describe('returning user', () => {
     }
   });
 
+  // Computers rarely have a camera to hand, so Log Food opens on Search there; phones and tablets keep Scan.
+  test('Log Food opens on Search on desktop and on Scan elsewhere', async ({ page, isMobile }) => {
+    const desktop = !isMobile && page.viewportSize().width >= 1024;
+    await openView(page, 'Log Food');
+    const active = page.locator('#view-log .tab.active');
+    if (desktop) {
+      await expect(active).toHaveText(/Search/);
+      await expect(page.locator('#log-search')).toBeVisible();
+      await expect(page.locator('#search-input')).toBeFocused();
+    } else {
+      await expect(active).toHaveText(/Scan/);
+      await expect(page.locator('#log-scan')).toBeVisible();
+    }
+  });
+
+  test('desktop Log Food, Settings and Fasting use two columns', async ({ page, isMobile }) => {
+    test.skip(isMobile || page.viewportSize().width < 1024, 'desktop layout only');
+    const besides = async (left, right, what) => {
+      const l = await page.locator(left).boundingBox();
+      const r = await page.locator(right).boundingBox();
+      expect(r.x, `${what}: right column starts left of the main column's edge`).toBeGreaterThanOrEqual(l.x + l.width);
+      expect(Math.abs(r.y - l.y), `${what}: columns don't start level`).toBeLessThan(2);
+    };
+    await openView(page, 'Log Food');
+    await besides('#log-search > .field', '#frequent-foods', 'Log Food search');
+    await openView(page, 'Settings');
+    await besides('.settings-main', '.settings-side', 'Settings');
+    await openView(page, 'Fasting');
+    await besides('#if-status-card', '#if-protocol-card', 'Fasting');
+  });
+
+  test('Enter adds a food to a recipe', async ({ page }) => {
+    await openView(page, 'Recipes');
+    await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+    const sheet = page.locator('#ingredient-modal');
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Search' }).click();
+    await page.fill('#ing-search', 'banana');
+    await page.press('#ing-search', 'Enter'); // searches; the generic foods need no network
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await page.locator('#ing-search-results .result-item').first().click();
+    await page.fill('#ing-weight-final', '120');
+    await page.press('#ing-weight-final', 'Enter');
+    await expect(sheet).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(1);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row input').first()).toHaveValue('120');
+
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+    await page.fill('#ing-name', 'Smoke tomatoes');
+    await page.fill('#ing-kcal', '18'); // Enter only adds once name and calories are filled
+    await page.fill('#ing-weight', '400');
+    await page.press('#ing-weight', 'Enter');
+    await expect(sheet).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(2);
+    await expect(page.locator('#recipe-ingredients-list')).toContainText('Smoke tomatoes');
+  });
+
+  // Enter (or a phone's Go key) after a manual ingredient's name used to add it at 100 g and 0 kcal
+  test('Enter on the manual ingredient form moves on until name and calories are filled', async ({ page }, testInfo) => {
+    test.skip(!['android-pixel-7', 'desktop-chrome'].includes(testInfo.project.name), 'checked on one phone and one computer');
+    await openView(page, 'Recipes');
+    await page.locator('#view-recipes').getByRole('button', { name: '+ New' }).click();
+    await page.locator('#recipe-edit-modal').getByRole('button', { name: '+ Manual' }).click();
+    const sheet = page.locator('#ingredient-modal');
+    await page.fill('#ing-name', 'Olive oil');
+    // Typing in an IME (Chinese, Japanese) sends Enter to confirm a word: ignored
+    await page.evaluate(() => {
+      const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+      Object.defineProperty(ev, 'keyCode', { value: 229 });
+      document.getElementById('ing-name').dispatchEvent(ev);
+    });
+    await expect(page.locator('#ing-name')).toBeFocused();
+    await page.press('#ing-name', 'Enter');
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    // From the last field without calories: says what is missing and goes there
+    await page.press('#ing-weight', 'Enter');
+    await expect(page.locator('#toast')).toHaveText('Enter calories per 100g');
+    await expect(page.locator('#ing-kcal')).toBeFocused();
+    await expect(sheet).toHaveClass(/\bopen\b/);
+    await page.keyboard.type('884');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#ing-prot')).toBeFocused(); // next empty field
+    await page.fill('#ing-weight', '15');
+    await page.focus('#ing-prot');
+    for (const id of ['#ing-carb', '#ing-fat', '#ing-weight']) {
+      await page.keyboard.press('Enter');
+      await expect(page.locator(id)).toBeFocused();
+    }
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(sheet).not.toHaveClass(/\bopen\b/);
+    await expect(page.locator('#recipe-ingredients-list .ingredient-row')).toHaveCount(1);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('mt_recipe_draft')).ingredients))
+      .toEqual([{ name: 'Olive oil', weight: 15, kcal: 884, protein: 0, carbs: 0, fat: 0 }]);
+  });
+
   // Today is only part-logged, so it is left out of the averages until it is over
   test('Trends averages leave out today, and thin weeks are drawn paler', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'android-pixel-7', 'chart data, checked on one device');
@@ -440,7 +536,7 @@ test.describe('returning user', () => {
     })), code);
     await page.reload();
     await openView(page, 'Log Food');
-    // Pick the Scan tab first, whichever tab Log Food opened on
+    // Desktop layouts may open Log Food on Search, so pick the Scan tab first
     await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
     // Wait for the camera's start to fail: the empty viewfinder then hides and the button moves up
     await expect(page.locator('#scan-status')).not.toHaveText('Starting camera…');
@@ -4696,6 +4792,8 @@ test.describe('on a computer', () => {
     await seedDay(page);
     await page.goto('/');
     await openView(page, 'Log Food');
+    // A computer opens Log Food on Search, so pick the Scan tab first
+    await page.locator('#view-log .tabs').getByRole('button', { name: /Scan/ }).click();
     await page.locator('#log-scan').getByRole('button', { name: 'Start Camera' }).click();
     await expect(page.locator('#scan-status')).toContainText('No camera found');
     await expect(page.locator('#scan-status')).toContainText('Barcode from Image');
@@ -4858,8 +4956,7 @@ test.describe('on a computer', () => {
     // On Log Food a dropped picture is read as a barcode: the backup import leaves it alone
     await openView(page, 'Log Food');
     expect(await drop('photo.png', 'image/png', 'x')).toEqual([true, true]);
-    // Log Food opens on Scan, where the barcode reader's word on a broken picture is its status line
-    await expect(page.locator('#scan-status')).toContainText("Couldn't open that image");
+    await expect(page.locator('#toast')).toContainText("Couldn't open that image"); // the barcode reader's word on a broken picture
     // ...but a backup dropped there still gets the import question
     const backup = JSON.stringify({ app: 'macrolog', settings: { kcal: 1800, protein: 120, carbs: 180, fat: 60 } });
     const asked = [];
